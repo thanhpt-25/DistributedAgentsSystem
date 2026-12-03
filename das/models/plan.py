@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from typing import Any
+
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from das.models.base import DasModel, WithOutputSchema
 
@@ -19,6 +21,18 @@ class PlannedJob(WithOutputSchema):
     instruction: str = Field(min_length=1, max_length=MAX_INSTRUCTION_LENGTH)
     capabilities: list[str] = Field(min_length=1)
     depends_on: list[str] = Field(default_factory=list)
+    #: The one Job whose result is the Request's answer (Phase 8 Req 7): the Summarizer is skipped when it succeeds.
+    final: bool = False
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Replaces the base serializer of the same name: a plan without a final Job keeps its Phase 7 bytes.
+        data: dict[str, Any] = handler(self)
+        if data.get("output_schema") is None:
+            data.pop("output_schema", None)
+        if not data.get("final"):
+            data.pop("final", None)
+        return data
 
 
 class JobPlan(DasModel):

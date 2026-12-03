@@ -382,6 +382,8 @@ class RunSummarizer:
 
     prompt: str
     succeeded: Mapping[str, str]  # Job_ID -> content
+    #: The plan's final Job when it Succeeded (Phase 8 Req 7): its result is the answer and the Summarizer is skipped.
+    final_job: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -940,7 +942,8 @@ def _settle(w: _Work) -> None:
             if w.jobs[j].state is JobState.SUCCEEDED and (j, w.jobs[j].attempt) in w.results
         }
         if any(w.jobs[j].state is JobState.SUCCEEDED for j in order):
-            w.effects.append(RunSummarizer(prompt=w.snap.prompt, succeeded=succeeded))
+            final_job = next((j.job_id for j in plan.jobs if j.final and j.job_id in succeeded), None)
+            w.effects.append(RunSummarizer(prompt=w.snap.prompt, succeeded=succeeded, final_job=final_job))
         else:
             final = build_final_result(plan, w.jobs, w.results, None, NO_SUCCESS_ERROR)
             w.effects.append(FinalizeFailed(final_result=final))

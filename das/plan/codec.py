@@ -56,6 +56,13 @@ PLAN_JSON_SCHEMA: Final[dict[str, Any]] = {
                         "items": {"type": "string"},
                         "default": [],
                     },
+                    "final": {
+                        "type": "boolean",
+                        "description": (
+                            "Optional. true on at most one job, which no job depends on: its result is the final "
+                            "answer to the request, delivered as written."
+                        ),
+                    },
                     "output_schema": {
                         "type": "object",
                         "description": (
@@ -152,6 +159,7 @@ def print_plan(plan: JobPlan) -> str:
                 "capabilities": list(job.capabilities),
                 "depends_on": list(job.depends_on),
                 **({"output_schema": job.output_schema} if job.output_schema is not None else {}),
+                **({"final": True} if job.final else {}),
             }
             for job in plan.jobs
         ]

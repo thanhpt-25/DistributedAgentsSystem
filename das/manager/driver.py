@@ -99,6 +99,7 @@ from typing import Any, Final, Protocol
 from das.client.budget import ExceededKind, budget_status, budget_view
 from das.clock import Clock, SystemClock
 from das.codec import new_message
+from das.llm.base import Completion
 from das.manager.attempts import AttemptHook
 from das.manager.brief import job_brief, utc_date
 from das.manager.final_result import build_final_result
@@ -155,6 +156,7 @@ from das.models import (
     Lease,
     RequestStatus,
 )
+from das.models.results import TokenUsage
 from das.models.usage import UsageRecord
 from das.observability import bind_job, bind_request, get_logger
 from das.observability.metrics import ManagerMetrics, NoopRecorder
@@ -1067,6 +1069,11 @@ class RequestDriver:
             return await self._write_final(final, RequestStatus.FAILED,
                                            final.error or NO_SUCCESS_ERROR,
                                            budget_kind=finish.budget_kind)
+        if finish.final_job is not None:  # Phase 8 Req 7: one writer; its result is the answer, no Summarizer call
+            log.info("summarizer_skipped", final_job=finish.final_job)
+            answer = Completion(content=finish.succeeded[finish.final_job], usage=TokenUsage.zero())
+            final = build_final_result(snap.plan, snap.jobs, snap.results, answer, None)
+            return await self._write_final(final, RequestStatus.COMPLETED, None)
         summarizer = self.deps.summarizer
         try:
             summary = await self._until_release(

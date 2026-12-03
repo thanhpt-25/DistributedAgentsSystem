@@ -59,6 +59,7 @@ class CheckFailure(StrEnum):
     JOB_COUNT_OUT_OF_RANGE = "job_count_out_of_range"
     UNADVERTISED_CAPABILITY = "unadvertised_capability"
     INVALID_OUTPUT_SCHEMA = "invalid_output_schema"  # Phase 6 Req 1.1
+    FINAL_JOB = "final_job"  # Phase 8 Req 7: at most one final Job, and it is a sink
     # The checks of a replacement plan (Phase 6 Req 3.3), run by ``das.plan.replan``.
     KEEPS_SUCCEEDED = "keeps_succeeded"
     FRESH_JOB_IDS = "fresh_job_ids"
@@ -257,6 +258,7 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
             elif jid is not None:
                 graph[jid].add(dep)
 
+    issues.extend(_final_issues(jobs))
     cycle = _find_cycle(graph)
     if cycle is not None:
         issues.append(
@@ -266,6 +268,29 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
                 cycle[0],
             )
         )
+    return issues
+
+
+def _final_issues(jobs: list[dict[str, Any]]) -> list[CheckIssue]:
+    """At most one Job is ``final``, and no Job depends on it (Phase 8 Req 7)."""
+    finals = [j["job_id"] for j in jobs if j.get("final") is True and isinstance(j.get("job_id"), str)]
+    issues: list[CheckIssue] = []
+    if len(finals) > 1:
+        issues.append(
+            CheckIssue(CheckFailure.FINAL_JOB, f"jobs {sorted(finals)} are all final; mark at most one job final")
+        )
+    for final in finals:
+        dependents = sorted(
+            str(j.get("job_id")) for j in jobs if final in _str_list(j.get("depends_on")) and j.get("job_id") != final
+        )
+        if dependents:
+            issues.append(
+                CheckIssue(
+                    CheckFailure.FINAL_JOB,
+                    f"final job {final!r} has dependents {dependents}; the final job must be one no job depends on",
+                    final,
+                )
+            )
     return issues
 
 
