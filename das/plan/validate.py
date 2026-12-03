@@ -61,6 +61,7 @@ class CheckFailure(StrEnum):
     INVALID_OUTPUT_SCHEMA = "invalid_output_schema"  # Phase 6 Req 1.1
     FINAL_JOB = "final_job"  # Phase 8 Req 7: at most one final Job, and it is a sink
     DONE_WHEN = "done_when"  # Phase 8 Req 9.4: 1 to 3 one-line checks of 1 to 200 characters
+    TRIAGE = "triage"  # Phase 8 Req 10.3: a {"mode": "single"} reply that cannot be run
     # The checks of a replacement plan (Phase 6 Req 3.3), run by ``das.plan.replan``.
     KEEPS_SUCCEEDED = "keeps_succeeded"
     FRESH_JOB_IDS = "fresh_job_ids"

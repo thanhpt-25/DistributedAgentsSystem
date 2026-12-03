@@ -34,7 +34,9 @@ from das.models.plan import JobPlan
 from das.models.results import TokenUsage
 from das.models.usage import LLMOperation, UsageRecord
 from das.plan.codec import plan_json_schema_text
+from das.observability import get_logger
 from das.plan.replan import ReplanContext, job_definition, replan_issues
+from das.plan.triage import single_plan
 from das.plan.validate import (
     MAX_MAX_JOBS,
     MIN_MAX_JOBS,
@@ -42,6 +44,8 @@ from das.plan.validate import (
     CheckIssue,
     validate_plan_text,
 )
+
+log = get_logger("das.manager.planner")
 
 MIN_PLANNING_RETRIES: Final = 0
 MAX_PLANNING_RETRIES: Final = 5
@@ -76,6 +80,8 @@ class PlannerConfig:
     planning_retries: int = 2
     #: How often the Manager may replace the Jobs that failed with a new plan (Phase 6 Req 3.1); 0 is off.
     max_replans: int = 0
+    #: Phase 8 Req 10: the Planner may answer a one-step request with ``{"mode": "single", "capability": ...}``.
+    triage: bool = True
 
     def __post_init__(self) -> None:
         for name, value, lo, hi in (
@@ -182,14 +188,25 @@ def capability_lines(capabilities: frozenset[str], descriptions: Mapping[str, st
     return "\n".join(f"- {c}: {known[c]}" if known.get(c) else f"- {c}" for c in sorted(capabilities))
 
 
+TRIAGE_RULE: Final = (
+    "\nOne-step requests: when one worker can answer the request well in a single step (a factual question, a short "
+    "explanation, a calculation, a small rewrite or fix), do not plan. Reply instead with exactly "
+    '{"mode": "single", "capability": "<one advertised capability>"}; that worker then gets the request as written '
+    "and its answer goes to the user. Plan jobs when the request has distinct parts, needs different capabilities, "
+    "or asks for a deliverable built from several pieces.\n"
+)
+
+
 def build_planning_prompt(
     prompt: str,
     capabilities: frozenset[str],
     max_jobs: int,
     today: str | None = None,
     descriptions: Mapping[str, str] | None = None,
+    triage: bool = False,
 ) -> str:
-    """The first planning message: request, advertised Capabilities (with their cards), schema, max_jobs, date."""
+    """The first planning message: request, advertised Capabilities (with their cards), schema, max_jobs, date, and
+    with ``triage`` the one-step rule (Phase 8 Req 10.1)."""
     caps = capability_lines(capabilities, descriptions)
     return (
         "Decompose the request below into a Job_Plan.\n\n"
@@ -208,7 +225,8 @@ def build_planning_prompt(
         "other jobs' results), make the job that writes it depend on them and set \"final\": true on it. Its result "
         "is delivered to the user as written, so its instruction must ask for the complete answer. Mark at most "
         "one job final; no job may depend on it. Omit final when no single job writes the answer.\n"
-        f"{DONE_WHEN_RULE}\n"
+        f"{DONE_WHEN_RULE}"
+        f"{TRIAGE_RULE if triage else ''}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"
         f"{_today_line(today)}"
@@ -314,9 +332,13 @@ class Planner:
         if not advertised:
             return NoCapabilities()
         return await self._converse(
-            build_planning_prompt(prompt, advertised, cfg.max_jobs, today, descriptions), advertised, advertised, cfg,
+            build_planning_prompt(prompt, advertised, cfg.max_jobs, today, descriptions, cfg.triage),
+            advertised,
+            advertised,
+            cfg,
             on_attempt,
             None,
+            (lambda text: single_plan(text, prompt, advertised)) if cfg.triage else None,
         )
 
     async def replan(
@@ -357,6 +379,7 @@ class Planner:
         cfg: PlannerConfig,
         on_attempt: AttemptHook,
         extra_issues: Callable[[JobPlan], list[CheckIssue]] | None,
+        single: Callable[[str], JobPlan | tuple[CheckIssue, ...] | None] | None = None,
     ) -> PlanOutcome:
         """The attempts: ask, validate (``allowed`` Capabilities, then ``extra_issues``), correct, up to the limit."""
         messages: list[ChatMessage] = [ChatMessage("user", first_message)]
@@ -372,9 +395,13 @@ class Planner:
                     return PlanLLMFailed(exc, tuple(usages))
                 usage = _add_usage(usage, reply.usage)
                 usages.append(usage_record(self._llm, "plan", reply))
+                triaged = single(reply.content) if single is not None else None  # Phase 8 Req 10.2, 10.3
+                if isinstance(triaged, JobPlan):
+                    log.info("request_triaged", capability=triaged.jobs[0].capabilities[0])
+                    return PlanAccepted(triaged, attempt, usage, tuple(usages))
                 result = validate_plan_text(reply.content, allowed, cfg.max_jobs)
-                found = result.issues
-                if result.plan is not None and extra_issues is not None:
+                found = result.issues if triaged is None else triaged
+                if triaged is None and result.plan is not None and extra_issues is not None:
                     found = tuple(extra_issues(result.plan))
                 if not found:
                     assert result.plan is not None

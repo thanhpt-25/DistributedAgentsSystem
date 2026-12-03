@@ -962,6 +962,19 @@
         "title": "MetricsConfig",
         "type": "object"
       },
+      "PlannerSettings": {
+        "additionalProperties": false,
+        "description": "The Manager's Planner (Phase 8 Req 10).",
+        "properties": {
+          "triage": {
+            "default": true,
+            "title": "Triage",
+            "type": "boolean"
+          }
+        },
+        "title": "PlannerSettings",
+        "type": "object"
+      },
       "PricingConfig": {
         "additionalProperties": false,
         "description": "Optional Price_Table (Req 10.1). Duplicate pairs are checked in :func:`cross_field_errors`.",
@@ -1819,6 +1832,9 @@
       "metrics": {
         "$ref": "#/$defs/MetricsConfig"
       },
+      "planner": {
+        "$ref": "#/$defs/PlannerSettings"
+      },
       "pricing": {
         "anyOf": [
           {
@@ -2029,6 +2045,7 @@
     "DAS__METRICS__LABEL_LIMITS__QUEUE",
     "DAS__METRICS__LABEL_LIMITS__TENANT",
     "DAS__METRICS__QUEUE_SAMPLE_INTERVAL",
+    "DAS__PLANNER__TRIAGE",
     "DAS__PRICING__CURRENCY",
     "DAS__PRICING__MODELS",
     "DAS__RABBITMQ__MANAGEMENT_URL",

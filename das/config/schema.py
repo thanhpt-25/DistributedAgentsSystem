@@ -741,6 +741,13 @@ def _default_host() -> str:
     return socket.gethostname()
 
 
+class PlannerSettings(_Section):
+    """The Manager's Planner (Phase 8 Req 10)."""
+
+    #: The Planner may answer a one-step request with ``{"mode": "single", ...}``; false keeps the P1 prompt.
+    triage: bool = True
+
+
 class AgentConfig(_Section):
     """Fully validated Agent_Config for one agent process."""
 
@@ -753,6 +760,8 @@ class AgentConfig(_Section):
     grpc: GrpcConfig | None = None
     llm: LLMConfig | None = None
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    #: Phase 8 Req 10: Planner settings (Manager).
+    planner: PlannerSettings = Field(default_factory=PlannerSettings)
     worker: WorkerConfig | None = None
     #: Phase 7 Req 2: the HTTP transport's broker address and token, and the broker the Gateway serves (off by default).
     http: HttpConfig | None = None

@@ -224,6 +224,7 @@ class ManagerSettings:
                 max_jobs=int(limits.max_jobs),
                 planning_retries=int(limits.planning_retries),
                 max_replans=int(limits.max_replans),  # Phase 6 Req 3.1
+                triage=bool(config.planner.triage),  # Phase 8 Req 10
             ),
             machine_config=MachineConfig.from_limits(limits),
             queue_sample_interval=float(config.metrics.queue_sample_interval),
