@@ -53,6 +53,11 @@ PLAN_REJECTED_CODE: Final = "PlanRejected"
 #: Characters of a Job result or error shown to the Planner when it replans (Phase 6 Req 3.3): enough to see what
 #: happened, bounded so a long result cannot fill the prompt.
 RESULT_EXCERPT_LIMIT: Final = 2048
+#: Phase 8 Req 9.5: the rule that asks for acceptance criteria.
+DONE_WHEN_RULE: Final = (
+    "- For each job whose result can be checked, add done_when: 1 to 3 short checks, one line each, that its result "
+    "must meet (for example \"names the root cause\" or \"gives the corrected code\"). Omit it for trivial jobs.\n"
+)
 
 
 class CompletionClient(Protocol):
@@ -202,7 +207,8 @@ def build_planning_prompt(
         "- When the request needs one synthesized deliverable (a memo, report, review or answer that combines the "
         "other jobs' results), make the job that writes it depend on them and set \"final\": true on it. Its result "
         "is delivered to the user as written, so its instruction must ask for the complete answer. Mark at most "
-        "one job final; no job may depend on it. Omit final when no single job writes the answer.\n\n"
+        "one job final; no job may depend on it. Omit final when no single job writes the answer.\n"
+        f"{DONE_WHEN_RULE}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"
         f"{_today_line(today)}"
@@ -261,7 +267,8 @@ def build_replan_prompt(
         "job of this request, failed jobs included.\n"
         "- Include at least one new job. New jobs may depend on succeeded jobs and on each other.\n"
         f"- The whole plan, succeeded jobs included, must contain between 1 and {max_jobs} jobs.\n"
-        "- New jobs must require only capabilities from the advertised list below.\n\n"
+        "- New jobs must require only capabilities from the advertised list below.\n"
+        f"{DONE_WHEN_RULE}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Succeeded jobs (keep exactly), with their results:\n{succeeded}\n\n"
         f"Failed jobs (replace):\n{failed}\n\n"

@@ -62,6 +62,8 @@ def build_user_message(job: JobDispatchPayload) -> str:
     """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4)."""
     brief = build_brief(job)
     parts = ([brief] if brief else []) + [f"Instruction:\n{job.instruction}"]
+    if job.done_when:  # Phase 8 Req 9.6
+        parts.append("Done when:\n" + "\n".join(f"- {check.strip()}" for check in job.done_when))
     for dep_id in sorted(job.dependency_results):
         parts.append(f"Result of dependency job {dep_id}:\n{job.dependency_results[dep_id]}")
     if job.output_schema is not None:  # Phase 6 Req 1.4: only a Structured_Job's prompt changes

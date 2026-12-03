@@ -63,6 +63,13 @@ PLAN_JSON_SCHEMA: Final[dict[str, Any]] = {
                             "answer to the request, delivered as written."
                         ),
                     },
+                    "done_when": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "Optional. 1 to 3 short checks, one line each, that the job's result must meet to be done."
+                        ),
+                    },
                     "output_schema": {
                         "type": "object",
                         "description": (
@@ -160,6 +167,7 @@ def print_plan(plan: JobPlan) -> str:
                 "depends_on": list(job.depends_on),
                 **({"output_schema": job.output_schema} if job.output_schema is not None else {}),
                 **({"final": True} if job.final else {}),
+                **({"done_when": list(job.done_when)} if job.done_when is not None else {}),
             }
             for job in plan.jobs
         ]

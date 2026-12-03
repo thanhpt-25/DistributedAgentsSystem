@@ -323,6 +323,7 @@ class PublishDispatch:
     output_schema: dict[str, Any] | None = None  # Phase 6 Req 1.3: only a Structured_Job has one
     #: Phase 8 Req 9.2: the previous attempt was cut off at the output token limit.
     retry_after_truncation: bool = False
+    done_when: tuple[str, ...] | None = None  # Phase 8 Req 9.6
 
     @property
     def destination(self) -> str:
@@ -339,6 +340,7 @@ class PublishDispatch:
             dependency_results=dict(self.dependency_results),
             output_schema=self.output_schema,
             retry_after_truncation=self.retry_after_truncation,
+            done_when=list(self.done_when) if self.done_when is not None else None,
             **(
                 {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now}
                 if brief is not None
@@ -685,6 +687,7 @@ def _dispatch_effect(
         output_schema=record.job.output_schema,
         # ``reason`` still holds the previous attempt's error here; a Replay and a rework clear it (Req 9.2).
         retry_after_truncation=bool(record.reason and record.reason.startswith(OUTPUT_TRUNCATED)),
+        done_when=tuple(record.job.done_when) if record.job.done_when is not None else None,
     )
 
 

@@ -10,6 +10,9 @@ from das.models.base import DasModel, WithOutputSchema
 
 JOB_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 MAX_INSTRUCTION_LENGTH = 8000
+#: Bounds of ``done_when`` (Phase 8 Req 9.4).
+MAX_DONE_WHEN = 3
+MAX_CHECK_LENGTH = 200
 
 
 class PlannedJob(WithOutputSchema):
@@ -23,6 +26,8 @@ class PlannedJob(WithOutputSchema):
     depends_on: list[str] = Field(default_factory=list)
     #: The one Job whose result is the Request's answer (Phase 8 Req 7): the Summarizer is skipped when it succeeds.
     final: bool = False
+    #: Acceptance criteria (Phase 8 Req 9.4): 1 to 3 one-line checks, validated by ``das.plan.validate``.
+    done_when: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -32,6 +37,8 @@ class PlannedJob(WithOutputSchema):
             data.pop("output_schema", None)
         if not data.get("final"):
             data.pop("final", None)
+        if data.get("done_when") is None:
+            data.pop("done_when", None)
         return data
 
 

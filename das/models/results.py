@@ -66,12 +66,14 @@ class JobDispatchPayload(WithOutputSchema):
     now: str | None = None
     #: Phase 8 Req 9.2: the previous attempt was cut off at the output limit; this one runs with twice the limit.
     retry_after_truncation: bool = False
+    #: Phase 8 Req 9.6: the planned Job's acceptance criteria.
+    done_when: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Same name as the base serializer, which this replaces: it also leaves out the unset brief fields.
         data: dict[str, Any] = handler(self)
-        for name in ("output_schema", "goal", "plan_outline", "role", "now"):
+        for name in ("output_schema", "goal", "plan_outline", "role", "now", "done_when"):
             if data.get(name) is None:
                 data.pop(name, None)
         if not data.get("retry_after_truncation"):

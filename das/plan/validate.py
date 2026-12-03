@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
-from das.models.plan import MAX_INSTRUCTION_LENGTH, JobPlan
+from das.models.plan import MAX_CHECK_LENGTH, MAX_DONE_WHEN, MAX_INSTRUCTION_LENGTH, JobPlan
 from das.plan.codec import (
     IssueKind,
     PlanSchemaError,
@@ -60,6 +60,7 @@ class CheckFailure(StrEnum):
     UNADVERTISED_CAPABILITY = "unadvertised_capability"
     INVALID_OUTPUT_SCHEMA = "invalid_output_schema"  # Phase 6 Req 1.1
     FINAL_JOB = "final_job"  # Phase 8 Req 7: at most one final Job, and it is a sink
+    DONE_WHEN = "done_when"  # Phase 8 Req 9.4: 1 to 3 one-line checks of 1 to 200 characters
     # The checks of a replacement plan (Phase 6 Req 3.3), run by ``das.plan.replan``.
     KEEPS_SUCCEEDED = "keeps_succeeded"
     FRESH_JOB_IDS = "fresh_job_ids"
@@ -231,6 +232,10 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
             if reason is not None:
                 issues.append(CheckIssue(CheckFailure.INVALID_OUTPUT_SCHEMA, f"job {label}: {reason}", jid))
 
+        reason = _done_when_problem(job.get("done_when"))
+        if reason is not None:
+            issues.append(CheckIssue(CheckFailure.DONE_WHEN, f"job {label}: done_when {reason}", jid))
+
         for cap in _str_list(job.get("capabilities")):
             if cap not in advertised:
                 issues.append(
@@ -269,6 +274,21 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
             )
         )
     return issues
+
+
+def _done_when_problem(value: Any) -> str | None:
+    """What is wrong with a Job's ``done_when`` (Phase 8 Req 9.4), or ``None``; absent and null are fine."""
+    if value is None or not isinstance(value, list):
+        return None  # null is "no checks"; another type is reported by the schema
+    if not 1 <= len(value) <= MAX_DONE_WHEN:
+        return f"has {len(value)} checks; give 1 to {MAX_DONE_WHEN} or omit it"
+    for check in value:
+        if not isinstance(check, str):
+            return None  # the schema reports it
+        text = check.strip()
+        if not text or len(text) > MAX_CHECK_LENGTH or "\n" in text or "\r" in text:
+            return f"checks must be one line of 1 to {MAX_CHECK_LENGTH} characters"
+    return None
 
 
 def _final_issues(jobs: list[dict[str, Any]]) -> list[CheckIssue]:
