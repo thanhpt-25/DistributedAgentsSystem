@@ -31,6 +31,8 @@ UNCHANGED = (
     "das/worker", "das/llm", "das/registry", "das/tenancy", "das/tools", "das/sandbox", "das/structured", "das/eval",
 )
 NEW_METRICS = {"das_redis_failovers_total", "das_redis_retries_total"}
+#: Changed after Phase 7 by the Ollama fixes (2be5d0e, b1d79dd), before Phase 8: accepted only as they are at b1d79dd.
+ACCEPTED_LATER = {"das/manager/agent.py": "b1d79dd", "das/manager/planner.py": "b1d79dd"}
 
 
 def git(*args: str) -> subprocess.CompletedProcess[bytes] | None:
@@ -42,6 +44,12 @@ def git(*args: str) -> subprocess.CompletedProcess[bytes] | None:
 def git_show(path: str) -> bytes | None:
     out = git("show", f"{PHASE6_LAST_COMMIT}:{path}")
     return out.stdout if out is not None and out.returncode == 0 else None
+
+
+def unchanged_since_accepted(path: str) -> bool:
+    commit = ACCEPTED_LATER.get(path)
+    out = git("diff", "--quiet", commit, "--", path) if commit else None
+    return out is not None and out.returncode == 0
 
 
 def metric_names(catalog: Any) -> set[str]:
@@ -78,7 +86,7 @@ def test_nothing_that_defines_phase_6s_messages_keys_scripts_or_logic_changed() 
     out = git("diff", "--name-only", "--diff-filter=a", PHASE6_LAST_COMMIT, "--", *UNCHANGED)
     if out is None or out.returncode != 0:
         pytest.skip(f"the history of {PHASE6_LAST_COMMIT} is not available")
-    changed = out.stdout.decode().split()
+    changed = [path for path in out.stdout.decode().split() if not unchanged_since_accepted(path)]
     assert changed == [], f"Phase 7 changed files that define Phase 6's behaviour: {changed}"
 
 
