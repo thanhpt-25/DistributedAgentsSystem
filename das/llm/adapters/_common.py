@@ -64,7 +64,7 @@ def usage(input_tokens: object, output_tokens: object, total: object = None) -> 
 
 
 def make_completion(
-    content: str, input_tokens: object, output_tokens: object, total: object = None
+    content: str, input_tokens: object, output_tokens: object, total: object = None, *, truncated: bool = False
 ) -> Completion:
     """Build a Completion from raw provider token counts via ``normalize_usage``.
 
@@ -77,6 +77,7 @@ def make_completion(
         usage=norm.usage,
         usage_reported=norm.reported,
         usage_problems=norm.problems if norm.reported else (),
+        truncated=truncated,
     )
 
 

@@ -49,6 +49,8 @@ class Completion:
     #: The model that answered when it is not the LLMProvider's own (a Capability_Model or the Fallback_Model,
     #: Phase 6 Req 2.5); ``None`` means the provider's configured model.
     model: str | None = None
+    #: The provider stopped at the output token limit (Phase 8 Req 6): the text is cut off.
+    truncated: bool = False
 
 
 @runtime_checkable

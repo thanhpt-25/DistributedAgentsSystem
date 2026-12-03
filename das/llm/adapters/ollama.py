@@ -68,6 +68,7 @@ class OllamaAdapter:
             str(body["message"].get("content") or ""),
             body.get("prompt_eval_count"),
             body.get("eval_count"),
+            truncated=body.get("done_reason") == "length",  # Phase 8 Req 6
         )
 
     async def complete_once(

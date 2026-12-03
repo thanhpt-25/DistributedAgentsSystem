@@ -179,6 +179,11 @@ CATALOG: tuple[MetricSpec, ...] = (
         "das_job_execution_seconds", "histogram", "Seconds a Worker_Agent spent executing a Job attempt.",
         ("capability", "status"), "duration", status=JOB_RESULT_STATUSES,
     ),
+    _spec(
+        "das_job_truncated_total", "counter",
+        "Job attempts that failed because the reply stopped at the output token limit (Phase 8 Req 6).",
+        ("capability",),
+    ),
     _spec("das_worker_jobs_in_flight", "gauge", "Jobs currently executing on this Worker_Agent."),
     _spec("das_worker_concurrency_limit", "gauge", "Configured concurrency limit of this Worker_Agent."),
     _spec(
@@ -757,6 +762,10 @@ class WorkerMetrics(_Facade):
         self._r.observe(
             "das_job_execution_seconds", {"capability": capability, "status": status}, _seconds(seconds)
         )
+
+    def job_truncated(self, capability: str) -> None:
+        """A Job attempt failed as ``output_truncated`` (Phase 8 Req 6)."""
+        self._r.inc("das_job_truncated_total", {"capability": capability})
 
     def jobs_in_flight(self, fn: Callable[[], float]) -> None:
         self._r.set_function("das_worker_jobs_in_flight", fn)

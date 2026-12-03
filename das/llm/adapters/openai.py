@@ -71,6 +71,7 @@ class OpenAIAdapter:
             getattr(u, "prompt_tokens", None),
             getattr(u, "completion_tokens", None),
             getattr(u, "total_tokens", None),
+            truncated=getattr(choices[0], "finish_reason", None) == "length",  # Phase 8 Req 6
         )
 
     async def complete_once(

@@ -89,6 +89,7 @@ from das.observability.tracing import NoopTracer, SpanHandle, Tracer
 from das.registry.availability import AVAILABLE, DRAINING
 from das.registry.registry import AgentInfo, SettableStatus
 from das.transport.base import Delivery, Outcome, SubscribeOptions, Subscription, Transport
+from das.worker.executor import OUTPUT_TRUNCATED
 from das.worker.limiter import InFlightLimiter
 
 log = get_logger(__name__)
@@ -636,6 +637,8 @@ class Worker:
                     self._metrics.job_executed(
                         capability, result.status, self._clock.monotonic() - entry.started
                     )
+                    if result.error is not None and result.error.startswith(OUTPUT_TRUNCATED):
+                        self._metrics.job_truncated(capability)
                 trace_context = self._tracer.current_context()
             if await self._publish_result(result, request_id, trace_context):
                 self._unpublished.pop(key, None)

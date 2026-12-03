@@ -2797,6 +2797,16 @@
       "type": "counter"
     },
     {
+      "allowed": {},
+      "buckets_key": null,
+      "help": "Job attempts that failed because the reply stopped at the output token limit (Phase 8 Req 6).",
+      "labels": [
+        "capability"
+      ],
+      "name": "das_job_truncated_total",
+      "type": "counter"
+    },
+    {
       "allowed": {
         "kind": [
           "initial",

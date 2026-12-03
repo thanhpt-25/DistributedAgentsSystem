@@ -24,6 +24,10 @@ from das.tools.types import ToolSpec, Turn
 PROVIDER_HEADER = "x-llm-provider"
 MODEL_HEADER = "x-llm-model"
 
+#: Error prefix of an attempt whose reply hit the output token limit (Phase 8 Req 6); it fails like any other attempt
+#: and goes through the Manager's normal retries.
+OUTPUT_TRUNCATED = "output_truncated"
+
 SYSTEM_PROMPT = (
     "You are a worker agent in a distributed system. Complete the assigned job "
     "instruction. Results of the jobs it depends on are provided for context."
@@ -195,6 +199,12 @@ class JobExecutor:
                         self._provider.provider, self._provider.params.model, f"{type(exc).__name__}: {exc}"
                     ),
                 )
+            if completion.truncated:  # a cut-off reply is not a result (Phase 8 Req 6)
+                return self._result(
+                    job, "Failed", start, usage=completion.usage, model=completion.model,
+                    error=f"{OUTPUT_TRUNCATED}: the reply stopped at the output token limit "
+                    f"(max_output_tokens={self._provider.params.max_output_tokens})",
+                )
             return self._result(
                 job, "Succeeded", start, content=completion.content, usage=completion.usage, model=completion.model
             )
@@ -321,6 +331,7 @@ class JobExecutor:
 
 __all__ = [
     "MODEL_HEADER",
+    "OUTPUT_TRUNCATED",
     "PROVIDER_HEADER",
     "SYSTEM_PROMPT",
     "JobExecutor",
