@@ -1,0 +1,23 @@
+# Implementation Plan: DAS Phase 8, Agents That Work Together
+
+Each task cites the requirements it implements. A test is written first and seen failing. P1 to P3 are listed so the
+order is visible; they are planned in detail after task 4.
+
+## Tasks
+
+- [ ] 1. The answer eval set (P0.1)
+  - [ ] 1.1 `das/eval/answers.py`: `parse_task`, `load_tasks`, `render`, with unit tests (Req 1.2, 1.4, 1.5, 4.1)
+  - [ ] 1.2 `tests/eval/answers.jsonl` (about 40 tasks) and a test that it parses and has the mix (Req 1.1, 1.3, 4.3)
+- [ ] 2. `das eval-answers` (P0.2)
+  - [ ] 2.1 Judge prompt, `JUDGE_SCHEMA`, `read_verdict`; `string_failures`, `score_task`; property tests (Req 2.4 to 2.6, 4.1)
+  - [ ] 2.2 `from_request_view`, `summarize` and the report (Req 2.7, 2.8)
+  - [ ] 2.3 `das/eval/answers_run.py`: DAS_Mode and Single_Mode runners, the Judge with one re-ask (Req 2.1 to 2.4)
+  - [ ] 2.4 `eval-answers` in the CLI, exit codes, in-process tests with FakeAdapter and MockTransport (Req 2.1, 2.9, 4.2)
+  - [ ] 2.5 README section and drift test (Req 4.4)
+- [ ] 3. Baseline (P0.3)
+  - [ ] 3.1 Run a 10-task subset in both modes on the local Gemma stack; publish `docs/benchmarks/eval-baseline/` (Req 3)
+  - [ ] 3.2 Repeat on a hosted model (the plan's risk note: a single local model mostly measures queueing)
+- [ ] 4. Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
+- [ ] 5. P1 quick wins: Job brief, truncation, one writer, Capability cards (Req 5 to 8)
+- [ ] 6. P2 core collaboration: reviewer and acceptance criteria, triage, typed handoffs (Req 9 to 11)
+- [ ] 7. P3 adaptive orchestration, only if P2's numbers justify it (Req 12)
