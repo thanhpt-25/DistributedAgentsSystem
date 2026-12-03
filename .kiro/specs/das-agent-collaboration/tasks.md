@@ -14,9 +14,9 @@ order is visible; they are planned in detail after task 4.
   - [x] 2.3 `das/eval/answers_run.py`: DAS_Mode and Single_Mode runners, the Judge with one re-ask (Req 2.1 to 2.4)
   - [x] 2.4 `eval-answers` in the CLI, exit codes, in-process tests with FakeAdapter and MockTransport (Req 2.1, 2.9, 4.2)
   - [x] 2.5 README section and drift test (Req 4.4)
-- [ ] 3. Baseline (P0.3)
-  - [ ] 3.1 Run a 10-task subset in both modes on the local Gemma stack; publish `docs/benchmarks/eval-baseline/` (Req 3)
-  - [ ] 3.2 Repeat on a hosted model (the plan's risk note: a single local model mostly measures queueing)
+- [x] 3. Baseline (P0.3)
+  - [x] 3.1 Run a 12-task subset in both modes on a hosted model; publish `docs/benchmarks/eval-baseline/` (Req 3)
+  - [ ] 3.2 Optional: repeat on the local Gemma stack (the plan's risk note: a single local model mostly measures queueing)
 - [ ] 4. Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
 - [ ] 5. P1 quick wins: Job brief, truncation, one writer, Capability cards (Req 5 to 8)
 - [ ] 6. P2 core collaboration: reviewer and acceptance criteria, triage, typed handoffs (Req 9 to 11)
