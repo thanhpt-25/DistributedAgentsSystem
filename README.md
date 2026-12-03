@@ -774,6 +774,15 @@ A task's score is the weighted mean of the judge's per-check scores (0 to 1) and
 
 Exit code **0** when `mean_score` reaches `--min-score` (default 0), **1** when it falls short or nothing was graded, **2** for a dataset, option, key or configuration that cannot be used, **4** when the Gateway cannot be reached. The API key comes from `--key` or `DAS_EVAL_KEY` and is never printed. An LLM judge can be wrong: spot-check grades by hand before trusting a difference.
 
+### What agents are told (P1)
+
+- **Job brief.** A Job dispatch carries the Request's goal (cut at 4 KiB), a one-line outline of the plan, the Job's role (its routing Capability) and today's UTC date; the Worker shows them before the instruction. The Planner and the Summarizer are told the date too. Each field is optional on the wire and left out when unset.
+- **Truncation.** A reply that stops at the output token limit fails the attempt as `output_truncated` and is retried like any failed attempt; `das_job_truncated_total{capability}` counts them.
+- **One writer.** The Planner may mark one Job, a sink of the plan, `"final": true`. When it succeeds its result is the answer and the Summarizer is not called.
+- **Capability cards.** `worker.capability_descriptions` maps a Capability to one line (at most 200 characters); the planning prompt shows it next to the name.
+
+The P0 and P1 numbers are in `docs/benchmarks/eval-baseline/README.md`.
+
 ## Running on a local model: measured, and where you can help
 
 We ran the Compose stack against a real local model (`gemma4:e4b` in host Ollama), with one request and with three at once. **One machine, one run per setting, not a guarantee**; the full report, raw data and reproduction steps are in [`docs/benchmarks/gemma-local.md`](docs/benchmarks/gemma-local.md).

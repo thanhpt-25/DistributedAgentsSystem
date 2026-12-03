@@ -17,7 +17,12 @@ order is visible; they are planned in detail after task 4.
 - [x] 3. Baseline (P0.3)
   - [x] 3.1 Run a 12-task subset in both modes on a hosted model; publish `docs/benchmarks/eval-baseline/` (Req 3)
   - [ ] 3.2 Optional: repeat on the local Gemma stack (the plan's risk note: a single local model mostly measures queueing)
-- [ ] 4. Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
-- [ ] 5. P1 quick wins: Job brief, truncation, one writer, Capability cards (Req 5 to 8)
+- [x] 4. Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
+- [x] 5. P1 quick wins: Job brief, truncation, one writer, Capability cards (Req 5 to 8)
+  - [x] 5.1 Job brief (`goal`, `plan_outline`, `role`, `now`) and today's date for the Planner and Summarizer (Req 5)
+  - [x] 5.2 Truncation: adapters map the stop reason, `output_truncated`, `das_job_truncated_total` (Req 6)
+  - [x] 5.3 One writer: `final` on one sink Job skips the Summarizer (Req 7)
+  - [x] 5.4 Capability cards: `worker.capability_descriptions`, stored in the Agent_Registry (Req 8)
+  - [x] 5.5 Rerun the baseline in DAS mode: `docs/benchmarks/eval-baseline/das-p1.json`
 - [ ] 6. P2 core collaboration: reviewer and acceptance criteria, triage, typed handoffs (Req 9 to 11)
 - [ ] 7. P3 adaptive orchestration, only if P2's numbers justify it (Req 12)
