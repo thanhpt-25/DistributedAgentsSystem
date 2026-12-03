@@ -48,6 +48,7 @@ from typing import Any, Final
 
 from das.client.budget import Budget, ExceededKind, budget_status
 from das.manager.backoff import backoff
+from das.manager.brief import JobBrief
 from das.manager.final_result import build_final_result, skip_reason
 from das.manager.routing import choose_routing_capability, jobs_destination
 from das.models import (
@@ -324,7 +325,8 @@ class PublishDispatch:
     def destination(self) -> str:
         return jobs_destination(self.routing_cap)
 
-    def to_payload(self, request_id: str) -> JobDispatchPayload:
+    def to_payload(self, request_id: str, brief: JobBrief | None = None) -> JobDispatchPayload:
+        """The dispatch; ``brief`` (Phase 8 Req 5) is built by the driver at publish time and never stored."""
         return JobDispatchPayload(
             request_id=request_id,
             job_id=self.job_id,
@@ -333,6 +335,11 @@ class PublishDispatch:
             required_capabilities=list(self.required_capabilities),
             dependency_results=dict(self.dependency_results),
             output_schema=self.output_schema,
+            **(
+                {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now}
+                if brief is not None
+                else {}
+            ),
         )
 
 

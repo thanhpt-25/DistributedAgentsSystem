@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from das.models.base import DasModel, WithOutputSchema
 from das.models.job import JobState
@@ -47,7 +47,8 @@ class JobResultPayload(DasModel):
 class JobDispatchPayload(WithOutputSchema):
     """Job dispatch sent by a Manager; ``dependency_results`` maps dep Job_ID to content.
 
-    ``output_schema`` (Phase 6 Req 1.3) is present only for a Structured_Job."""
+    ``output_schema`` (Phase 6 Req 1.3) is present only for a Structured_Job. The Job brief (Phase 8 Req 5: ``goal``,
+    ``plan_outline``, ``role``, ``now``) is optional, and every unset field is left out of the bytes."""
 
     request_id: str = Field(min_length=1)
     job_id: str = Field(min_length=1)
@@ -55,6 +56,19 @@ class JobDispatchPayload(WithOutputSchema):
     instruction: str = Field(min_length=1)
     required_capabilities: list[str] = Field(min_length=1)
     dependency_results: dict[str, str] = Field(default_factory=dict)
+    goal: str | None = None
+    plan_outline: dict[str, str] | None = None
+    role: str | None = None
+    now: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Same name as the base serializer, which this replaces: it also leaves out the unset brief fields.
+        data: dict[str, Any] = handler(self)
+        for name in ("output_schema", "goal", "plan_outline", "role", "now"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        return data
 
 
 class ControlPayload(DasModel):

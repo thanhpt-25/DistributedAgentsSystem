@@ -34,9 +34,28 @@ SYSTEM_PROMPT = (
 )
 
 
+def build_brief(job: JobDispatchPayload) -> str | None:
+    """The Job brief (Phase 8 Req 5) as a context block, or ``None`` for a dispatch that carries none."""
+    lines: list[str] = []
+    if job.now:
+        lines.append(f"Today's date (UTC): {job.now}")
+    if job.role:
+        lines.append(f"Your role: {job.role}")
+    if job.goal:
+        lines.append(f"Overall request (for context; do only your own job):\n{job.goal}")
+    if job.plan_outline:
+        steps = "\n".join(
+            f"- {jid}: {text}" + (" (this job)" if jid == job.job_id else "")
+            for jid, text in job.plan_outline.items()
+        )
+        lines.append(f"Plan:\n{steps}")
+    return "Context:\n" + "\n\n".join(lines) if lines else None
+
+
 def build_user_message(job: JobDispatchPayload) -> str:
-    """Instruction followed by every dependency result, labelled by its Job_ID (5.4)."""
-    parts = [f"Instruction:\n{job.instruction}"]
+    """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4)."""
+    brief = build_brief(job)
+    parts = ([brief] if brief else []) + [f"Instruction:\n{job.instruction}"]
     for dep_id in sorted(job.dependency_results):
         parts.append(f"Result of dependency job {dep_id}:\n{job.dependency_results[dep_id]}")
     if job.output_schema is not None:  # Phase 6 Req 1.4: only a Structured_Job's prompt changes
@@ -335,5 +354,6 @@ __all__ = [
     "PROVIDER_HEADER",
     "SYSTEM_PROMPT",
     "JobExecutor",
+    "build_brief",
     "build_user_message",
 ]

@@ -100,6 +100,7 @@ from das.client.budget import ExceededKind, budget_status, budget_view
 from das.clock import Clock, SystemClock
 from das.codec import new_message
 from das.manager.attempts import AttemptHook
+from das.manager.brief import job_brief, utc_date
 from das.manager.final_result import build_final_result
 from das.manager.lease import HeldLeases, LeaseKeeper
 from das.manager.machine import (
@@ -511,7 +512,7 @@ class RequestDriver:
         outcome = await self._until_release(
             self.deps.planner.plan(
                 stored.prompt, capabilities, self.deps.planner_config,
-                on_attempt=self._attempt_span("manager.plan"),
+                on_attempt=self._attempt_span("manager.plan"), today=utc_date(self._clock.now()),
             )
         )
         self._discard_if_lost("planner")
@@ -890,8 +891,14 @@ class RequestDriver:
             self._tracer.span("manager.dispatch", attributes=attrs) as span,
         ):
             # The envelope carries this Span's context, sampled or not (Req 6.4).
+            snap = self._snap
+            brief = (  # Phase 8 Req 5: built from the stored Request at every dispatch, never stored itself
+                job_brief(snap.prompt, snap.plan, effect.routing_cap, self._clock.now())
+                if snap is not None and snap.plan is not None
+                else None
+            )
             message = new_message(
-                effect.to_payload(self.rid),
+                effect.to_payload(self.rid, brief),
                 correlation_id=self.rid,
                 trace_context=self._tracer.current_context(),
             )
@@ -1004,7 +1011,7 @@ class RequestDriver:
         outcome = await self._until_release(
             self.deps.planner.replan(
                 snap.prompt, registry.advertised_capabilities(), context, self.deps.planner_config,
-                on_attempt=self._attempt_span("manager.replan"),
+                on_attempt=self._attempt_span("manager.replan"), today=utc_date(self._clock.now()),
             )
         )
         self._discard_if_lost("planner")
@@ -1065,7 +1072,7 @@ class RequestDriver:
             summary = await self._until_release(
                 summarizer.summarize(
                     finish.prompt, finish.succeeded,
-                    on_attempt=self._attempt_span("manager.summarize"),
+                    on_attempt=self._attempt_span("manager.summarize"), today=utc_date(self._clock.now()),
                 )
             )
         except SummarizationFailed as exc:

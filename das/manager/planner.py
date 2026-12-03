@@ -166,8 +166,15 @@ SYSTEM_PROMPT: Final = (
 )
 
 
-def build_planning_prompt(prompt: str, capabilities: frozenset[str], max_jobs: int) -> str:
-    """The first planning message: request, advertised Capabilities, schema, and max_jobs."""
+def _today_line(today: str | None) -> str:
+    """Today's date for the model (Phase 8 Req 5), or nothing when the caller has none."""
+    return f"Today's date (UTC): {today}\n\n" if today else ""
+
+
+def build_planning_prompt(
+    prompt: str, capabilities: frozenset[str], max_jobs: int, today: str | None = None
+) -> str:
+    """The first planning message: request, advertised Capabilities, schema, max_jobs and today's date."""
     caps = "\n".join(f"- {c}" for c in sorted(capabilities))
     return (
         "Decompose the request below into a Job_Plan.\n\n"
@@ -184,6 +191,7 @@ def build_planning_prompt(prompt: str, capabilities: frozenset[str], max_jobs: i
         "output_schema, even if a string schema could be written.\n\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"
+        f"{_today_line(today)}"
         f"Request:\n{prompt}"
     )
 
@@ -210,7 +218,7 @@ def _excerpt(text: str) -> str:
 
 
 def build_replan_prompt(
-    prompt: str, capabilities: frozenset[str], max_jobs: int, context: ReplanContext
+    prompt: str, capabilities: frozenset[str], max_jobs: int, context: ReplanContext, today: str | None = None
 ) -> str:
     """The first replanning message (Phase 6 Req 3.3): the Request, what succeeded and what failed, and the rules."""
     caps = "\n".join(f"- {c}" for c in sorted(capabilities))
@@ -239,6 +247,7 @@ def build_replan_prompt(
         f"Succeeded jobs (keep exactly), with their results:\n{succeeded}\n\n"
         f"Failed jobs (replace):\n{failed}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"
+        f"{_today_line(today)}"
         f"Request:\n{prompt}"
     )
 
@@ -265,6 +274,7 @@ class Planner:
         cfg: PlannerConfig,
         *,
         on_attempt: AttemptHook = no_attempt_hook,
+        today: str | None = None,
     ) -> PlanOutcome:
         """Plan ``prompt`` against the advertised ``capabilities`` (Req 3.1-3.6, 3.10, 3.11).
 
@@ -277,7 +287,8 @@ class Planner:
         if not advertised:
             return NoCapabilities()
         return await self._converse(
-            build_planning_prompt(prompt, advertised, cfg.max_jobs), advertised, advertised, cfg, on_attempt, None
+            build_planning_prompt(prompt, advertised, cfg.max_jobs, today), advertised, advertised, cfg, on_attempt,
+            None,
         )
 
     async def replan(
@@ -288,6 +299,7 @@ class Planner:
         cfg: PlannerConfig,
         *,
         on_attempt: AttemptHook = no_attempt_hook,
+        today: str | None = None,
     ) -> PlanOutcome:
         """Plan again after Jobs failed: keep every Succeeded Job exactly, replace the rest (Phase 6 Req 3.3).
 
@@ -300,7 +312,7 @@ class Planner:
         if not advertised:
             return NoCapabilities()
         return await self._converse(
-            build_replan_prompt(prompt, advertised, cfg.max_jobs, context),
+            build_replan_prompt(prompt, advertised, cfg.max_jobs, context, today),
             advertised,
             advertised | context.kept_capabilities,
             cfg,
