@@ -148,7 +148,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evaluate.add_argument("--log-level", default="info", choices=LOG_LEVELS, help="log level (logs go to stderr)")
 
-    from das.eval.command import add_eval_answers_parser
+    from das.eval.answers_command import add_eval_answers_parser
 
     add_eval_answers_parser(sub, LOG_LEVELS)  # Phase 8 Req 2
 
@@ -1071,7 +1071,7 @@ def main(
 
         return eval_plans_main(args, environ, fail=_fail, llm=eval_llm)
     if args.command == "eval-answers":
-        from das.eval.command import eval_answers_main
+        from das.eval.answers_command import eval_answers_main
 
         return eval_answers_main(args, environ, fail=_fail, llm=eval_llm, clock=clock, transport=http_transport)
     if args.command == "loadtest":

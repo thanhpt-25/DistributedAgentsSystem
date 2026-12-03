@@ -73,7 +73,9 @@ def test_a_standalone_redis_client_is_the_plain_one_not_a_sentinel_pool() -> Non
 
 
 def test_nothing_that_defines_phase_6s_messages_keys_scripts_or_logic_changed() -> None:
-    out = git("diff", "--name-only", PHASE6_LAST_COMMIT, "--", *UNCHANGED)
+    # Added files are left out: a new module (Phase 8's das/eval/answers*.py) changes nothing until an existing one,
+    # which this still catches, imports it.
+    out = git("diff", "--name-only", "--diff-filter=a", PHASE6_LAST_COMMIT, "--", *UNCHANGED)
     if out is None or out.returncode != 0:
         pytest.skip(f"the history of {PHASE6_LAST_COMMIT} is not available")
     changed = out.stdout.decode().split()

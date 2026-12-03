@@ -16,7 +16,7 @@ import yaml
 import das.cli as cli
 from das.clock import FakeClock
 from das.errors import EXIT_CONFIG_ERROR, EXIT_DEPENDENCY_UNREACHABLE
-from das.eval import command
+from das.eval import answers_command as command
 from das.llm.base import ModelParams
 from das.llm.errors import PermanentLLMError
 from das.llm.retry import LLMProvider
