@@ -751,6 +751,29 @@ With none of the new configuration set, nothing changes: every response, message
 - **Multi-region.** One Redis (with its replicas) and one broker; nothing replicates between regions.
 - **Exactly-once delivery.** Every Transport is at-least-once with idempotent handling: a Message may be delivered again, and the reducer discards the duplicate.
 
+## Agents that work together (Phase 8, in progress)
+
+Phase 8 improves how agents cooperate, and starts by measuring. The spec is `.kiro/specs/das-agent-collaboration/`; only P0 (measure first) is in.
+
+### Answer evaluation
+
+`das eval-answers` runs a task set and grades every answer with an LLM judge (the provider in `--config`). `--mode das` submits each prompt to a running Gateway and grades the Request's `final_result.summary`; `--mode single` sends each prompt as one direct completion to the same provider, for a baseline without DAS. Tasks run one at a time.
+
+```bash
+DAS_EVAL_KEY=... das eval-answers --config deploy/config/manager.yaml --dataset tests/eval/answers.jsonl --mode das --gateway http://127.0.0.1:8080
+das eval-answers --config deploy/config/manager.yaml --dataset tests/eval/answers.jsonl --mode single --only analysis-amdahl --min-score 0.7
+```
+
+The checked-in set, `tests/eval/answers.jsonl`, has 41 tasks: simple controls, multi-part tasks (research, code review, memo), analysis with checkable facts, and time-aware tasks. A line has `id`, `kind` (`simple`, `multi`, `analysis`, `time`), `prompt`, `capabilities`, a `rubric` of weighted checks and optional `must_include` / `must_not_include` strings; `{today}` and `{year}` in a check or string are replaced with the run's date:
+
+```jsonl
+{"id": "time-today", "kind": "time", "prompt": "What is today's date? Answer in ISO 8601 format (YYYY-MM-DD).", "capabilities": ["research"], "rubric": [{"id": "date", "check": "Gives {today}", "weight": 4}, {"id": "format", "check": "Uses YYYY-MM-DD", "weight": 1}], "must_include": ["{today}"]}
+```
+
+A task's score is the weighted mean of the judge's per-check scores (0 to 1) and the string checks (weight 1 each). The judge's reply must be JSON that matches a schema; it is asked once more, then counted as a judge failure and left unscored. A task with no answer scores 0. The JSON report on stdout has each task's score, checks, tokens, LLM calls and latency, and totals: `mean_score` (overall and by kind), p50 and p95 `latency_ms`, `total_tokens`, `mean_tokens`, `mean_llm_calls`, judge failures and the judge's own tokens. In `--mode das` the LLM calls are a lower bound (planning, dispatched Job attempts and the summarize call; planner retries and tool turns are not visible in the Request view).
+
+Exit code **0** when `mean_score` reaches `--min-score` (default 0), **1** when it falls short or nothing was graded, **2** for a dataset, option, key or configuration that cannot be used, **4** when the Gateway cannot be reached. The API key comes from `--key` or `DAS_EVAL_KEY` and is never printed. An LLM judge can be wrong: spot-check grades by hand before trusting a difference.
+
 ## Running on a local model: measured, and where you can help
 
 We ran the Compose stack against a real local model (`gemma4:e4b` in host Ollama), with one request and with three at once. **One machine, one run per setting, not a guarantee**; the full report, raw data and reproduction steps are in [`docs/benchmarks/gemma-local.md`](docs/benchmarks/gemma-local.md).
