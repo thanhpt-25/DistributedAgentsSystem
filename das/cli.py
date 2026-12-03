@@ -148,6 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evaluate.add_argument("--log-level", default="info", choices=LOG_LEVELS, help="log level (logs go to stderr)")
 
+    from das.eval.command import add_eval_answers_parser
+
+    add_eval_answers_parser(sub, LOG_LEVELS)  # Phase 8 Req 2
+
     from das.loadtest.command import add_parsers as add_loadtest_parsers
 
     add_loadtest_parsers(sub)  # loadtest and loadtest-compare (Phase 7 Req 4)
@@ -1053,7 +1057,7 @@ def main(
     """Run the CLI and return the process exit code.
 
     ``clock`` and ``http_transport`` are test seams for ``das drain`` / ``das undrain``; ``eval_llm`` is one for
-    ``das eval-plans``: an LLMProvider to use instead of building the configured one.
+    ``das eval-plans`` and ``das eval-answers``: an LLMProvider to use instead of building the configured one.
     """
     try:
         args = build_parser().parse_args(argv)
@@ -1066,6 +1070,10 @@ def main(
         from das.eval.command import eval_plans_main
 
         return eval_plans_main(args, environ, fail=_fail, llm=eval_llm)
+    if args.command == "eval-answers":
+        from das.eval.command import eval_answers_main
+
+        return eval_answers_main(args, environ, fail=_fail, llm=eval_llm, clock=clock, transport=http_transport)
     if args.command == "loadtest":
         from das.loadtest.command import loadtest_main
 
