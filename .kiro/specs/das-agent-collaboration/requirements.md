@@ -101,16 +101,116 @@ the same way before and after a change.
 3. A unit test SHALL check that the checked-in eval set parses and meets the mix of Req 1.1 and 1.3.
 4. THE README SHALL document the command, and a drift test SHALL check that its examples parse.
 
-## Outline of P1 to P3 (detailed requirements follow the P0 baseline)
+## Outline of P1 (implemented; the detail is in the code, the tests and the README)
 
 - **Requirement 5 (P1.1), Job brief:** optional `goal`, `plan_outline`, `role` and `now` on the Job dispatch, omitted
   when unset; the Worker prompt shows them (F1, F2).
 - **Requirement 6 (P1.2), truncation:** adapters map `finish_reason` / `stop_reason`; a cut-off reply fails the attempt
-  as `output_truncated` (F3).
+  as `output_truncated` (F3). Amended by Req 9.1 to 9.3.
 - **Requirement 7 (P1.3), one writer:** the Planner may mark one Job `final`; then the Summarizer is skipped (F4).
 - **Requirement 8 (P1.4), Capability cards:** Workers advertise a description per Capability and the Planner sees it (F7).
-- **Requirement 9 (P2.1, P2.2), reviewer and acceptance criteria:** a clean-context `review` Capability grades a result
-  against the Job's `done_when`; pass, rework once, or fail into replan (F5).
-- **Requirement 10 (P2.3), triage:** the Planner may answer `{"mode": "single"}` and the Request runs as one Job (F8).
-- **Requirement 11 (P2.4), typed handoffs:** results carry a short summary; dependents get the full text by id (F6).
-- **Requirement 12 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).
+
+## P2: core collaboration
+
+P2 follows the P1 rerun (`docs/benchmarks/eval-baseline/das-p1.json`). As in P1, every new message, plan or record
+field is optional and left out of the bytes when unset, so the wire-format baselines and stored Phase 7 records stay
+byte-identical; every Job state change goes through the pure reducer (`das/manager/machine.py`) and the Lua scripts.
+
+### Requirement 9: Output room, acceptance criteria and the reviewer
+
+**User Story:** As a user, I want each Job to know when it is done and, when I ask for it, a second look at a result
+before it is used, so that weak results are fixed or replaced instead of passed on.
+
+#### Acceptance Criteria
+
+1. THE sample `worker.yaml` and `manager.yaml` SHALL set `llm.max_output_tokens` to 4096 (the schema default), and
+   `llm.max_output_tokens` SHALL be at most 65,536.
+2. WHEN the previous attempt of a Job failed with `output_truncated`, THE re-dispatch SHALL carry
+   `retry_after_truncation: true`, and THE Worker SHALL run that attempt with twice its `max_output_tokens`, at most
+   65,536. The flag SHALL be absent from every other dispatch.
+3. A truncated attempt that already ran with the doubled limit SHALL fail and retry like any other attempt.
+4. A planned Job MAY carry `done_when`: 1 to 3 checks, each one line of 1 to 200 characters after trimming. A plan
+   whose `done_when` breaks this SHALL fail the new `done_when` check of `das.plan.validate`, and the Planner SHALL be
+   asked to correct it like any other failed check. A plan without `done_when` SHALL keep its bytes.
+5. THE planning and replanning prompts SHALL ask for `done_when` on Jobs whose result can be checked, and the
+   Job_Plan JSON schema SHALL describe it.
+6. A Job dispatch SHALL carry the Job's `done_when` when it has one, and THE Worker prompt SHALL list the checks under
+   "Done when".
+7. THE review policy SHALL be `off`, `final` or `all`: `review.policy` in the Manager's config (default `off`), which a
+   Request MAY override with an optional `review` field on `POST /v1/requests`. A Request with no `review` field SHALL
+   store nothing new.
+8. WHILE the effective policy is `all`, every Job SHALL be reviewed; WHILE it is `final`, the plan's final Job SHALL be
+   reviewed, or every Job that no other Job depends on when the plan has no final Job; WHILE it is `off`, none.
+9. WHEN a Job to be reviewed returns a Succeeded Job_Result and the Request is not in budget-stop mode, THE reducer
+   SHALL store the result and its usage, keep the Job in its current state, persist a `review` marker for the attempt,
+   and emit a `RunReview` effect. THE Job SHALL count as in flight until a verdict is applied.
+10. THE review SHALL be one LLM call on the Manager, operation `review`, that sees only the Job's instruction, its
+    `done_when` checks and the result, and SHALL reply with JSON `{"verdict": "pass" | "rework" | "fail",
+    "feedback": string}`. A reply that is not valid, or a provider failure, SHALL count as verdict `error`.
+11. A verdict SHALL be applied only while the marker of that attempt exists, and applying it SHALL remove the marker,
+    so a duplicate verdict, or one for an older attempt, changes nothing.
+12. Verdict `pass` or `error` SHALL make the Job Succeeded with the stored result. Verdict `rework` SHALL re-dispatch
+    the Job once, as its next attempt, with the feedback in the dispatch (`review_feedback`), shown to the Worker. A
+    `rework` verdict on a Job already reworked SHALL count as a pass, with a warning logged. Verdict `fail` SHALL make
+    the Job Failed with reason `review_failed: <feedback>`, with no retry and no dead letter, so its dependents are
+    Skipped and the existing replanning (Phase 6 Req 3) applies.
+13. THE usage of every review call SHALL be stored as a Usage_Record with operation `review` and the Job's id and
+    attempt, in the same write that applies the verdict and only when that write removes the marker; it SHALL count in
+    the Request's Budget_Used, token totals and usage reports.
+14. IN budget-stop mode no review SHALL start, and a Job waiting for a verdict SHALL become Succeeded with its stored
+    result.
+15. A new lease owner SHALL emit `RunReview` again for every persisted marker, and a marker whose timer comes due
+    without a verdict SHALL do the same.
+16. THE Manager SHALL count verdicts in `das_review_verdicts_total{verdict}`, verdict one of `pass`, `rework`, `fail`,
+    `error`.
+
+### Requirement 10: Triage
+
+**User Story:** As a user, I want a simple question answered without a plan of several Jobs and a merge step.
+
+#### Acceptance Criteria
+
+1. WHILE `planner.triage` is true (the default), THE planning prompt SHALL tell the Planner that a request answerable
+   in one step by one Worker (a factual question, a short explanation, a calculation, a small rewrite) may be answered
+   with `{"mode": "single", "capability": "<advertised capability>"}` instead of a Job_Plan.
+2. Such a reply SHALL become a plan of one Job, `answer`, whose instruction is the Request prompt, whose capability is
+   the one named, and which is `final`, so no Summarizer runs. It is committed and run like any other plan.
+3. A `single` reply that names a Capability that is not advertised, has other fields, or comes with a prompt longer
+   than a Job instruction may be (8,000 characters) SHALL fail the new `triage` check and be corrected like any other
+   planning failure. Replanning SHALL never accept a `single` reply.
+4. WHILE `planner.triage` is false, THE planning prompt and the validation SHALL be exactly those of P1.
+
+### Requirement 11: Typed handoffs
+
+**User Story:** As a maintainer, I want a long Job result handed to the Jobs that depend on it as a summary they can
+expand, so that their prompts stay small.
+
+#### Acceptance Criteria
+
+1. THE Worker prompt SHALL ask for a summary of at most 3 sentences between `<summary>` and `</summary>` at the end of
+   a result longer than `worker.handoff_bytes`, except for a Structured_Job.
+2. THE Worker SHALL move a final `<summary>` block out of the content into the optional Job_Result field `summary`
+   (at most 1,000 characters), and leave `summary` out when there is no block. THE content SHALL be stored in full,
+   as today.
+3. A Job dispatch SHALL carry the summaries of its dependencies that have one in the optional
+   `dependency_summaries`.
+4. WHEN a dependency result is longer than `worker.handoff_bytes` (default 6,144 bytes, at least 1,024), THE Worker
+   prompt SHALL show its summary, or else its first `handoff_bytes` bytes followed by a cut marker, plus a note giving
+   its full size and how to read it.
+5. WHEN a dependency result was shortened and the provider supports tools, THE Worker SHALL offer the tool
+   `read_result(job_id, offset)`, which returns a page of the full text of a dependency of this dispatch and refuses
+   any other Job_ID.
+6. THE Summarizer and the replanning prompt SHALL be unchanged.
+
+### Requirement 12: Measuring P2
+
+#### Acceptance Criteria
+
+1. `das eval-answers` SHALL accept `--review off|final|all`, sent as the Request's `review` field in DAS_Mode.
+2. THE same 12 tasks SHALL be rerun in DAS_Mode with review `off`, `final` and `all` (`das-p2-off.json`,
+   `das-p2-final.json`, `das-p2-all.json`), and all 41 tasks SHALL be run once with the best setting and once in
+   Single_Mode, with a README comparison against P0 and P1.
+
+## Outline of P3 (only if P2's numbers justify it)
+
+- **Requirement 13 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).

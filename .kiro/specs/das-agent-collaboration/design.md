@@ -1,7 +1,7 @@
 # Design Document: DAS Phase 8, Agents That Work Together
 
-Requirement numbers refer to `requirements.md` in this folder. This document covers P0; P1 to P3 get their design once
-the baseline (Req 3) exists.
+Requirement numbers refer to `requirements.md` in this folder. This document covers P0 and P2 (Req 9 to 12); P1 is
+documented in the code and tests, P3 gets its design only if P2 justifies it.
 
 ## Overview
 
@@ -90,3 +90,111 @@ produced an answer. `mean_score` is `null` when nothing was graded, and the exit
 `tests/unit/test_eval_answers.py` (parsing, render, judge reply, scoring, request view, summarize),
 `tests/property/test_eval_answers_props.py` (score bounds, summarize means), `tests/unit/test_cli_eval_answers.py`
 (both modes with FakeAdapter and `httpx.MockTransport`, exit codes, the checked-in set), and a README drift test.
+
+## P2 overview (Req 9 to 12)
+
+```text
+Planner ──▶ {"mode":"single", "capability":c}  ─▶ plan of one final Job "answer" (Req 10)
+        └─▶ Job_Plan, Jobs may carry done_when (Req 9.4)
+                     │
+Manager reducer ─▶ PublishDispatch (+ done_when, review_feedback, dependency_summaries, retry_after_truncation)
+                     │
+Worker ─▶ prompt: brief, "Done when", rework feedback, dependencies (long ones as summary + read_result) ─▶ result
+                     │                                                         (+ summary, Req 11.2)
+Manager reducer: Succeeded result of a reviewed Job ─▶ marker review:{job}:{n} + RunReview (Req 9.9)
+Driver: RunReview ─▶ Reviewer (one LLM call, operation review) ─▶ ReviewVerdict event ─▶ reducer (Req 9.10 to 9.13)
+```
+
+## Output room (Req 9.1 to 9.3)
+
+`LLMConfig.max_output_tokens` gets `le=MAX_OUTPUT_TOKENS` (65,536). `OUTPUT_TRUNCATED` moves to `das.models.results`
+(the executor re-exports it) so the reducer can read it: `_dispatch_effect` sets
+`PublishDispatch.retry_after_truncation` when the Job record's `reason` starts with it. `reason` keeps the previous
+attempt's error until the next result, and a Replay or a rework clears it, so only the retry of a truncated attempt
+carries the flag. `LLMProvider.complete` and `complete_with_tools` take an optional `max_output_tokens`, applied to the
+call's `ModelParams`; the executor passes `min(2 * own, MAX_OUTPUT_TOKENS)` for a flagged dispatch, through the tool
+loop too, and names the limit it used in the `output_truncated` error.
+
+## Acceptance criteria (Req 9.4 to 9.6)
+
+`PlannedJob.done_when: list[str] | None`, dropped from the bytes when `None`, like `final`. The model only carries it;
+`das.plan.validate` checks it (`CheckFailure.DONE_WHEN`: 1 to 3 items, each a string of one line, 1 to 200 characters
+after trimming) next to the `output_schema` checks. `PLAN_JSON_SCHEMA` gains `done_when` (array of strings,
+`maxItems` 3), `job_definition` includes it, and the replan check "kept exactly" therefore covers it.
+`JobDispatchPayload.done_when` (optional) is copied from the planned Job by `_dispatch_effect`; `build_user_message`
+puts a "Done when:" list after the instruction.
+
+## Reviewer (Req 9.7 to 9.16)
+
+**Policy.** `ReviewConfig.policy` (`review.policy`, `off | final | all`, default `off`) reaches the reducer as
+`MachineConfig.review`. The Gateway's `POST /v1/requests` accepts an optional `review` with the same values
+(anything else is a 400 `invalid_request` naming `review`); `ClientCreate.review` is ARGV[16] of
+`create_request.lua`, stored as the hash field `review` only when given. `StoredRequest.review` and
+`RequestSnapshot.review` are `None` when absent; the effective policy is `snapshot.review or config.review`.
+`reviewed_jobs(plan, policy)` (pure, `das/manager/review.py`) returns the Job_IDs to review: all, none, or the final
+Job (else the sinks).
+
+**State.** No new Job state: the marker is a persisted timer `review:{job}:{attempt}` (the reducer's existing
+bookkeeping, like `retry` and `publish`), due `review_retry_delay` (30 s) after the result. While it exists the Job is
+Ready or Dispatched with its result stored, so it is not settled, it is not in flight for `resume` re-dispatch
+(`_in_flight` checks the result), and the Request cannot finish. `JobRecord.review_feedback` (optional) records the
+rework feedback; it is the "already reworked" mark.
+
+| Event | Condition | Decision |
+|---|---|---|
+| `JobResultReceived` Succeeded | Job reviewed, no budget stop | store result and `job` usage, keep state, set `worker_id`, add marker, emit `RunReview` |
+| `ReviewVerdict` | no marker for `(job, attempt)` | nothing (duplicate or stale) |
+| `ReviewVerdict` pass / error | marker | remove marker, `review` usage, Job Succeeded |
+| `ReviewVerdict` rework | marker, no `review_feedback`, no budget stop | remove marker, usage, `review_feedback` set, `reason` cleared, Ready at attempt + 1 and dispatched |
+| `ReviewVerdict` rework | marker, already reworked or budget stop | as pass, plus a warning |
+| `ReviewVerdict` fail | marker | remove marker, usage, Job Failed `review_failed: <feedback>`, no retry, no dead letter |
+| `TimerFired` review | marker | re-arm the marker, emit `RunReview` again |
+| budget stop (`_settle_budget_stop`) | marker | remove it, Job Succeeded |
+
+`resume` emits `RunReview` for each marker. The driver keeps the reviews it is running in a set, so a marker that
+comes due during a long review call does not start a second one; a duplicate verdict is discarded by the reducer
+anyway.
+
+**Usage, exactly once.** `UsageRecord.operation` gains `review` (also the `operation` label of the LLM metrics).
+`apply_transition` accepts a `review` Usage_Record only when the batch removes the marker
+`review:{job}:{attempt}`, and the Lua script appends it only when its `ZREM` of that member returned 1: the same
+first-wins rule that ties a `job` Usage_Record to its result's `HSETNX`. `apply_decision` models it. Budget_Used,
+token totals, the tenant rollup and the usage report read Usage_Records, so they include review usage with no other
+change.
+
+**The call.** `das/manager/reviewer.py`: `build_review_prompt(instruction, done_when, content)` and
+`read_verdict(text)` are pure; `Reviewer.review(...)` makes one `complete(..., operation="review")` call on the
+Manager's LLMProvider and returns `(verdict, feedback, UsageRecord | None)`. The reply is checked with
+`das.structured.parse_and_validate` against `{"verdict": enum, "feedback": string}`; an invalid reply is `error` with
+its usage kept, a provider failure is `error` with no usage. The result shown is cut at 24,000 characters (a note
+says so). `ManagerMetrics.review_verdict(verdict)` counts `das_review_verdicts_total`.
+
+## Triage (Req 10)
+
+`PlannerConfig.triage` (from `planner.triage`, default true). `build_planning_prompt(..., triage=True)` adds one rule
+paragraph. `Planner.plan` passes `das.plan.triage.single_plan` to `_converse`: when the reply is a JSON object with a
+`mode` key, it returns the one-Job plan or a `CheckFailure.TRIAGE` issue (wrong mode, extra keys, a Capability that is
+not advertised, a prompt over `MAX_INSTRUCTION_LENGTH`); any other reply goes to `validate_plan_text` as before.
+`replan` passes nothing, so a `single` reply fails validation there.
+
+## Typed handoffs (Req 11)
+
+`JobResultPayload.summary` and `JobDispatchPayload.dependency_summaries` are optional and dropped when unset.
+`WorkerConfig.handoff_bytes` (default 6,144, 1,024 to 1,048,576). Pure helpers in `das/worker/handoff.py`:
+`split_summary(text)` (the last `<summary>…</summary>` at the end of the text, cut to 1,000 characters),
+`render_dependency(dep_id, content, summary, limit, can_read)`, and `read_result_tool(dependency_results)`, a `Tool`
+whose runner returns `content[offset:offset + PAGE]` with a "next offset" note, and a `ToolError` for an unknown id.
+`build_user_message(job, handoff_bytes, can_read)` uses them. The executor builds a per-dispatch `ToolLoop` with the
+Job's own tools plus `read_result` only when a dependency was shortened and `provider.supports_tools`. The reducer's
+`_dispatch_effect` copies the summaries of the dependency results it already reads.
+
+## Measuring (Req 12)
+
+`das eval-answers --review` adds `"review"` to the submit body. Reruns use the stack and endpoint of P0 and P1.
+
+## Testing (P2)
+
+Unit tests per item (`test_output_room.py`, `test_done_when.py`, `test_triage.py`, `test_reviewer.py`,
+`test_handoffs.py`), property tests for the reviewer states (`tests/property/test_review_machine_props.py`: at most one
+rework per Job, duplicate verdicts change nothing, review usage counted exactly once and in the budget) and for
+`split_summary` / the dependency rendering bounds. The contract baseline is regenerated; the codec corpus stays.

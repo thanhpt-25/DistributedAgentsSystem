@@ -24,5 +24,12 @@ order is visible; they are planned in detail after task 4.
   - [x] 5.3 One writer: `final` on one sink Job skips the Summarizer (Req 7)
   - [x] 5.4 Capability cards: `worker.capability_descriptions`, stored in the Agent_Registry (Req 8)
   - [x] 5.5 Rerun the baseline in DAS mode: `docs/benchmarks/eval-baseline/das-p1.json`
-- [ ] 6. P2 core collaboration: reviewer and acceptance criteria, triage, typed handoffs (Req 9 to 11)
-- [ ] 7. P3 adaptive orchestration, only if P2's numbers justify it (Req 12)
+- [ ] 6. P2 core collaboration (Req 9 to 12)
+  - [ ] 6.1 Output room: sample configs at 4096, a truncated attempt's retry runs with twice the limit (Req 9.1 to 9.3)
+  - [ ] 6.2 Acceptance criteria: `done_when` on planned Jobs, validated, in the prompt and the dispatch (Req 9.4 to 9.6)
+  - [ ] 6.3 Triage: `{"mode": "single"}` becomes a one-Job final plan, `planner.triage` (Req 10)
+  - [ ] 6.4 Reviewer: policy, the `review` marker and verdicts in the reducer, the review call, usage, metric (Req 9.7 to 9.16)
+  - [ ] 6.5 Typed handoffs: `summary`, `dependency_summaries`, `handoff_bytes`, `read_result` (Req 11)
+  - [ ] 6.6 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
+  - [ ] 6.7 Rerun: 12 tasks with review off, final, all; 41 tasks with the best setting and in Single_Mode (Req 12)
+- [ ] 7. P3 adaptive orchestration, only if P2's numbers justify it (Req 13)
