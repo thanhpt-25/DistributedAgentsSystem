@@ -22,7 +22,7 @@ rejected (Phase 2 Req 9.1). The Manager persists them with the plan or the failu
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Protocol, Union
 
@@ -171,11 +171,21 @@ def _today_line(today: str | None) -> str:
     return f"Today's date (UTC): {today}\n\n" if today else ""
 
 
+def capability_lines(capabilities: frozenset[str], descriptions: Mapping[str, str] | None = None) -> str:
+    """One line per advertised Capability, with its description when a Worker gave one (Phase 8 Req 8)."""
+    known = descriptions or {}
+    return "\n".join(f"- {c}: {known[c]}" if known.get(c) else f"- {c}" for c in sorted(capabilities))
+
+
 def build_planning_prompt(
-    prompt: str, capabilities: frozenset[str], max_jobs: int, today: str | None = None
+    prompt: str,
+    capabilities: frozenset[str],
+    max_jobs: int,
+    today: str | None = None,
+    descriptions: Mapping[str, str] | None = None,
 ) -> str:
-    """The first planning message: request, advertised Capabilities, schema, max_jobs and today's date."""
-    caps = "\n".join(f"- {c}" for c in sorted(capabilities))
+    """The first planning message: request, advertised Capabilities (with their cards), schema, max_jobs, date."""
+    caps = capability_lines(capabilities, descriptions)
     return (
         "Decompose the request below into a Job_Plan.\n\n"
         "Rules:\n"
@@ -222,10 +232,15 @@ def _excerpt(text: str) -> str:
 
 
 def build_replan_prompt(
-    prompt: str, capabilities: frozenset[str], max_jobs: int, context: ReplanContext, today: str | None = None
+    prompt: str,
+    capabilities: frozenset[str],
+    max_jobs: int,
+    context: ReplanContext,
+    today: str | None = None,
+    descriptions: Mapping[str, str] | None = None,
 ) -> str:
     """The first replanning message (Phase 6 Req 3.3): the Request, what succeeded and what failed, and the rules."""
-    caps = "\n".join(f"- {c}" for c in sorted(capabilities))
+    caps = capability_lines(capabilities, descriptions)
     succeeded = "\n\n".join(
         f"{json.dumps(job_definition(s.job), ensure_ascii=False)}\nResult:\n{_excerpt(s.result)}"
         for s in context.succeeded
@@ -279,6 +294,7 @@ class Planner:
         *,
         on_attempt: AttemptHook = no_attempt_hook,
         today: str | None = None,
+        descriptions: Mapping[str, str] | None = None,
     ) -> PlanOutcome:
         """Plan ``prompt`` against the advertised ``capabilities`` (Req 3.1-3.6, 3.10, 3.11).
 
@@ -291,7 +307,8 @@ class Planner:
         if not advertised:
             return NoCapabilities()
         return await self._converse(
-            build_planning_prompt(prompt, advertised, cfg.max_jobs, today), advertised, advertised, cfg, on_attempt,
+            build_planning_prompt(prompt, advertised, cfg.max_jobs, today, descriptions), advertised, advertised, cfg,
+            on_attempt,
             None,
         )
 
@@ -304,6 +321,7 @@ class Planner:
         *,
         on_attempt: AttemptHook = no_attempt_hook,
         today: str | None = None,
+        descriptions: Mapping[str, str] | None = None,
     ) -> PlanOutcome:
         """Plan again after Jobs failed: keep every Succeeded Job exactly, replace the rest (Phase 6 Req 3.3).
 
@@ -316,7 +334,7 @@ class Planner:
         if not advertised:
             return NoCapabilities()
         return await self._converse(
-            build_replan_prompt(prompt, advertised, cfg.max_jobs, context, today),
+            build_replan_prompt(prompt, advertised, cfg.max_jobs, context, today, descriptions),
             advertised,
             advertised | context.kept_capabilities,
             cfg,
@@ -378,6 +396,7 @@ __all__ = [
     "Planner",
     "PlannerConfig",
     "build_correction_prompt",
+    "capability_lines",
     "build_planning_prompt",
     "build_replan_prompt",
     "llm_failure_message",

@@ -757,6 +757,7 @@ async def run_agent(
                 heartbeat_interval=limits.heartbeat_interval,
                 shutdown_timeout=limits.shutdown_timeout,
                 grpc_endpoint=f"{config.grpc.advertise_host}:{config.grpc.advertise_port}",
+                capability_descriptions=config.worker.capability_descriptions,
             )
             _attach_worker_llm_observability(llm, worker_metrics, tracer, price_table)
             executor = _job_executor(

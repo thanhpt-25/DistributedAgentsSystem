@@ -515,6 +515,7 @@ class RequestDriver:
             self.deps.planner.plan(
                 stored.prompt, capabilities, self.deps.planner_config,
                 on_attempt=self._attempt_span("manager.plan"), today=utc_date(self._clock.now()),
+                descriptions=snapshot.capability_descriptions(),
             )
         )
         self._discard_if_lost("planner")
@@ -1014,6 +1015,7 @@ class RequestDriver:
             self.deps.planner.replan(
                 snap.prompt, registry.advertised_capabilities(), context, self.deps.planner_config,
                 on_attempt=self._attempt_span("manager.replan"), today=utc_date(self._clock.now()),
+                descriptions=registry.capability_descriptions(),
             )
         )
         self._discard_if_lost("planner")

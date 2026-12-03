@@ -43,6 +43,20 @@ def advertised_capabilities(agents: Iterable[AgentRecord]) -> frozenset[str]:
     return frozenset(caps)
 
 
+def capability_descriptions(agents: Iterable[AgentRecord]) -> dict[str, str]:
+    """One description per advertised Capability that has one (Phase 8 Req 8).
+
+    Only Available Workers count, and only for Capabilities they advertise; when two describe the same Capability, the
+    lowest agent_id wins, so every Manager shows the Planner the same text.
+    """
+    out: dict[str, str] = {}
+    for agent in sorted(_available_workers(agents), key=lambda a: a.agent_id):
+        for cap, text in agent.capability_descriptions.items():
+            if cap in agent.capabilities:
+                out.setdefault(cap, text)
+    return out
+
+
 def capable_routing_capabilities(
     required: frozenset[str], agents: Iterable[AgentRecord]
 ) -> frozenset[str]:

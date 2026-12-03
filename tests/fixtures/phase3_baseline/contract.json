@@ -1675,6 +1675,18 @@
             "title": "Capabilities",
             "type": "array"
           },
+          "capability_descriptions": {
+            "maxProperties": 50,
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "title": "Capability Descriptions",
+            "type": "object"
+          },
           "concurrency_limit": {
             "default": 4,
             "maximum": 100,
@@ -2070,6 +2082,7 @@
     "DAS__WEBHOOK__TIMEOUT",
     "DAS__WEBHOOK__WORKERS",
     "DAS__WORKER__CAPABILITIES",
+    "DAS__WORKER__CAPABILITY_DESCRIPTIONS",
     "DAS__WORKER__CONCURRENCY_LIMIT"
   ],
   "exit_codes": {

@@ -385,11 +385,20 @@ class ToolsConfig(_Section):
         return v
 
 
+#: One line describing a Capability to the Planner (Phase 8 Req 8).
+CapabilityDescription = Annotated[
+    str, BeforeValidator(_trim), Field(min_length=1, max_length=200, pattern=r"^[^\n\r]*$")
+]
+
+
 class WorkerConfig(_Section):
     capabilities: Annotated[
         list[Capability], BeforeValidator(_split_csv), Field(min_length=1, max_length=50)
     ]
     concurrency_limit: int = Field(default=4, ge=1, le=100)
+    #: Capability cards (Phase 8 Req 8). A Worker advertises only the descriptions of the Capabilities it has, so one
+    #: file can describe the Capabilities of several Worker services.
+    capability_descriptions: dict[Capability, CapabilityDescription] = Field(default_factory=dict, max_length=50)
 
     @field_validator("capabilities")
     @classmethod

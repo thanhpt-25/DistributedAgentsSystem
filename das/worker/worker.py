@@ -156,6 +156,8 @@ class WorkerSettings:
     registration_timeout: float = DEFAULT_REGISTRATION_TIMEOUT
     grpc_endpoint: str | None = None
     guard_pause: float = DEFAULT_GUARD_PAUSE
+    #: Capability cards (Phase 8 Req 8); only those of ``capabilities`` are advertised.
+    capability_descriptions: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.agent_id:
@@ -250,6 +252,7 @@ class Worker:
             capabilities=s.capabilities,
             concurrency_limit=s.concurrency_limit,
             heartbeat_interval=s.heartbeat_interval,
+            capability_descriptions={c: t for c, t in s.capability_descriptions.items() if c in s.capabilities},
         )
 
     @property
