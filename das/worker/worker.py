@@ -89,7 +89,7 @@ from das.observability.tracing import NoopTracer, SpanHandle, Tracer
 from das.registry.availability import AVAILABLE, DRAINING
 from das.registry.registry import AgentInfo, SettableStatus
 from das.transport.base import Delivery, Outcome, SubscribeOptions, Subscription, Transport
-from das.worker.executor import OUTPUT_TRUNCATED
+from das.models.results import OUTPUT_TRUNCATED
 from das.worker.limiter import InFlightLimiter
 
 log = get_logger(__name__)

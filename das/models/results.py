@@ -27,6 +27,10 @@ class TokenUsage(DasModel):
         )
 
 
+#: Error prefix of an attempt whose reply hit the output token limit (Phase 8 Req 6); the retry of such an attempt
+#: carries ``retry_after_truncation`` (Req 9.2).
+OUTPUT_TRUNCATED = "output_truncated"
+
 JobResultStatus = Literal["Succeeded", "Failed", "TimedOut", "Cancelled"]
 
 
@@ -60,6 +64,8 @@ class JobDispatchPayload(WithOutputSchema):
     plan_outline: dict[str, str] | None = None
     role: str | None = None
     now: str | None = None
+    #: Phase 8 Req 9.2: the previous attempt was cut off at the output limit; this one runs with twice the limit.
+    retry_after_truncation: bool = False
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -68,6 +74,8 @@ class JobDispatchPayload(WithOutputSchema):
         for name in ("output_schema", "goal", "plan_outline", "role", "now"):
             if data.get(name) is None:
                 data.pop(name, None)
+        if not data.get("retry_after_truncation"):
+            data.pop("retry_after_truncation", None)
         return data
 
 

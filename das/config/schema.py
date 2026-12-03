@@ -283,6 +283,10 @@ def _trim(value: object) -> object:
 ModelName = Annotated[str, BeforeValidator(_trim), Field(min_length=1)]
 
 
+#: The largest ``llm.max_output_tokens``, and the cap of a truncated attempt's doubled retry (Phase 8 Req 9.1, 9.2).
+MAX_OUTPUT_TOKENS: Final = 65_536
+
+
 class LLMConfig(_Section):
     provider: Provider
     model: str = Field(min_length=1)
@@ -291,7 +295,7 @@ class LLMConfig(_Section):
     #: Tried once after a permanent, non-authentication provider error (Phase 6 Req 2.3).
     fallback_model: ModelName | None = None
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
-    max_output_tokens: int = Field(default=4096, ge=1)
+    max_output_tokens: int = Field(default=4096, ge=1, le=MAX_OUTPUT_TOKENS)
     timeout: float = Field(default=60, ge=1, le=600)
     retry_count: int = Field(default=3, ge=0, le=10)
     base_url: str | None = None

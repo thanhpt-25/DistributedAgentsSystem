@@ -62,6 +62,7 @@ from das.models import (
     JobState,
     RequestStatus,
 )
+from das.models.results import OUTPUT_TRUNCATED
 from das.models.usage import UsageRecord
 from das.ops.cost import PriceTable
 from das.ops.replay import skipped_to_reset
@@ -320,6 +321,8 @@ class PublishDispatch:
     required_capabilities: tuple[str, ...]
     dependency_results: Mapping[str, str]  # dep Job_ID -> content
     output_schema: dict[str, Any] | None = None  # Phase 6 Req 1.3: only a Structured_Job has one
+    #: Phase 8 Req 9.2: the previous attempt was cut off at the output token limit.
+    retry_after_truncation: bool = False
 
     @property
     def destination(self) -> str:
@@ -335,6 +338,7 @@ class PublishDispatch:
             required_capabilities=list(self.required_capabilities),
             dependency_results=dict(self.dependency_results),
             output_schema=self.output_schema,
+            retry_after_truncation=self.retry_after_truncation,
             **(
                 {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now}
                 if brief is not None
@@ -679,6 +683,8 @@ def _dispatch_effect(
         required_capabilities=tuple(record.job.capabilities),
         dependency_results=_dependency_inputs(record, jobs, results),
         output_schema=record.job.output_schema,
+        # ``reason`` still holds the previous attempt's error here; a Replay and a rework clear it (Req 9.2).
+        retry_after_truncation=bool(record.reason and record.reason.startswith(OUTPUT_TRUNCATED)),
     )
 
 

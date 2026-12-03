@@ -12,7 +12,14 @@ from das.clock import Clock, SystemClock
 from das.llm.base import ChatMessage, Completion
 from das.llm.errors import LLMCallFailed
 from das.llm.retry import LLMProvider
-from das.models.results import JobDispatchPayload, JobResultPayload, JobResultStatus, TokenUsage
+from das.config.schema import MAX_OUTPUT_TOKENS
+from das.models.results import (
+    OUTPUT_TRUNCATED,
+    JobDispatchPayload,
+    JobResultPayload,
+    JobResultStatus,
+    TokenUsage,
+)
 from das.structured.schema import check_schema
 from das.structured.validate import Valid, Violation, parse_and_validate
 from das.tools.loop import ToolLoop, ToolLoopAborted, ToolObserver, ToolRoundsExceeded
@@ -24,9 +31,8 @@ from das.tools.types import ToolSpec, Turn
 PROVIDER_HEADER = "x-llm-provider"
 MODEL_HEADER = "x-llm-model"
 
-#: Error prefix of an attempt whose reply hit the output token limit (Phase 8 Req 6); it fails like any other attempt
-#: and goes through the Manager's normal retries.
-OUTPUT_TRUNCATED = "output_truncated"
+#: Phase 8 Req 9.2: a truncated attempt's retry runs with twice this Worker's limit, at most the schema's maximum.
+TRUNCATION_RETRY_FACTOR = 2
 
 SYSTEM_PROMPT = (
     "You are a worker agent in a distributed system. Complete the assigned job "
@@ -187,7 +193,8 @@ class JobExecutor:
                 return self._result(job, "Failed", start, error=f"output_schema_invalid: {reason}")
 
         messages = [ChatMessage(role="user", content=build_user_message(job))]
-        call = asyncio.create_task(self._complete(job, messages, model))
+        limit = self.output_limit(job)
+        call = asyncio.create_task(self._complete(job, messages, model, limit))
         cancelled = asyncio.create_task(cancel.wait())
         try:
             try:
@@ -222,7 +229,7 @@ class JobExecutor:
                 return self._result(
                     job, "Failed", start, usage=completion.usage, model=completion.model,
                     error=f"{OUTPUT_TRUNCATED}: the reply stopped at the output token limit "
-                    f"(max_output_tokens={self._provider.params.max_output_tokens})",
+                    f"(max_output_tokens={limit or self._provider.params.max_output_tokens})",
                 )
             return self._result(
                 job, "Succeeded", start, content=completion.content, usage=completion.usage, model=completion.model
@@ -235,8 +242,15 @@ class JobExecutor:
             # outer cancellation of this coroutine.
             await asyncio.gather(call, cancelled, return_exceptions=True)
 
+    def output_limit(self, job: JobDispatchPayload) -> int | None:
+        """This attempt's output token limit: ``None`` (the provider's own) unless the previous attempt was cut off,
+        then twice the provider's, at most :data:`MAX_OUTPUT_TOKENS` (Phase 8 Req 9.2)."""
+        if not job.retry_after_truncation:
+            return None
+        return min(self._provider.params.max_output_tokens * TRUNCATION_RETRY_FACTOR, MAX_OUTPUT_TOKENS)
+
     async def _complete(
-        self, job: JobDispatchPayload, messages: list[ChatMessage], model: str | None = None
+        self, job: JobDispatchPayload, messages: list[ChatMessage], model: str | None = None, limit: int | None = None
     ) -> Completion:
         """One completion, or for a Structured_Job up to two (Req 1.4 to 1.7).
 
@@ -249,8 +263,10 @@ class JobExecutor:
         """
         specs = self._tools.specs_for(job.required_capabilities) if self._tools is not None else ()
         if specs:
-            return await self._complete_with_tools(job, messages, specs, model)
-        first = await self._provider.complete(SYSTEM_PROMPT, messages, operation="job", model=model)
+            return await self._complete_with_tools(job, messages, specs, model, limit)
+        first = await self._provider.complete(
+            SYSTEM_PROMPT, messages, operation="job", model=model, max_output_tokens=limit
+        )
         schema = job.output_schema
         if schema is None:
             return first
@@ -263,7 +279,9 @@ class JobExecutor:
             ChatMessage(role="user", content=build_correction_message(verdict)),
         ]
         try:
-            second = await self._provider.complete(SYSTEM_PROMPT, retry, operation="job", model=first.model)
+            second = await self._provider.complete(
+                SYSTEM_PROMPT, retry, operation="job", model=first.model, max_output_tokens=limit
+            )
         except LLMCallFailed as exc:
             failed_model = exc.model if exc.model != self._provider.params.model else None
             raise _AttemptFailed(_llm_failure(exc.provider, exc.model, exc.reason), first.usage, failed_model) from exc
@@ -274,13 +292,18 @@ class JobExecutor:
         return replace(second, content=final.text, usage=usage)
 
     async def _complete_with_tools(
-        self, job: JobDispatchPayload, messages: list[ChatMessage], specs: tuple[ToolSpec, ...], model: str | None
+        self,
+        job: JobDispatchPayload,
+        messages: list[ChatMessage],
+        specs: tuple[ToolSpec, ...],
+        model: str | None,
+        limit: int | None = None,
     ) -> Completion:
         """The tool loop (Req 5.6), then for a Structured_Job the same single corrective completion as without tools."""
         assert self._tool_loop is not None  # specs are only non-empty when there is a registry
         own_model = self._provider.params.model
         try:
-            outcome = await self._tool_loop.run(SYSTEM_PROMPT, messages, specs, model=model)
+            outcome = await self._tool_loop.run(SYSTEM_PROMPT, messages, specs, model=model, max_output_tokens=limit)
         except ToolRoundsExceeded as exc:
             raise _AttemptFailed("tool_rounds_exceeded", exc.usage, exc.model) from exc
         except ToolLoopAborted as exc:
@@ -294,7 +317,9 @@ class JobExecutor:
         verdict = parse_and_validate(outcome.text, schema)
         if isinstance(verdict, Valid):
             return Completion(verdict.text, outcome.usage, model=outcome.model)
-        return await self._correct_with_tools(outcome.turns, specs, schema, verdict, outcome.usage, outcome.model)
+        return await self._correct_with_tools(
+            outcome.turns, specs, schema, verdict, outcome.usage, outcome.model, limit
+        )
 
     async def _correct_with_tools(
         self,
@@ -304,13 +329,14 @@ class JobExecutor:
         verdict: Violation,
         spent: TokenUsage,
         model: str | None,
+        limit: int | None = None,
     ) -> Completion:
         """One corrective completion on the model that answered (Req 1.5). It is not a tool round: a reply that asks for
         tools again is a violation."""
         conversation: list[Turn] = [*turns, ChatMessage(role="user", content=build_correction_message(verdict))]
         try:
             reply = await self._provider.complete_with_tools(
-                SYSTEM_PROMPT, conversation, specs, operation="job", model=model
+                SYSTEM_PROMPT, conversation, specs, operation="job", model=model, max_output_tokens=limit
             )
         except LLMCallFailed as exc:
             failed_model = exc.model if exc.model != self._provider.params.model else None
