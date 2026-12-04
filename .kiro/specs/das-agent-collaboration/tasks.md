@@ -52,5 +52,5 @@ order is visible; they are planned in detail after task 4.
   - [x] 9.2 `brief.full_goal_chars`, `request_text` and the Worker's `read_request` tool (Req 19.2, 19.3)
   - [x] 9.3 `planner.triage_excerpt`: the first planning call sees the start and the end of a long prompt (Req 19.4)
   - [x] 9.4 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
-  - [ ] 9.5 Reruns, the README and the `triage_fast` recommendation (Req 19.5)
+  - [x] 9.5 Reruns, the README and the `triage_fast` recommendation (Req 19.5)
 - [ ] 10. P3 adaptive orchestration, only if the numbers justify it (Req 20)

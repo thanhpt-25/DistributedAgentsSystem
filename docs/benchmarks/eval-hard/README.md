@@ -90,6 +90,46 @@ planned into three or four Jobs. The review asked for a rework in nine Requests:
 - The run-to-run spread on a single task is about ±0.2 (`multi-early-ack` 0.81 in one DAS run, 1.0 in the next with
   the same route), so a 0.02 difference in a mean is not signal.
 
+## After the long-input fixes (C1-C3, Req 19)
+
+Commit `2bddf64`: the reviewer reads the request whole up to `review.max_request_chars` (C1), every Job can page
+through the request with `read_request` and gets it inlined up to `brief.full_goal_chars` (C2), and the planning call
+for a prompt over 12,000 characters sees only its first and last 4,000 characters (`planner.triage_excerpt`, C3).
+Reports: [`das-fix-hard.json`](das-fix-hard.json) (all 24, every default), [`das-fix-noexcerpt-12.json`](das-fix-noexcerpt-12.json)
+(the 12 `long` and `synth` tasks with `triage_excerpt` off), [`das-fix-fast-41.json`](das-fix-fast-41.json) (the 41
+tasks with `triage_fast` on).
+
+| kind | DAS before | DAS after | DAS after, excerpt off | single |
+|---|---|---|---|---|
+| `long` score | 0.758 | **0.983** | **0.983** | 0.938 |
+| `long` tokens/task, calls, p50 / p95 | 60,865, 1.0, 24 s / 34 s | 111,627, 3.5, 28 s / 52 s | 58,466, 1.0, 12 s / 12 s | 19,019, 1.0, 3 s / 9 s |
+| `fanout` score | 0.993 | **1.00** | | 0.981 |
+| `compute` score | **0.943** | 0.790 | | 0.760 |
+| `synth` score | 0.807 | 0.765 | 0.892 | **0.921** |
+| `synth` tokens/task, calls, p50 / p95 | 119,177, 4.5, 66 s / 95 s | 197,050, 4.0, 46 s / 105 s | 260,363, 4.5, 62 s / 288 s | 27,114, 1.0, 8 s / 21 s |
+| **all 24** score | 0.875 | 0.885 | | **0.900** |
+| all 24 tokens/task, calls, p50 / p95 | 50,278, 2.46, 38 s / 95 s | 82,256, 3.21, 38 s / 84 s | | 12,381, 1.0, 11 s / 24 s |
+
+- **C1 and C2 fixed what they were for.** `long-logs` 0.25 to 1.0, `long-handbook` 0.30 to 0.90, `synth-incident`
+  0.19 to 0.94: no answer hedges about an excerpt any more, and `long` is now above one completion.
+- **New regressions.** `compute-csv` 0.92 to 0.0 and `synth-feedback` 1.0 to 0.0. Their Code_Worker Job is no
+  longer the final one, so its goal is cut at 32,000 characters, and code in the sandbox cannot call `read_request`:
+  the model declined to compute from a partial file. Open fix: hand the request text to `run_python` as a data file,
+  or inline the whole goal when a Job is the only one.
+- **C3 costs more than it saves.** With the excerpt, the planner no longer sees that a long document with one
+  question can be answered directly, and plans one to five Jobs that each read the document: `long` used 1.9x the
+  tokens and 2.3x the p50 of the same build with the excerpt off, for the same score (all six `long` tasks went
+  `direct` with it off, in 10 to 12 s). `synth` moved within the noise in both directions (`synth-review` 1.0 to
+  0.89, `synth-feedback` 0.0 to 1.0, the latter because it was not routed to the Code_Worker).
+  **Recommendation: default `planner.triage_excerpt` to `false`**, or show the planner far more than 8,000
+  characters. The default is left `true` here, as specified, pending that decision.
+- **`triage_fast`: recommend on by default.** On the 41 tasks it scored 0.976 and 0.968 in two runs against 0.953
+  off, with about 45% fewer tokens (1,908 and 1,776 per task against 3,500) and p50 down from 12.1 s to 8.1 s. It
+  only touches prompts under 300 characters, so the hard set is unchanged by it. The C1-C3 build on the 41 tasks
+  (0.968) differs from R1 + `triage_fast` (0.976) only on tasks that took the same route both times: noise.
+
+To rerun the excerpt-off rows, start the Manager with `EVAL_TRIAGE_EXCERPT=false` (same `COMPOSE` as below).
+
 ## Caveats
 
 - One run per configuration; the judge is the answering model and was not spot-checked by hand.

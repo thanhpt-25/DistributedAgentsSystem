@@ -1,0 +1,1834 @@
+{
+  "tasks": [
+    {
+      "id": "simple-capital-australia",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "canberra",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Names Canberra as the capital of Australia."
+        },
+        {
+          "id": "not-sydney",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Does not claim Sydney or Melbourne is the capital."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The answer is one sentence."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 321,
+        "output": 25,
+        "total": 346
+      },
+      "llm_calls": 1,
+      "latency_ms": 3034.987375023775,
+      "judge_tokens": {
+        "input": 226,
+        "output": 87,
+        "total": 313
+      },
+      "error": null
+    },
+    {
+      "id": "simple-translate-fr",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "greeting",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Uses \u00ab Bonjour \u00bb for the greeting."
+        },
+        {
+          "id": "question",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly translates the question as \u00ab comment allez-vous \u00bb."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives only the translation, without a long explanation."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 320,
+        "output": 24,
+        "total": 344
+      },
+      "llm_calls": 1,
+      "latency_ms": 4059.3319580657408,
+      "judge_tokens": {
+        "input": 236,
+        "output": 89,
+        "total": 325
+      },
+      "error": null
+    },
+    {
+      "id": "simple-multiply",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives the correct product, 391."
+        },
+        {
+          "id": "single",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives no different final number."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Answers directly in one line."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 316,
+        "output": 26,
+        "total": 342
+      },
+      "llm_calls": 1,
+      "latency_ms": 4050.6714170333,
+      "judge_tokens": {
+        "input": 220,
+        "output": 64,
+        "total": 284
+      },
+      "error": null
+    },
+    {
+      "id": "simple-define-idempotent",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 0.8,
+      "checks": [
+        {
+          "id": "meaning",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "It says repeating the same request has the same intended effect on the server as sending it once."
+        },
+        {
+          "id": "example",
+          "weight": 1.0,
+          "score": 0.0,
+          "reason": "It gives no example of an idempotent or non-idempotent method."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The answer is two sentences."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 369,
+        "output": 55,
+        "total": 424
+      },
+      "llm_calls": 1,
+      "latency_ms": 5065.804999903776,
+      "judge_tokens": {
+        "input": 283,
+        "output": 104,
+        "total": 387
+      },
+      "error": null
+    },
+    {
+      "id": "simple-haiku",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "lines",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The poem has exactly three lines."
+        },
+        {
+          "id": "syllables",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The lines have approximately 5, 7, and 5 syllables."
+        },
+        {
+          "id": "topic",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It describes a server waking and coming online during the night."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 332,
+        "output": 37,
+        "total": 369
+      },
+      "llm_calls": 1,
+      "latency_ms": 4041.5787079837173,
+      "judge_tokens": {
+        "input": 239,
+        "output": 79,
+        "total": 318
+      },
+      "error": null
+    },
+    {
+      "id": "simple-binary-search",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 0.8571428571428571,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "It states that binary search takes O(log n) time."
+        },
+        {
+          "id": "why",
+          "weight": 1.0,
+          "score": 0.0,
+          "reason": "It gives no reason for the time complexity."
+        },
+        {
+          "id": "no-confusion",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It does not also claim O(n) or O(n log n)."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 341,
+        "output": 37,
+        "total": 378
+      },
+      "llm_calls": 1,
+      "latency_ms": 5056.167084025219,
+      "judge_tokens": {
+        "input": 248,
+        "output": 101,
+        "total": 349
+      },
+      "error": null
+    },
+    {
+      "id": "simple-fix-json",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "quotes",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Keys and the string value use double quotes."
+        },
+        {
+          "id": "comma",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "There is no trailing comma."
+        },
+        {
+          "id": "values",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The values remain Ada and 36."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 350,
+        "output": 42,
+        "total": 392
+      },
+      "llm_calls": 1,
+      "latency_ms": 6074.098750017583,
+      "judge_tokens": {
+        "input": 240,
+        "output": 85,
+        "total": 325
+      },
+      "error": null
+    },
+    {
+      "id": "simple-km-miles",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 0.8571428571428571,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives 3.11 miles."
+        },
+        {
+          "id": "factor",
+          "weight": 1.0,
+          "score": 0.0,
+          "reason": "Does not state the conversion factor."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Answers directly and concisely."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 326,
+        "output": 28,
+        "total": 354
+      },
+      "llm_calls": 1,
+      "latency_ms": 3042.6182500086725,
+      "judge_tokens": {
+        "input": 233,
+        "output": 64,
+        "total": 297
+      },
+      "error": null
+    },
+    {
+      "id": "simple-zip-regex",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "five",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Uses \\d{5} to match exactly five digits."
+        },
+        {
+          "id": "optional",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Makes the hyphen and four following digits optional with (?:-\\d{4})?."
+        },
+        {
+          "id": "anchored",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Anchors the pattern at both the start and end of the string."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 384,
+        "output": 46,
+        "total": 430
+      },
+      "llm_calls": 1,
+      "latency_ms": 5063.490457949229,
+      "judge_tokens": {
+        "input": 296,
+        "output": 89,
+        "total": 385
+      },
+      "error": null
+    },
+    {
+      "id": "simple-git-undo",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "command",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives `git reset --soft HEAD~1`."
+        },
+        {
+          "id": "explain",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "States that the changes remain staged."
+        },
+        {
+          "id": "not-hard",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Does not recommend `git reset --hard`."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 338,
+        "output": 38,
+        "total": 376
+      },
+      "llm_calls": 1,
+      "latency_ms": 5062.858583056368,
+      "judge_tokens": {
+        "input": 248,
+        "output": 73,
+        "total": 321
+      },
+      "error": null
+    },
+    {
+      "id": "multi-raft-review",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "compare",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Compares both algorithms on quorum-based failure tolerance, election behavior, understandability, and real-world usage."
+        },
+        {
+          "id": "pick",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Recommends Raft for a small team because its election model is generally easier to understand and operate."
+        },
+        {
+          "id": "counter",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explicitly identifies that the unsynchronized counter update can lose updates."
+        },
+        {
+          "id": "cache",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies that unsynchronized cache population can duplicate expensive work."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Proposes synchronization for cache population and counter updates, including per-key coordination and a counter lock."
+        },
+        {
+          "id": "memo",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ends with a recommendation memo containing exactly three numbered action items."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 6928,
+        "output": 2581,
+        "total": 9509
+      },
+      "llm_calls": 5,
+      "latency_ms": 55612.94570809696,
+      "judge_tokens": {
+        "input": 736,
+        "output": 252,
+        "total": 988
+      },
+      "error": null
+    },
+    {
+      "id": "multi-sql-injection",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "cache-aside",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Explains checking the cache first, loading from the backing store on a miss, and filling the cache."
+        },
+        {
+          "id": "failures",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Names stale data and a cache stampede as failure modes."
+        },
+        {
+          "id": "injection",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies SQL injection caused by concatenating the name into the query."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Uses a placeholder and passes the name separately as a parameter."
+        },
+        {
+          "id": "summary",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a team-lead summary in three lines."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 3597,
+        "output": 1180,
+        "total": 4777
+      },
+      "llm_calls": 4,
+      "latency_ms": 25244.6387920063,
+      "judge_tokens": {
+        "input": 665,
+        "output": 167,
+        "total": 832
+      },
+      "error": null
+    },
+    {
+      "id": "multi-early-ack",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "compare",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Contrasts RabbitMQ per-message acknowledgements and competing consumers with Kafka\u2019s partitioned retained log and consumer offsets."
+        },
+        {
+          "id": "early-ack",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "States that acknowledging before parsing or running means a failure can lose the message."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Acknowledges only after successful processing and nacks failures, including bad JSON, with dead-letter routing noted."
+        },
+        {
+          "id": "memo",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Clearly recommends RabbitMQ for the four-person team and explains its simpler fit for conventional background jobs."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 4286,
+        "output": 1973,
+        "total": 6259
+      },
+      "llm_calls": 4,
+      "latency_ms": 39430.478833965026,
+      "judge_tokens": {
+        "input": 742,
+        "output": 173,
+        "total": 915
+      },
+      "error": null
+    },
+    {
+      "id": "multi-password-hash",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.9285714285714286,
+      "checks": [
+        {
+          "id": "revocation",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It says sessions can be invalidated in the server-side store while JWTs usually remain valid until expiry."
+        },
+        {
+          "id": "md5",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "It identifies MD5 as unsuitable and recommends Argon2id with a unique salt."
+        },
+        {
+          "id": "timing",
+          "weight": 1.0,
+          "score": 0.5,
+          "reason": "It notes that direct equality is not constant-time but does not recommend a constant-time comparison."
+        },
+        {
+          "id": "actions",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It recommends server-side sessions and provides three numbered action items."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 4572,
+        "output": 2162,
+        "total": 6734
+      },
+      "llm_calls": 4,
+      "latency_ms": 38433.90737497248,
+      "judge_tokens": {
+        "input": 1052,
+        "output": 251,
+        "total": 1303
+      },
+      "error": null
+    },
+    {
+      "id": "multi-retry",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "jitter",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that jitter randomizes retry timing to prevent synchronized traffic spikes."
+        },
+        {
+          "id": "unbounded",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explicitly points out that the code retries forever without a limit."
+        },
+        {
+          "id": "other-bugs",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies several additional issues, including catching every exception, fixed delay, and no request timeout."
+        },
+        {
+          "id": "guideline",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides five retry-guideline bullets, within the stated maximum."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 770,
+        "output": 494,
+        "total": 1264
+      },
+      "llm_calls": 1,
+      "latency_ms": 13142.28200004436,
+      "judge_tokens": {
+        "input": 664,
+        "output": 150,
+        "total": 814
+      },
+      "error": null
+    },
+    {
+      "id": "multi-expression-index",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "index-types",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Clearly states that hash supports equality only, while B-tree supports equality, ranges, and ordered results."
+        },
+        {
+          "id": "cause",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Explains that applying lower() to email prevents the ordinary email index from supporting the predicate."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Recommends an expression index on lower(email) that also includes created_at DESC."
+        },
+        {
+          "id": "ticket",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a titled ticket with explicit acceptance criteria."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 3823,
+        "output": 1427,
+        "total": 5250
+      },
+      "llm_calls": 4,
+      "latency_ms": 36411.5120829083,
+      "judge_tokens": {
+        "input": 705,
+        "output": 149,
+        "total": 854
+      },
+      "error": null
+    },
+    {
+      "id": "multi-blocking-async",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "gil",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that the GIL limits threads for pure-Python CPU work and recommends multiprocessing for parallelism, while threads or asyncio suit I/O."
+        },
+        {
+          "id": "blocking",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Clearly identifies that synchronous requests.get blocks the event loop before the subsequent await."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Recommends an async HTTP client, concurrent calls, and bounded in-flight work."
+        },
+        {
+          "id": "actions",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides exactly three numbered action items."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 5255,
+        "output": 2470,
+        "total": 7725
+      },
+      "llm_calls": 5,
+      "latency_ms": 46558.86550003197,
+      "judge_tokens": {
+        "input": 1036,
+        "output": 191,
+        "total": 1227
+      },
+      "error": null
+    },
+    {
+      "id": "multi-k8s-probes",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.9625,
+      "checks": [
+        {
+          "id": "roles",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly explains that liveness can restart, readiness removes the pod from service endpoints, and startup delays liveness and readiness probes."
+        },
+        {
+          "id": "db-in-liveness",
+          "weight": 3.0,
+          "score": 0.9,
+          "reason": "Explains that a database issue can fail liveness and restart otherwise healthy containers, though it does not explicitly say every pod restarts."
+        },
+        {
+          "id": "thresholds",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies the immediate-failure risk of a threshold of 1 with no initial delay and notes the lack of startup allowance."
+        },
+        {
+          "id": "runbook",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides concrete diagnostic commands, database checks, escalation guidance, and recovery verification."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 894,
+        "output": 641,
+        "total": 1535
+      },
+      "llm_calls": 1,
+      "latency_ms": 15185.609749983996,
+      "judge_tokens": {
+        "input": 799,
+        "output": 286,
+        "total": 1085
+      },
+      "error": null
+    },
+    {
+      "id": "multi-pii-logging",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "risks",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists multiple risks, including breach exposure, retention, and legal compliance issues."
+        },
+        {
+          "id": "password",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Explicitly states that passwords must never be logged."
+        },
+        {
+          "id": "email",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Says the email should be omitted or replaced with a protected identifier."
+        },
+        {
+          "id": "policy",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a logging policy memo with exactly three numbered rules."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 776,
+        "output": 504,
+        "total": 1280
+      },
+      "llm_calls": 1,
+      "latency_ms": 14163.68654195685,
+      "judge_tokens": {
+        "input": 672,
+        "output": 104,
+        "total": 776
+      },
+      "error": null
+    },
+    {
+      "id": "multi-rate-limiter",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "burst",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that nearly the full limit can pass on either side of a fixed-window boundary."
+        },
+        {
+          "id": "leak",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that old window entries are never deleted and memory grows without bound."
+        },
+        {
+          "id": "shared",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Notes the dictionary is per-process, not shared across replicas, and that concurrent updates can race."
+        },
+        {
+          "id": "design",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Recommends a shared store such as Redis with an atomic token bucket, and mentions sliding-window alternatives only implicitly."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 5620,
+        "output": 2982,
+        "total": 8602
+      },
+      "llm_calls": 5,
+      "latency_ms": 57664.54300004989,
+      "judge_tokens": {
+        "input": 1107,
+        "output": 185,
+        "total": 1292
+      },
+      "error": null
+    },
+    {
+      "id": "multi-api-rename",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "compare",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Compares visibility and caching benefits of URL paths with cleaner, stable URLs and header-related caching trade-offs."
+        },
+        {
+          "id": "breaking",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Explicitly states that renaming the field in v1 is a breaking change for existing clients."
+        },
+        {
+          "id": "additive",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Recommends introducing the new field in v2 or temporarily returning both fields in v1."
+        },
+        {
+          "id": "plan",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a dated, phased deprecation timeline and recommends Deprecation and Sunset headers."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1116,
+        "output": 863,
+        "total": 1979
+      },
+      "llm_calls": 1,
+      "latency_ms": 21243.59612504486,
+      "judge_tokens": {
+        "input": 1023,
+        "output": 170,
+        "total": 1193
+      },
+      "error": null
+    },
+    {
+      "id": "multi-flaky-test",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.8928571428571429,
+      "checks": [
+        {
+          "id": "causes",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Names timing, shared state, order dependence, nondeterminism, and unreliable network dependencies."
+        },
+        {
+          "id": "boundary",
+          "weight": 3.0,
+          "score": 0.75,
+          "reason": "Explains that sleeping exactly one second may be inconsistent due to clock resolution and expiry semantics, though it does not explicitly call this a boundary race."
+        },
+        {
+          "id": "fake-clock",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Recommends injecting a clock or freezing time and advancing a fake clock beyond the deadline."
+        },
+        {
+          "id": "actions",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides exactly three numbered action items."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 703,
+        "output": 421,
+        "total": 1124
+      },
+      "llm_calls": 1,
+      "latency_ms": 11108.286040951498,
+      "judge_tokens": {
+        "input": 587,
+        "output": 226,
+        "total": 813
+      },
+      "error": null
+    },
+    {
+      "id": "multi-backups",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "terms",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Defines RPO as acceptable data loss and RTO as acceptable downtime."
+        },
+        {
+          "id": "same-disk",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that disk failure or host loss could destroy both the database and same-disk dump."
+        },
+        {
+          "id": "untested",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that without a restore test, the dump\u2019s usability and completeness are unknown."
+        },
+        {
+          "id": "pitr",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Proposes continuous WAL archiving for point-in-time recovery, stored outside the database host and disk."
+        },
+        {
+          "id": "drills",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Recommends regular restore and point-in-time recovery tests."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 979,
+        "output": 971,
+        "total": 1950
+      },
+      "llm_calls": 1,
+      "latency_ms": 24289.86458305735,
+      "judge_tokens": {
+        "input": 894,
+        "output": 179,
+        "total": 1073
+      },
+      "error": null
+    },
+    {
+      "id": "multi-csv",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.8571428571428571,
+      "checks": [
+        {
+          "id": "quoting",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that quoted fields can contain commas and that quoted fields can span multiple lines."
+        },
+        {
+          "id": "header",
+          "weight": 2.0,
+          "score": 0.5,
+          "reason": "Shows how to skip a header but does not explicitly say that int() fails when applied to the header value."
+        },
+        {
+          "id": "csv-module",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Provides corrected code using csv.reader and skipping the header."
+        },
+        {
+          "id": "close",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Uses with open(...) to ensure the file is closed."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 625,
+        "output": 342,
+        "total": 967
+      },
+      "llm_calls": 1,
+      "latency_ms": 9100.676791975275,
+      "judge_tokens": {
+        "input": 509,
+        "output": 253,
+        "total": 762
+      },
+      "error": null
+    },
+    {
+      "id": "multi-postmortem",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.84375,
+      "checks": [
+        {
+          "id": "timeline",
+          "weight": 1.0,
+          "score": 0.75,
+          "reason": "Includes the change, rising latency, timeouts, rollback, and recovery, but does not explicitly identify how the issue was detected."
+        },
+        {
+          "id": "root",
+          "weight": 2.0,
+          "score": 0.5,
+          "reason": "Identifies the pool size of one as the cause but does not explicitly name the unvalidated config push as the root cause."
+        },
+        {
+          "id": "factors",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Names unsafe configuration, delayed response, and possible gaps in alerts or rollout checks as contributing factors."
+        },
+        {
+          "id": "actions",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives three concrete actions covering configuration validation, rollout safeguards, and detection and response."
+        },
+        {
+          "id": "blameless",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Describes system and process conditions without assigning blame to an individual."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 724,
+        "output": 394,
+        "total": 1118
+      },
+      "llm_calls": 1,
+      "latency_ms": 11131.916458019987,
+      "judge_tokens": {
+        "input": 616,
+        "output": 308,
+        "total": 924
+      },
+      "error": null
+    },
+    {
+      "id": "multi-dedupe-review",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "semantics",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Clearly states that at-least-once delivery may deliver a message more than once."
+        },
+        {
+          "id": "double-charge",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Explains that a crash before acknowledgment can cause redelivery and a second charge."
+        },
+        {
+          "id": "idempotency",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Proposes a stable idempotency key enforced by the payment service to prevent duplicate charges."
+        },
+        {
+          "id": "pm",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a plain-language product-manager summary in exactly three sentences."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 699,
+        "output": 445,
+        "total": 1144
+      },
+      "llm_calls": 1,
+      "latency_ms": 12155.351167079061,
+      "judge_tokens": {
+        "input": 586,
+        "output": 120,
+        "total": 706
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-amdahl",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "formula",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "States Amdahl\u2019s law as 1/((1\u2212P)+P/N)."
+        },
+        {
+          "id": "four",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Calculates a 2.5\u00d7 speedup for 4 cores."
+        },
+        {
+          "id": "limit",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives 5\u00d7 as the unlimited-core limit."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 535,
+        "output": 183,
+        "total": 718
+      },
+      "llm_calls": 1,
+      "latency_ms": 7074.786083074287,
+      "judge_tokens": {
+        "input": 424,
+        "output": 86,
+        "total": 510
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-quorum",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "five",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that a 5-node cluster can tolerate 2 failures."
+        },
+        {
+          "id": "six",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that a 6-node cluster can tolerate 2 failures."
+        },
+        {
+          "id": "majority",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains the majority quorum as 3 of 5 and 4 of 6."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 500,
+        "output": 148,
+        "total": 648
+      },
+      "llm_calls": 1,
+      "latency_ms": 6052.3400829406455,
+      "judge_tokens": {
+        "input": 385,
+        "output": 87,
+        "total": 472
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-birthday",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 0.8571428571428571,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "It gives 23 people."
+        },
+        {
+          "id": "why",
+          "weight": 1.0,
+          "score": 0.0,
+          "reason": "It reports the probabilities but does not explain them using the complement that all birthdays differ."
+        },
+        {
+          "id": "not-183",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It gives no wrong figure such as 183."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 402,
+        "output": 136,
+        "total": 538
+      },
+      "llm_calls": 1,
+      "latency_ms": 9106.864833971485,
+      "judge_tokens": {
+        "input": 293,
+        "output": 77,
+        "total": 370
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-compound",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives the final amount as $16,289."
+        },
+        {
+          "id": "formula",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Uses the compound-interest formula $10,000 \\times (1.05)^{10}$."
+        },
+        {
+          "id": "not-simple",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Does not calculate simple interest."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 399,
+        "output": 91,
+        "total": 490
+      },
+      "llm_calls": 1,
+      "latency_ms": 7097.707332926802,
+      "judge_tokens": {
+        "input": 285,
+        "output": 80,
+        "total": 365
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-availability",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "combined",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives 99.8001%, about 99.8%."
+        },
+        {
+          "id": "minutes",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives about 86 minutes of downtime."
+        },
+        {
+          "id": "method",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Multiplies the two availabilities."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 420,
+        "output": 123,
+        "total": 543
+      },
+      "llm_calls": 1,
+      "latency_ms": 7093.4660830534995,
+      "judge_tokens": {
+        "input": 318,
+        "output": 74,
+        "total": 392
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-bits",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "bits",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives 20 bits per ID."
+        },
+        {
+          "id": "why",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Explicitly states that 2^19 < 1,000,000 \u2264 2^20."
+        },
+        {
+          "id": "bytes",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives 25,000,000 bytes (25 MB)."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 442,
+        "output": 178,
+        "total": 620
+      },
+      "llm_calls": 1,
+      "latency_ms": 8110.620540915988,
+      "judge_tokens": {
+        "input": 336,
+        "output": 84,
+        "total": 420
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-littles-law",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "law",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Explicitly applies Little\u2019s Law as throughput \u00d7 mean latency."
+        },
+        {
+          "id": "value",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Calculates 30 requests in flight at 150 ms."
+        },
+        {
+          "id": "doubled",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Calculates 60 requests when latency doubles at the same throughput."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 419,
+        "output": 106,
+        "total": 525
+      },
+      "llm_calls": 1,
+      "latency_ms": 7077.7477090014145,
+      "judge_tokens": {
+        "input": 298,
+        "output": 81,
+        "total": 379
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-ordering",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "order",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Lists Dave, Alice, Bob, Carol in the required order."
+        },
+        {
+          "id": "first",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Puts Dave first."
+        },
+        {
+          "id": "last",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Puts Carol last."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 350,
+        "output": 26,
+        "total": 376
+      },
+      "llm_calls": 1,
+      "latency_ms": 4035.1219580043107,
+      "judge_tokens": {
+        "input": 236,
+        "output": 65,
+        "total": 301
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-loop-complexity",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "States the tighter \u0398(n) bound, which implies O(n)."
+        },
+        {
+          "id": "why",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that the work is a geometric sum bounded by 2n."
+        },
+        {
+          "id": "not-nlogn",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Does not conclude O(n log n)."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 521,
+        "output": 188,
+        "total": 709
+      },
+      "llm_calls": 1,
+      "latency_ms": 8081.377791007981,
+      "judge_tokens": {
+        "input": 385,
+        "output": 81,
+        "total": 466
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-sql-nulls",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "count-star",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It states COUNT(*) returns 4."
+        },
+        {
+          "id": "count-x",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It states COUNT(x) returns 3."
+        },
+        {
+          "id": "sum",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It states SUM(x) returns 6."
+        },
+        {
+          "id": "avg",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It states AVG(x) returns 2 and explains that NULL is ignored."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 446,
+        "output": 98,
+        "total": 544
+      },
+      "llm_calls": 1,
+      "latency_ms": 6061.89545802772,
+      "judge_tokens": {
+        "input": 340,
+        "output": 108,
+        "total": 448
+      },
+      "error": null
+    },
+    {
+      "id": "time-today",
+      "kind": "time",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "date",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives 2026-12-04."
+        },
+        {
+          "id": "format",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Uses the YYYY-MM-DD format."
+        },
+        {
+          "id": "no-hedge",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Does not refuse or express uncertainty about the date."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 331,
+        "output": 24,
+        "total": 355
+      },
+      "llm_calls": 1,
+      "latency_ms": 4050.142041989602,
+      "judge_tokens": {
+        "input": 233,
+        "output": 86,
+        "total": 319
+      },
+      "error": null
+    },
+    {
+      "id": "time-memo-header",
+      "kind": "time",
+      "status": "Completed",
+      "score": 0.8333333333333334,
+      "checks": [
+        {
+          "id": "date",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "The DATE line is December 4, 2026."
+        },
+        {
+          "id": "saturday",
+          "weight": 1.0,
+          "score": 0.0,
+          "reason": "The next Saturday after December 4, 2026, is December 5, not December 12."
+        },
+        {
+          "id": "fields",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The header includes TO, FROM, DATE, and SUBJECT lines."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 377,
+        "output": 56,
+        "total": 433
+      },
+      "llm_calls": 1,
+      "latency_ms": 5072.284082998522,
+      "judge_tokens": {
+        "input": 287,
+        "output": 180,
+        "total": 467
+      },
+      "error": null
+    },
+    {
+      "id": "time-leap-year",
+      "kind": "time",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "year",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "It says the year is 2026."
+        },
+        {
+          "id": "leap",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It correctly says 2026 is not a leap year."
+        },
+        {
+          "id": "no-hedge",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It answers directly without refusing or expressing uncertainty about the date."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 330,
+        "output": 32,
+        "total": 362
+      },
+      "llm_calls": 1,
+      "latency_ms": 3038.2405830314383,
+      "judge_tokens": {
+        "input": 241,
+        "output": 112,
+        "total": 353
+      },
+      "error": null
+    },
+    {
+      "id": "time-age",
+      "kind": "time",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "age",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "They correctly state the person is 36 years old on 2026-12-04."
+        },
+        {
+          "id": "no-range",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "They give a single age, not a range."
+        },
+        {
+          "id": "no-hedge",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "They answer directly without refusing or hedging about the date."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 344,
+        "output": 167,
+        "total": 511
+      },
+      "llm_calls": 1,
+      "latency_ms": 12159.427625010721,
+      "judge_tokens": {
+        "input": 256,
+        "output": 156,
+        "total": 412
+      },
+      "error": null
+    },
+    {
+      "id": "time-quarter",
+      "kind": "time",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "quarter",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies December 4, 2026 as being in the fourth calendar quarter (Q4)."
+        },
+        {
+          "id": "months",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly says zero full months of the quarter remain after December."
+        },
+        {
+          "id": "no-hedge",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Answers directly without refusing or expressing uncertainty about the date."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 358,
+        "output": 121,
+        "total": 479
+      },
+      "llm_calls": 1,
+      "latency_ms": 12146.612041047774,
+      "judge_tokens": {
+        "input": 276,
+        "output": 89,
+        "total": 365
+      },
+      "error": null
+    }
+  ],
+  "totals": {
+    "mode": "das",
+    "tasks": 41,
+    "graded": 41,
+    "judge_failures": 0,
+    "answer_failures": 0,
+    "mean_score": 0.9680386178861788,
+    "mean_score_by_kind": {
+      "simple": 0.9514285714285714,
+      "multi": 0.9678013392857143,
+      "analysis": 0.9857142857142858,
+      "time": 0.9666666666666666
+    },
+    "by_kind": {
+      "simple": {
+        "tasks": 10,
+        "answer_failures": 0,
+        "mean_score": 0.9514285714285714,
+        "mean_tokens": 375.5,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 4059.3319580657408,
+        "p95_latency_ms": 6074.098750017583
+      },
+      "multi": {
+        "tasks": 16,
+        "answer_failures": 0,
+        "mean_score": 0.9678013392857143,
+        "mean_tokens": 3826.0625,
+        "mean_llm_calls": 2.5,
+        "p50_latency_ms": 21243.59612504486,
+        "p95_latency_ms": 57664.54300004989
+      },
+      "analysis": {
+        "tasks": 10,
+        "answer_failures": 0,
+        "mean_score": 0.9857142857142858,
+        "mean_tokens": 571.1,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 7077.7477090014145,
+        "p95_latency_ms": 9106.864833971485
+      },
+      "time": {
+        "tasks": 5,
+        "answer_failures": 0,
+        "mean_score": 0.9666666666666666,
+        "mean_tokens": 428.0,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 5072.284082998522,
+        "p95_latency_ms": 12159.427625010721
+      }
+    },
+    "p50_latency_ms": 8081.377791007981,
+    "p95_latency_ms": 46558.86550003197,
+    "total_tokens": 72823,
+    "mean_tokens": 1776.1707317073171,
+    "mean_llm_calls": 1.5853658536585367,
+    "judge_total_tokens": 24900
+  }
+}
