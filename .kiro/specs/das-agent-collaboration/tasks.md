@@ -32,11 +32,11 @@ order is visible; they are planned in detail after task 4.
   - [x] 6.5 Typed handoffs: `summary`, `dependency_summaries`, `handoff_bytes`, `read_result` (Req 11)
   - [x] 6.6 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
   - [x] 6.7 Rerun: 12 tasks with review off, final, all; 41 tasks with the best setting and in Single_Mode (Req 12)
-- [ ] 7. Fixes for the P2 losses (Req 13 to 15)
-  - [ ] 7.1 Requirements checklist: `requirements` and `serves` in the plan, validated, in the brief (Req 13.1 to 13.3)
-  - [ ] 7.2 Reviewer context: the request, today's date, the requirements of a final Job (Req 13.4)
-  - [ ] 7.3 Direct answers: `{"mode": "direct"}` applied as the result of the one Job (Req 14)
-  - [ ] 7.4 `--single-date` for Single_Mode (Req 15.1)
-  - [ ] 7.5 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
-  - [ ] 7.6 Rerun: `das-fix-12.json`, `das-fix-41.json`, `single-date-41.json`, README (Req 15.2, 15.3)
+- [x] 7. Fixes for the P2 losses (Req 13 to 15)
+  - [x] 7.1 Requirements checklist: `requirements` and `serves` in the plan, validated, in the brief (Req 13.1 to 13.3)
+  - [x] 7.2 Reviewer context: the request, today's date, the requirements of a final Job (Req 13.4)
+  - [x] 7.3 Direct answers: `{"mode": "direct"}` applied as the result of the one Job (Req 14)
+  - [x] 7.4 `--single-date` for Single_Mode (Req 15.1)
+  - [x] 7.5 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
+  - [x] 7.6 Rerun: `das-fix-12.json`, `das-fix-41.json`, `single-date-41.json`, README (Req 15.2, 15.3)
 - [ ] 8. P3 adaptive orchestration, only if the numbers justify it (Req 16)
