@@ -63,6 +63,9 @@ def build_brief(job: JobDispatchPayload) -> str | None:
             for jid, text in job.plan_outline.items()
         )
         lines.append(f"Plan:\n{steps}")
+    if job.requirements:  # Phase 8 Req 13.3
+        lines.append("Cover each of these requirements of the request in your result:\n"
+                     + "\n".join(f"{n}. {item}" for n, item in enumerate(job.requirements, 1)))
     return "Context:\n" + "\n\n".join(lines) if lines else None
 
 

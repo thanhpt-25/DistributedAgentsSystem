@@ -70,6 +70,11 @@ PLAN_JSON_SCHEMA: Final[dict[str, Any]] = {
                             "Optional. 1 to 3 short checks, one line each, that the job's result must meet to be done."
                         ),
                     },
+                    "serves": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "Optional. The 1-based numbers of the requirements this job's result serves.",
+                    },
                     "output_schema": {
                         "type": "object",
                         "description": (
@@ -79,7 +84,15 @@ PLAN_JSON_SCHEMA: Final[dict[str, Any]] = {
                     },
                 },
             },
-        }
+        },
+        "requirements": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": (
+                "Optional. 1 to 8 short items, one line each, that together cover every part of the request: what "
+                "the final answer must contain."
+            ),
+        },
     },
 }
 """Job_Plan JSON schema (draft 2020-12). Mirrors the constraints of ``PlannedJob``.
@@ -168,9 +181,11 @@ def print_plan(plan: JobPlan) -> str:
                 **({"output_schema": job.output_schema} if job.output_schema is not None else {}),
                 **({"final": True} if job.final else {}),
                 **({"done_when": list(job.done_when)} if job.done_when is not None else {}),
+                **({"serves": list(job.serves)} if job.serves is not None else {}),
             }
             for job in plan.jobs
-        ]
+        ],
+        **({"requirements": list(plan.requirements)} if plan.requirements is not None else {}),
     }
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False)
 

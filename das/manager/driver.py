@@ -920,7 +920,7 @@ class RequestDriver:
             # The envelope carries this Span's context, sampled or not (Req 6.4).
             snap = self._snap
             brief = (  # Phase 8 Req 5: built from the stored Request at every dispatch, never stored itself
-                job_brief(snap.prompt, snap.plan, effect.routing_cap, self._clock.now())
+                job_brief(snap.prompt, snap.plan, effect.routing_cap, self._clock.now(), effect.job_id)
                 if snap is not None and snap.plan is not None
                 else None
             )

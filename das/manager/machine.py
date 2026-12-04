@@ -378,7 +378,8 @@ class PublishDispatch:
             review_feedback=self.review_feedback,
             dependency_summaries=dict(self.dependency_summaries) if self.dependency_summaries else None,
             **(
-                {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now}
+                {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now,
+                 "requirements": list(brief.requirements) if brief.requirements else None}
                 if brief is not None
                 else {}
             ),

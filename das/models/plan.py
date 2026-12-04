@@ -13,6 +13,9 @@ MAX_INSTRUCTION_LENGTH = 8000
 #: Bounds of ``done_when`` (Phase 8 Req 9.4).
 MAX_DONE_WHEN = 3
 MAX_CHECK_LENGTH = 200
+#: Bounds of the plan's ``requirements`` (Phase 8 Req 13.1).
+MAX_REQUIREMENTS = 8
+MAX_REQUIREMENT_LENGTH = 200
 
 
 class PlannedJob(WithOutputSchema):
@@ -28,6 +31,8 @@ class PlannedJob(WithOutputSchema):
     final: bool = False
     #: Acceptance criteria (Phase 8 Req 9.4): 1 to 3 one-line checks, validated by ``das.plan.validate``.
     done_when: list[str] | None = None
+    #: The 1-based numbers of the plan's requirements this Job serves (Phase 8 Req 13.1).
+    serves: list[int] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -39,6 +44,8 @@ class PlannedJob(WithOutputSchema):
             data.pop("final", None)
         if data.get("done_when") is None:
             data.pop("done_when", None)
+        if data.get("serves") is None:
+            data.pop("serves", None)
         return data
 
 
@@ -46,6 +53,16 @@ class JobPlan(DasModel):
     """A DAG of Jobs. Structural checks (unique ids, acyclicity, …) live in ``das.plan.validate``."""
 
     jobs: list[PlannedJob]
+    #: What the answer must cover, extracted from the Request by the Planner (Phase 8 Req 13.1).
+    requirements: list[str] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_requirements(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # A plan without requirements keeps its earlier bytes.
+        data: dict[str, Any] = handler(self)
+        if data.get("requirements") is None:
+            data.pop("requirements", None)
+        return data
 
     def job_ids(self) -> list[str]:
         return [job.job_id for job in self.jobs]

@@ -32,7 +32,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
-from das.models.plan import MAX_CHECK_LENGTH, MAX_DONE_WHEN, MAX_INSTRUCTION_LENGTH, JobPlan
+from das.models.plan import (
+    MAX_CHECK_LENGTH,
+    MAX_DONE_WHEN,
+    MAX_INSTRUCTION_LENGTH,
+    MAX_REQUIREMENT_LENGTH,
+    MAX_REQUIREMENTS,
+    JobPlan,
+)
 from das.plan.codec import (
     IssueKind,
     PlanSchemaError,
@@ -61,6 +68,7 @@ class CheckFailure(StrEnum):
     INVALID_OUTPUT_SCHEMA = "invalid_output_schema"  # Phase 6 Req 1.1
     FINAL_JOB = "final_job"  # Phase 8 Req 7: at most one final Job, and it is a sink
     DONE_WHEN = "done_when"  # Phase 8 Req 9.4: 1 to 3 one-line checks of 1 to 200 characters
+    REQUIREMENTS = "requirements"  # Phase 8 Req 13.1: 1 to 8 one-line items; serves numbers them
     TRIAGE = "triage"  # Phase 8 Req 10.3: a {"mode": "single"} reply that cannot be run
     # The checks of a replacement plan (Phase 6 Req 3.3), run by ``das.plan.replan``.
     KEEPS_SUCCEEDED = "keeps_succeeded"
@@ -265,6 +273,7 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
                 graph[jid].add(dep)
 
     issues.extend(_final_issues(jobs))
+    issues.extend(_requirements_issues(obj.get("requirements"), jobs))
     cycle = _find_cycle(graph)
     if cycle is not None:
         issues.append(
@@ -290,6 +299,41 @@ def _done_when_problem(value: Any) -> str | None:
         if not text or len(text) > MAX_CHECK_LENGTH or "\n" in text or "\r" in text:
             return f"checks must be one line of 1 to {MAX_CHECK_LENGTH} characters"
     return None
+
+
+def _one_line_problem(items: list[Any], limit: int) -> bool:
+    return any(
+        isinstance(item, str) and (not item.strip() or len(item.strip()) > limit or "\n" in item.strip()
+                                   or "\r" in item.strip())
+        for item in items
+    )
+
+
+def _requirements_issues(value: Any, jobs: list[dict[str, Any]]) -> list[CheckIssue]:
+    """``requirements`` has 1 to 8 one-line items; each ``serves`` numbers them, uniquely (Phase 8 Req 13.1)."""
+    issues: list[CheckIssue] = []
+    count = len(value) if isinstance(value, list) else 0
+    if isinstance(value, list):
+        if not 1 <= count <= MAX_REQUIREMENTS:
+            issues.append(CheckIssue(CheckFailure.REQUIREMENTS,
+                                     f"requirements has {count} items; give 1 to {MAX_REQUIREMENTS} or omit it"))
+        elif _one_line_problem(value, MAX_REQUIREMENT_LENGTH):
+            issues.append(CheckIssue(CheckFailure.REQUIREMENTS,
+                                     f"requirements must be one line of 1 to {MAX_REQUIREMENT_LENGTH} characters"))
+    for job in jobs:
+        serves = job.get("serves")
+        if not isinstance(serves, list):
+            continue  # absent, null, or another type the schema reports
+        jid = job.get("job_id") if isinstance(job.get("job_id"), str) else None
+        numbers = [n for n in serves if isinstance(n, int) and not isinstance(n, bool)]
+        if not count:
+            reason = "serves needs the plan's requirements; omit it"
+        elif not serves or len(set(numbers)) != len(numbers) or any(not 1 <= n <= count for n in numbers):
+            reason = f"serves must list distinct requirement numbers from 1 to {count}"
+        else:
+            continue
+        issues.append(CheckIssue(CheckFailure.REQUIREMENTS, f"job {jid!r}: {reason}", jid))
+    return issues
 
 
 def _final_issues(jobs: list[dict[str, Any]]) -> list[CheckIssue]:

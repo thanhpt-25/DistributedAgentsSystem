@@ -62,6 +62,13 @@ DONE_WHEN_RULE: Final = (
     "- For each job whose result can be checked, add done_when: 1 to 3 short checks, one line each, that its result "
     "must meet (for example \"names the root cause\" or \"gives the corrected code\"). Omit it for trivial jobs.\n"
 )
+#: Phase 8 Req 13.2: the requirements checklist.
+REQUIREMENTS_RULE: Final = (
+    "- Add requirements to the plan: 1 to 8 short items, one line each, that together cover every part of the request "
+    "(each question asked, each deliverable, each constraint such as a format, a length or a date). On each job that "
+    "is not final, add serves: the numbers (from 1) of the requirements its result helps with. The final job is given "
+    "the whole list.\n"
+)
 
 
 class CompletionClient(Protocol):
@@ -226,6 +233,7 @@ def build_planning_prompt(
         "is delivered to the user as written, so its instruction must ask for the complete answer. Mark at most "
         "one job final; no job may depend on it. Omit final when no single job writes the answer.\n"
         f"{DONE_WHEN_RULE}"
+        f"{REQUIREMENTS_RULE}"
         f"{TRIAGE_RULE if triage else ''}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"

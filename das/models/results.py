@@ -84,13 +84,15 @@ class JobDispatchPayload(WithOutputSchema):
     review_feedback: str | None = None
     #: Phase 8 Req 11.3: the summaries of the dependency results that have one.
     dependency_summaries: dict[str, str] | None = None
+    #: Phase 8 Req 13.3: the requirements this Job must cover (all of them for the final Job).
+    requirements: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Same name as the base serializer, which this replaces: it also leaves out the unset brief fields.
         data: dict[str, Any] = handler(self)
         for name in ("output_schema", "goal", "plan_outline", "role", "now", "done_when", "review_feedback",
-                     "dependency_summaries"):
+                     "dependency_summaries", "requirements"):
             if data.get(name) is None:
                 data.pop(name, None)
         if not data.get("retry_after_truncation"):
