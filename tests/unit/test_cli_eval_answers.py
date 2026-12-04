@@ -83,13 +83,20 @@ def test_single_mode_answers_with_one_completion_and_grades_it(tmp_path: Path) -
     code, report, _ = run(tmp_path, provider, dataset(tmp_path, "time-a"), "--mode", "single")
     assert code == 0
     answer_call, judge_call = adapter.calls
-    assert answer_call.system == "" and [m.content for m in answer_call.messages] == ["prompt of time-a"]
+    assert answer_call.system == "Today's date is 2026-12-03 (UTC)."  # Phase 8 Req 15.1, on by default
+    assert [m.content for m in answer_call.messages] == ["prompt of time-a"]
     assert "2026-12-03" in judge_call.system and "- value: Gives 2026-12-03" in judge_call.messages[0].content
     task = report["tasks"][0]
     assert task["score"] == pytest.approx((3 * 1 + 0.5 + 1) / 5)  # the string check {today} passes
     assert (task["tokens"], task["llm_calls"], task["judge_tokens"]["total"]) == (
         {"input": 7, "output": 5, "total": 12}, 1, 40)
     assert report["totals"]["mode"] == "single" and report["totals"]["graded"] == 1
+
+
+def test_no_single_date_gives_the_p0_prompt(tmp_path: Path) -> None:
+    provider, adapter = llm(completion("It is 2026-12-03.", 7, 5), completion(GOOD, 30, 10))
+    code, _, _ = run(tmp_path, provider, dataset(tmp_path, "time-a"), "--mode", "single", "--no-single-date")
+    assert code == 0 and adapter.calls[0].system == ""
 
 
 def test_the_judge_is_asked_once_more_then_counted_as_failed(tmp_path: Path) -> None:

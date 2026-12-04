@@ -75,6 +75,8 @@ def add_eval_answers_parser(sub: Any, log_levels: Sequence[str]) -> None:
     parser.add_argument("--key", help=f"client API key (--mode das; default ${KEY_ENV})")
     parser.add_argument("--review", choices=("off", "final", "all"),
                         help="the Requests' review policy (--mode das; default: the Manager's)")
+    parser.add_argument("--single-date", action=argparse.BooleanOptionalAction, default=True,
+                        help="give today's date in the system prompt (--mode single; default on)")
     parser.add_argument("--only", action="append", default=[], metavar="ID", help="run only this task (repeatable)")
     parser.add_argument("--timeout", type=_positive, default=DEFAULT_REQUEST_TIMEOUT,
                         help=f"seconds to wait for one Request (default {DEFAULT_REQUEST_TIMEOUT:g})")
@@ -94,7 +96,8 @@ async def _run_answers(
     transport: httpx.AsyncBaseTransport | None, today: date, err: TextIO,
 ) -> AnswerReport | int:
     if args.mode == "single":
-        return summarize_answers(await evaluate(tasks, single_answerer(provider, clock), provider, today), "single")
+        single = single_answerer(provider, clock, today if args.single_date else None)  # Phase 8 Req 15.1
+        return summarize_answers(await evaluate(tasks, single, provider, today), "single")
     async with httpx.AsyncClient(
         base_url=args.gateway, headers={"X-API-Key": key or ""}, timeout=30, transport=transport
     ) as client:

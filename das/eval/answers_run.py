@@ -57,13 +57,15 @@ def _usage(usage: Any) -> Tokens:
     return Tokens(usage.input_tokens, usage.output_tokens, usage.total_tokens)
 
 
-def single_answerer(provider: LLMProvider, clock: Clock) -> AnswerFn:
-    """Single_Mode: the prompt as the only user message, no system prompt (Req 2.3)."""
+def single_answerer(provider: LLMProvider, clock: Clock, today: date | None = None) -> AnswerFn:
+    """Single_Mode: the prompt as the only user message (Req 2.3). With ``today`` (Phase 8 Req 15.1) the system prompt
+    gives today's date, as DAS gives it to its agents; without it there is no system prompt, as in P0."""
+    system = f"Today's date is {today.isoformat()} (UTC)." if today is not None else ""
 
     async def answer(task: EvalTask) -> Answer:
         begun = clock.monotonic()
         try:
-            completion = await provider.complete("", [ChatMessage("user", task.prompt)], operation="job")
+            completion = await provider.complete(system, [ChatMessage("user", task.prompt)], operation="job")
         except LLMError as exc:
             return Answer(None, "Failed", Tokens(), 1, None, f"completion failed: {exc}")
         latency = (clock.monotonic() - begun) * 1000
