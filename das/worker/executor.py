@@ -22,6 +22,7 @@ from das.models.results import (
 )
 from das.structured.schema import check_schema
 from das.structured.validate import Valid, Violation, parse_and_validate
+from das.sandbox.runner import REQUEST_FILE
 from das.tools.loop import ToolLoop, ToolLoopAborted, ToolObserver, ToolRoundsExceeded
 from das.tools.registry import Tool, ToolRegistry
 from das.tools.types import ToolSpec, Turn
@@ -63,8 +64,9 @@ def request_note(job: JobDispatchPayload, can_read_request: bool) -> str | None:
     )
 
 
-def build_brief(job: JobDispatchPayload, can_read_request: bool = False) -> str | None:
-    """The Job brief (Phase 8 Req 5) as a context block, or ``None`` for a dispatch that carries none."""
+def build_brief(job: JobDispatchPayload, can_read_request: bool = False, request_file: bool = False) -> str | None:
+    """The Job brief (Phase 8 Req 5) as a context block, or ``None`` for a dispatch that carries none. With
+    ``request_file`` it says that code run with ``run_python`` can read the whole request as a file (Req 19.6)."""
     lines: list[str] = []
     if job.now:
         lines.append(f"Today's date (UTC): {job.now}")
@@ -73,6 +75,10 @@ def build_brief(job: JobDispatchPayload, can_read_request: bool = False) -> str 
     if job.goal:
         note = request_note(job, can_read_request)
         goal = job.goal + (f"\n{note}" if note else "")
+        if request_file:
+            size = len(job.request_text or job.goal)
+            goal += f"\n[Code you run with run_python can read the whole request ({size} characters) from "
+            goal += f"{REQUEST_FILE}.]"
         lines.append(f"Overall request (for context; do only your own job):\n{goal}")
     if job.plan_outline:
         steps = "\n".join(
@@ -87,7 +93,11 @@ def build_brief(job: JobDispatchPayload, can_read_request: bool = False) -> str 
 
 
 def build_user_message(
-    job: JobDispatchPayload, handoff_bytes: int | None = None, can_read: bool = False, can_read_request: bool = False
+    job: JobDispatchPayload,
+    handoff_bytes: int | None = None,
+    can_read: bool = False,
+    can_read_request: bool = False,
+    request_file: bool = False,
 ) -> str:
     """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4).
 
@@ -95,7 +105,7 @@ def build_user_message(
     ``read_result`` tool is offered), and a Job that is not a Structured_Job is asked to end a long result with a
     summary.
     """
-    brief = build_brief(job, can_read_request)
+    brief = build_brief(job, can_read_request, request_file)
     parts = ([brief] if brief else []) + [f"Instruction:\n{job.instruction}"]
     if job.review_feedback:  # Phase 8 Req 9.12
         parts.append(
@@ -246,12 +256,14 @@ class JobExecutor:
 
         reader = self._reader(job)
         request_reader = self._request_reader(job)  # Phase 8 Req 19.3
+        bound = self._bound_tools(job)  # Phase 8 Req 19.6
         content = build_user_message(
-            job, self._handoff_bytes, can_read=reader is not None, can_read_request=request_reader is not None
+            job, self._handoff_bytes, can_read=reader is not None, can_read_request=request_reader is not None,
+            request_file=bool(bound),
         )
         messages = [ChatMessage(role="user", content=content)]
         limit = self.output_limit(job)
-        readers = tuple(r for r in (reader, request_reader) if r is not None)
+        readers = (*bound, *(r for r in (reader, request_reader) if r is not None))
         call = asyncio.create_task(self._complete(job, messages, model, limit, readers))
         cancelled = asyncio.create_task(cancel.wait())
         try:
@@ -319,6 +331,15 @@ class JobExecutor:
             return None
         return read_request_tool(job.request_text)
 
+    def _bound_tools(self, job: JobDispatchPayload) -> tuple[Tool, ...]:
+        """The Job's tools that take the request text (``run_python``: as a file), bound to this Job's (Req 19.6): the
+        whole request when the dispatch carries it, else the goal, which is then the whole request or all there is."""
+        text = job.request_text or job.goal
+        if not text or self._tools is None:
+            return ()
+        offered = {spec.name for spec in self._tools.specs_for(job.required_capabilities)}
+        return tuple(t.bind(text) for t in self._tools.tools if t.bind is not None and t.spec.name in offered)
+
     def output_limit(self, job: JobDispatchPayload) -> int | None:
         """This attempt's output token limit: ``None`` (the provider's own) unless the previous attempt was cut off,
         then twice the provider's, at most :data:`MAX_OUTPUT_TOKENS` (Phase 8 Req 9.2)."""
@@ -347,8 +368,9 @@ class JobExecutor:
         if readers:  # Phase 8 Req 11.5, 19.3: this dispatch's own loop, its readers beside the Job's tools
             registry = ToolRegistry([*(self._tools.tools if self._tools is not None else ()), *readers])
             loop = ToolLoop(self._provider, registry, observer=self._tool_observer, **self._tool_limits)
-            reader_specs = tuple(r.spec for r in readers)
-            return await self._complete_with_tools(job, messages, (*specs, *reader_specs), model, limit, loop)
+            names = {r.spec.name for r in readers}  # a bound tool replaces the Job's own of the same name (Req 19.6)
+            offered = (*(s for s in specs if s.name not in names), *(r.spec for r in readers))
+            return await self._complete_with_tools(job, messages, offered, model, limit, loop)
         if specs:
             return await self._complete_with_tools(job, messages, specs, model, limit)
         first = await self._provider.complete(

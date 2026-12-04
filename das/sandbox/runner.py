@@ -14,6 +14,7 @@ without Docker. Outcomes: ``ok`` (exit 0), ``error`` (any other exit, or the CLI
 from __future__ import annotations
 
 import asyncio
+import base64
 import codecs
 import contextlib
 import re
@@ -25,13 +26,16 @@ from typing import Any, Final
 from das.clock import Clock, SystemClock
 from das.errors import DependencyUnreachable
 from das.observability import get_logger
-from das.sandbox.command import build_command
+from das.sandbox.command import SCRATCH, build_command
 from das.sandbox.limits import Limits
 
 log = get_logger("das.sandbox.runner")
 
 #: The most code one call may send (Req 6.3: the model's code arrives as a tool argument).
 MAX_CODE_BYTES: Final = 65_536
+#: Phase 8 Req 19.6: where a run's request text is, inside the container, and the most it may be (the scratch is 16m).
+REQUEST_FILE: Final = f"{SCRATCH}/request.txt"
+MAX_DATA_BYTES: Final = 4 * 1024 * 1024
 #: How long the startup check, a kill and a removal may each take.
 CHECK_TIMEOUT: Final = 15.0
 CLEANUP_TIMEOUT: Final = 15.0
@@ -78,6 +82,23 @@ class _Output:
         split is dropped rather than shown as one."""
         decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         return decoder.decode(bytes(self.kept), final=not self.truncated)
+
+
+def program(code: str, data: str | None = None) -> bytes:
+    """What goes to the interpreter's standard input: ``code``, or with ``data`` (Phase 8 Req 19.6) a few lines that
+    first write it to :data:`REQUEST_FILE`, read-only, then run ``code`` unchanged. Like the code, the data never
+    touches the host's disk and is never mounted: the container keeps every protection of Req 6.4."""
+    if data is None:
+        return code.encode()
+    blob = base64.b64encode(data.encode()).decode()
+    return (
+        "import base64 as _b, os as _o\n"
+        f"with open({REQUEST_FILE!r}, 'wb') as _f:\n"
+        f"    _f.write(_b.b64decode({blob!r}))\n"
+        f"_o.chmod({REQUEST_FILE!r}, 0o444)\n"
+        "del _b, _o, _f\n"
+        f"exec(compile({code!r}, '<code>', 'exec'))\n"
+    ).encode()
 
 
 def _outcome(exit_code: int) -> str:
@@ -168,13 +189,16 @@ class SandboxRunner:
         while chunk := await process.stdout.read(_READ_CHUNK):
             output.add(chunk)
 
-    async def run(self, code: str) -> RunResult:
-        """Run ``code``; raises ``TypeError`` or ``ValueError`` for code that is not acceptable, nothing else."""
+    async def run(self, code: str, request_text: str | None = None) -> RunResult:
+        """Run ``code``, with ``request_text`` readable as :data:`REQUEST_FILE` (Phase 8 Req 19.6); raises ``TypeError``
+        or ``ValueError`` for code or text that is not acceptable, nothing else."""
         if not isinstance(code, str):
             raise TypeError("the code must be text")
-        data = code.encode()
-        if len(data) > MAX_CODE_BYTES:
+        if len(code.encode()) > MAX_CODE_BYTES:
             raise ValueError(f"the code is too large (at most {MAX_CODE_BYTES} bytes)")
+        if request_text is not None and len(request_text.encode()) > MAX_DATA_BYTES:
+            raise ValueError(f"the request is too large to pass to the sandbox (at most {MAX_DATA_BYTES} bytes)")
+        data = program(code, request_text)
         name = f"das-sbx-{uuid.uuid4().hex[:16]}"
         argv = build_command(self._cli, name, self._image, self._limits, oci_runtime=self._oci_runtime)
         output = _Output(self._limits.output_bytes)
@@ -218,4 +242,4 @@ class SandboxRunner:
                 log.warning("sandbox observer failed", exc_info=True)
 
 
-__all__ = ["CHECK_TIMEOUT", "MAX_CODE_BYTES", "RunResult", "SandboxRunner"]
+__all__ = ["CHECK_TIMEOUT", "MAX_CODE_BYTES", "MAX_DATA_BYTES", "REQUEST_FILE", "RunResult", "SandboxRunner", "program"]

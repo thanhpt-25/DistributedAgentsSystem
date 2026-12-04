@@ -9,10 +9,11 @@ program that fails is a result the model can read and fix, not a tool error; a r
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any, Final, Protocol
 
 from das.config.schema import CODE_EXECUTION
-from das.sandbox.runner import RunResult
+from das.sandbox.runner import REQUEST_FILE, RunResult
 from das.tools.types import ToolError, ToolSpec, ToolTimeout
 
 RUN_PYTHON: Final = ToolSpec(
@@ -26,11 +27,20 @@ RUN_PYTHON: Final = ToolSpec(
         "additionalProperties": False,
     },
 )
+#: Phase 8 Req 19.6: the same tool for a Job whose request text is passed in.
+RUN_PYTHON_WITH_REQUEST: Final = replace(
+    RUN_PYTHON,
+    description=(
+        "Run a Python 3 program in an isolated sandbox with no network. The whole original request is in the "
+        f"read-only file {REQUEST_FILE} (UTF-8): read your data from it instead of copying it into the code. Returns "
+        "its exit code and what it printed (stdout and stderr). Print the values you need."
+    ),
+)
 _KILLED: Final = "[the container was killed, probably for using too much memory]"
 
 
 class _Runner(Protocol):
-    async def run(self, code: str) -> RunResult: ...
+    async def run(self, code: str, request_text: str | None = None) -> RunResult: ...
 
 
 def _result_text(result: RunResult) -> str:
@@ -42,8 +52,9 @@ def _result_text(result: RunResult) -> str:
     return text
 
 
-def run_python_tool(runner: _Runner) -> Callable[[dict[str, Any]], Awaitable[str]]:
-    """The tool's function: validate the code, run it, and say what happened."""
+def run_python_tool(runner: _Runner, request_text: str | None = None) -> Callable[[dict[str, Any]], Awaitable[str]]:
+    """The tool's function: validate the code, run it, and say what happened. With ``request_text`` every run can read
+    it as a file (Phase 8 Req 19.6)."""
 
     async def run(arguments: dict[str, Any]) -> str:
         if "code" not in arguments:
@@ -54,7 +65,7 @@ def run_python_tool(runner: _Runner) -> Callable[[dict[str, Any]], Awaitable[str
         if not code.strip():
             raise ToolError("the code is empty")
         try:
-            result = await runner.run(code)
+            result = await (runner.run(code) if request_text is None else runner.run(code, request_text))
         except ValueError as exc:  # too large: the only thing the runner refuses
             raise ToolError(str(exc)) from None
         if result.outcome == "timeout":
@@ -67,4 +78,4 @@ def run_python_tool(runner: _Runner) -> Callable[[dict[str, Any]], Awaitable[str
     return run
 
 
-__all__ = ["CODE_EXECUTION", "RUN_PYTHON", "run_python_tool"]
+__all__ = ["CODE_EXECUTION", "RUN_PYTHON", "RUN_PYTHON_WITH_REQUEST", "run_python_tool"]
