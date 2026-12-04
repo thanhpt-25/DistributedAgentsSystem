@@ -155,6 +155,15 @@ def test_das_mode_submits_polls_and_grades_the_final_result(tmp_path: Path) -> N
     assert report["totals"]["mode"] == "das" and KEY not in json.dumps(report) + err
 
 
+def test_review_is_sent_in_the_submit_body(tmp_path: Path) -> None:
+    seen: list[httpx.Request] = []
+    provider, _ = llm(GOOD)
+    run(tmp_path, provider, dataset(tmp_path, "time-a"), "--gateway", "http://gw", "--key", KEY, "--review", "final",
+        "--poll-interval", "1", transport=gateway([DONE], seen))
+    submit = next(r for r in seen if r.method == "POST")
+    assert json.loads(submit.content) == {"prompt": "prompt of time-a", "review": "final"}  # Phase 8 Req 12
+
+
 def test_das_mode_records_timeouts_and_failed_requests(tmp_path: Path) -> None:
     seen: list[httpx.Request] = []
     provider, adapter = llm()

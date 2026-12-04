@@ -73,13 +73,19 @@ def single_answerer(provider: LLMProvider, clock: Clock) -> AnswerFn:
     return answer
 
 
-def das_answerer(client: httpx.AsyncClient, clock: Clock, *, poll_interval: float, timeout: float) -> AnswerFn:
-    """DAS_Mode: submit the prompt as a Request and poll it until it is terminal (Req 2.2)."""
+def das_answerer(
+    client: httpx.AsyncClient, clock: Clock, *, poll_interval: float, timeout: float, review: str | None = None
+) -> AnswerFn:
+    """DAS_Mode: submit the prompt as a Request and poll it until it is terminal (Req 2.2).
+
+    ``review`` is sent as the Request's review policy (Req 12); ``None`` leaves it to the Manager.
+    """
+    extra: dict[str, str] = {} if review is None else {"review": review}
 
     async def answer(task: EvalTask) -> Answer:
         begun = clock.monotonic()
         try:
-            response = await client.post("/v1/requests", json={"prompt": task.prompt})
+            response = await client.post("/v1/requests", json={"prompt": task.prompt, **extra})
         except httpx.HTTPError as exc:
             return Answer(None, "submit_failed", Tokens(), 0, None, f"submit failed: {type(exc).__name__}")
         if response.status_code in (401, 403):

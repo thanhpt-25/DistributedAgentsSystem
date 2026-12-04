@@ -73,6 +73,8 @@ def add_eval_answers_parser(sub: Any, log_levels: Sequence[str]) -> None:
     parser.add_argument("--mode", choices=("das", "single"), default="das", help="das (default) or single")
     parser.add_argument("--gateway", type=_gateway_url, help="Gateway_API base URL (--mode das)")
     parser.add_argument("--key", help=f"client API key (--mode das; default ${KEY_ENV})")
+    parser.add_argument("--review", choices=("off", "final", "all"),
+                        help="the Requests' review policy (--mode das; default: the Manager's)")
     parser.add_argument("--only", action="append", default=[], metavar="ID", help="run only this task (repeatable)")
     parser.add_argument("--timeout", type=_positive, default=DEFAULT_REQUEST_TIMEOUT,
                         help=f"seconds to wait for one Request (default {DEFAULT_REQUEST_TIMEOUT:g})")
@@ -99,7 +101,8 @@ async def _run_answers(
         if not await gateway_reachable(client):
             print(f"das: error: the Gateway at {args.gateway} cannot be reached", file=err)
             return EXIT_DEPENDENCY_UNREACHABLE
-        answer = das_answerer(client, clock, poll_interval=args.poll_interval, timeout=args.timeout)
+        answer = das_answerer(client, clock, poll_interval=args.poll_interval, timeout=args.timeout,
+                              review=args.review)
         try:
             return summarize_answers(await evaluate(tasks, answer, provider, today), "das")
         except GatewayRefusedKey as exc:
