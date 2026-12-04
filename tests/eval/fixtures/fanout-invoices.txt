@@ -1,0 +1,91 @@
+Invoice 1
+  39 x cable @ 19.72
+  2 x cable @ 50.07
+  8 x cable @ 59.77
+  tax rate: 8.00%
+
+Invoice 2
+  3 x bolts @ 61.72
+  2 x paint @ 81.87
+  7 x hinges @ 55.45
+  26 x paint @ 19.30
+  4 x cable @ 4.94
+  tax rate: 20.0%
+
+Invoice 3
+  29 x hinges @ 93.69
+  14 x panels @ 25.69
+  31 x cable @ 49.97
+  10 x panels @ 97.26
+  tax rate: 5.00%
+
+Invoice 4
+  13 x brackets @ 41.65
+  10 x bolts @ 34.27
+  tax rate: 5.00%
+
+Invoice 5
+  38 x bolts @ 86.54
+  7 x bolts @ 22.42
+  36 x cable @ 79.01
+  34 x cable @ 31.56
+  28 x paint @ 81.97
+  tax rate: 5.00%
+
+Invoice 6
+  17 x paint @ 79.89
+  26 x bolts @ 16.91
+  37 x panels @ 53.64
+  tax rate: 8.00%
+
+Invoice 7
+  2 x cable @ 69.79
+  25 x paint @ 6.99
+  3 x panels @ 74.02
+  4 x cable @ 2.31
+  26 x bolts @ 51.50
+  tax rate: 20.0%
+
+Invoice 8
+  8 x hinges @ 4.63
+  29 x hinges @ 34.11
+  23 x hinges @ 5.89
+  tax rate: 20.0%
+
+Invoice 9
+  25 x hinges @ 23.68
+  13 x paint @ 54.12
+  26 x panels @ 88.84
+  22 x bolts @ 44.62
+  tax rate: 20.0%
+
+Invoice 10
+  6 x brackets @ 54.07
+  7 x bolts @ 32.01
+  26 x brackets @ 51.75
+  6 x bolts @ 41.29
+  tax rate: 20.0%
+
+Invoice 11
+  11 x hinges @ 3.18
+  8 x hinges @ 36.04
+  tax rate: 5.00%
+
+Invoice 12
+  18 x bolts @ 46.68
+  36 x cable @ 54.42
+  4 x hinges @ 40.44
+  22 x bolts @ 9.54
+  tax rate: 5.00%
+
+Invoice 13
+  21 x paint @ 26.58
+  6 x hinges @ 58.85
+  12 x hinges @ 42.68
+  30 x panels @ 58.28
+  tax rate: 5.00%
+
+Invoice 14
+  18 x paint @ 27.25
+  6 x cable @ 42.74
+  tax rate: 5.00%
