@@ -128,7 +128,37 @@ tasks with `triage_fast` on).
   only touches prompts under 300 characters, so the hard set is unchanged by it. The C1-C3 build on the 41 tasks
   (0.968) differs from R1 + `triage_fast` (0.976) only on tasks that took the same route both times: noise.
 
-To rerun the excerpt-off rows, start the Manager with `EVAL_TRIAGE_EXCERPT=false` (same `COMPOSE` as below).
+To rerun the excerpt-off rows, start the Manager with `EVAL_TRIAGE_EXCERPT=false` (now the default) (same `COMPOSE` as below).
+
+## After the request file and the new defaults (Req 19.6, 19.7)
+
+Commit `350c36b`: `run_python` reads the request (or the Job's goal) as `/scratch/request.txt`, sent on stdin with the
+code (nothing mounted, no network); `planner.triage_fast` on and `planner.triage_excerpt` off by default. The 18
+`long`, `compute` and `synth` tasks were rerun with review `final`: [`das-c4-18.json`](das-c4-18.json). `fanout` was
+not rerun; its row and the "all 24" row take `fanout` from `das-fix-hard.json`.
+
+| kind | DAS before C1-C3 | DAS after C1-C3 | DAS now | single |
+|---|---|---|---|---|
+| `long` | 0.758 · 60,865 · 1.0 · 24 s / 34 s | 0.983 · 111,627 · 3.5 · 28 s / 52 s | **0.983** · 64,040 · 1.0 · 12 s / 22 s | 0.938 · 19,019 · 1.0 · 3 s / 9 s |
+| `fanout` | 0.993 · 6,983 · 2.17 · 32 s / 64 s | **1.00** · 7,959 · 3.17 · 32 s / 84 s | (not rerun) | 0.981 · 1,151 · 1.0 · 13 s / 24 s |
+| `compute` | **0.943** · 14,086 · 2.17 · 38 s / 167 s | 0.790 · 12,389 · 2.17 · 32 s / 56 s | 0.807 · 17,370 · 2.67 · 38 s / 60 s | 0.760 · 2,241 · 1.0 · 13 s / 38 s |
+| `synth` | 0.807 · 119,177 · 4.5 · 66 s / 95 s | 0.765 · 197,050 · 4.0 · 46 s / 105 s | **0.990** · 232,245 · 4.17 · 46 s / 101 s | 0.921 · 27,114 · 1.0 · 8 s / 21 s |
+| **all 24** | 0.875 · 50,278 | 0.885 · 82,256 | **0.945** · 80,404 | 0.900 · 12,381 |
+
+Score · tokens per task · LLM calls (lower bound) · p50 / p95.
+
+- **The two C1-C3 regressions are fixed.** `compute-csv` 0.0 to 0.92 and `synth-feedback` 0.0 to 1.0: the
+  Code_Worker's code read the data from the file.
+- **`long` keeps its score at the cost of one call.** With the excerpt off all six went `direct` again: 64,040
+  tokens and 12 s p50, against 111,627 and 28 s with it on.
+- **`synth` is now above one completion** (0.990 against 0.921), mostly `synth-ledger` (0.65 in every earlier run,
+  1.0 now). It is still 8.6x the tokens.
+- **One new failure, not caused by these changes.** `compute-loan` (0.82 before) was triaged as one Job on the
+  research Worker's `calculator`, and all three attempts ended `tool_rounds_exceeded` (an amortization needs more
+  calculator calls than the round limit). The earlier runs sent it to the Code_Worker. A routing variation between
+  runs; the fix would be to let the triage prefer `code-execution` over `tool-calculator` for multi-step arithmetic,
+  or raise the round limit.
+- No judge failures; one answer failure (`compute-loan`).
 
 ## Caveats
 

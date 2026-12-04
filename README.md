@@ -817,26 +817,25 @@ The 12-task subset, phase by phase (`simple` 3, `multi` 4, `analysis` 3, `time` 
 
 The hard set, by kind (6 tasks each): score, then tokens and LLM calls per task, then p50 / p95 latency.
 
-| Kind | DAS before C1-C3 | DAS after C1-C3 | single |
-|---|---|---|---|
-| `long` | 0.758 · 60,865 · 1.0 · 24 s / 34 s | **0.983** · 111,627 · 3.5 · 28 s / 52 s | 0.938 · 19,019 · 1.0 · 3 s / 9 s |
-| `fanout` | 0.993 · 6,983 · 2.17 · 32 s / 64 s | **1.00** · 7,959 · 3.17 · 32 s / 84 s | 0.981 · 1,151 · 1.0 · 13 s / 24 s |
-| `compute` | **0.943** · 14,086 · 2.17 · 38 s / 167 s | 0.790 · 12,389 · 2.17 · 32 s / 56 s | 0.760 · 2,241 · 1.0 · 13 s / 38 s |
-| `synth` | 0.807 · 119,177 · 4.5 · 66 s / 95 s | 0.765 · 197,050 · 4.0 · 46 s / 105 s | **0.921** · 27,114 · 1.0 · 8 s / 21 s |
-| **All 24** | 0.875 · 50,278 · 2.46 · 38 s / 95 s | 0.885 · 82,256 · 3.21 · 38 s / 84 s | **0.900** · 12,381 · 1.0 · 11 s / 24 s |
+| Kind | DAS before C1-C3 | DAS after C1-C3 | DAS now | single |
+|---|---|---|---|---|
+| `long` | 0.758 · 60,865 · 1.0 · 24 s / 34 s | **0.983** · 111,627 · 3.5 · 28 s / 52 s | **0.983** · 64,040 · 1.0 · 12 s / 22 s | 0.938 · 19,019 · 1.0 · 3 s / 9 s |
+| `fanout` | 0.993 · 6,983 · 2.17 · 32 s / 64 s | **1.00** · 7,959 · 3.17 · 32 s / 84 s | (not rerun) | 0.981 · 1,151 · 1.0 · 13 s / 24 s |
+| `compute` | **0.943** · 14,086 · 2.17 · 38 s / 167 s | 0.790 · 12,389 · 2.17 · 32 s / 56 s | 0.807 · 17,370 · 2.67 · 38 s / 60 s | 0.760 · 2,241 · 1.0 · 13 s / 38 s |
+| `synth` | 0.807 · 119,177 · 4.5 · 66 s / 95 s | 0.765 · 197,050 · 4.0 · 46 s / 105 s | **0.990** · 232,245 · 4.17 · 46 s / 101 s | 0.921 · 27,114 · 1.0 · 8 s / 21 s |
+| **All 24** | 0.875 · 50,278 · 2.46 · 38 s / 95 s | 0.885 · 82,256 · 3.21 · 38 s / 84 s | **0.945** · 80,404 | 0.900 · 12,381 · 1.0 · 11 s / 24 s |
 
-No run had a judge failure or a task without an answer.
+"DAS now" is after the request file for sandboxed code and the new defaults (`triage_fast` on, `triage_excerpt` off); only `long`, `compute` and `synth` were rerun, and its "All 24" takes `fanout` from the run before. Judge failures: none in any run. Answer failures: none, except one in "DAS now" (`compute-loan`, triaged to the calculator Worker, which ran out of tool rounds).
 
 Where DAS wins and where it loses, on these runs:
 
 - **Wins: dates.** Telling every step today's date (P1) took `time` from 0.31 to 1.00; a single call without the date stays at 0.44.
 - **Wins: many independent parts.** `fanout` is 1.00 against 0.98 for a single call, and `multi` closed most of its gap once Jobs got the goal and one writer (0.894 to 0.97).
-- **Wins: exact computation on data.** `compute` with the sandboxed Code_Worker reached 0.94 before C1-C3 against 0.76 for a single call.
-- **Wins: long inputs, after C1-C3.** The reviewer and every Job can now read the whole request, which took `long` from 0.76 to 0.98 (single: 0.94).
-- **Loses: cost and latency.** DAS spends 5x to 10x the tokens of one call and is slower at p50 on every set; `triage_fast` (now recommended on) halves the gap on short prompts.
-- **Loses: one deliverable from a long document.** `synth` stays below a single call (0.77 against 0.92): splitting one cross-cutting write-up into Jobs loses the whole picture, and costs 7x the tokens.
-- **Loses: `planner.triage_excerpt` as shipped.** With it on, the planner cannot see that a long document with one question is answerable directly and plans Jobs instead: `long` costs 1.9x the tokens and 2.3x the latency of the same build with it off, for the same score (0.983). We recommend defaulting it to `false`.
-- **Regressed with C1-C3:** two tasks (`compute-csv`, `synth-feedback`) dropped to 0 because a non-final Job on the Code_Worker now sees the goal cut at 32,000 characters and sandboxed code cannot call `read_request`. Passing the request text to `run_python` as data is the open fix.
+- **Wins: exact computation on data.** `compute` runs code in the sandboxed Code_Worker, which now reads the request as a file: 0.81 against 0.76 for a single call (0.94 in the first run, before one routing miss).
+- **Wins: long inputs and synthesis, after Req 19.** The reviewer and every Job read the whole request: `long` 0.76 to 0.98 and `synth` 0.81 to 0.99, both above a single call (0.94 and 0.92).
+- **Loses: cost and latency.** DAS spends 5x to 10x the tokens of one call and is slower at p50 on every set; `triage_fast` (now on by default) halves the gap on short prompts.
+- **Lost, then fixed: showing the planner an excerpt.** With `planner.triage_excerpt` on, the planner could not see that a long document with one question is answerable directly: `long` cost 1.7x the tokens and 2.3x the p50 for the same score. It is now off by default.
+- **Open: tool routing.** One `compute` task went to the calculator Worker instead of the Code_Worker and ran out of tool rounds; preferring `code-execution` for multi-step arithmetic is the next fix.
 
 ## Running on a local model: measured, and where you can help
 
