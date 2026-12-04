@@ -120,7 +120,8 @@ loop too, and names the limit it used in the `output_truncated` error.
 `PlannedJob.done_when: list[str] | None`, dropped from the bytes when `None`, like `final`. The model only carries it;
 `das.plan.validate` checks it (`CheckFailure.DONE_WHEN`: 1 to 3 items, each a string of one line, 1 to 200 characters
 after trimming) next to the `output_schema` checks. `PLAN_JSON_SCHEMA` gains `done_when` (array of strings,
-`maxItems` 3), `job_definition` includes it, and the replan check "kept exactly" therefore covers it.
+`maxItems` 3) and `job_definition` includes it, so a replan shows the Planner the checks to copy; the replan check
+"kept exactly" (`_shape` in `das/plan/replan.py`) compares instruction, capabilities, dependencies and schema only.
 `JobDispatchPayload.done_when` (optional) is copied from the planned Job by `_dispatch_effect`; `build_user_message`
 puts a "Done when:" list after the instruction.
 

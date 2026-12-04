@@ -76,8 +76,70 @@ Same 12 tasks, endpoint, model, judge and stack, `--mode das` only, on commit `9
 - DAS now scores above one completion on this set (0.983 vs 0.875), entirely through the `time` kind; on `multi` it is
   still slightly below (0.948 vs 0.969), at about 5.6x the tokens.
 
+## After P2: output room, `done_when`, triage, reviewer, typed handoffs
+
+Same 12 tasks, endpoint, model, judge and stack, `--mode das`, on commit `cdcacd1` (P2 items 0 and 2.1 to 2.4), run
+on 2026-12-04 UTC, once per review policy (`das eval-answers --review off|final|all`, sent with each Request). Data:
+[`das-p2-off.json`](das-p2-off.json), [`das-p2-final.json`](das-p2-final.json), [`das-p2-all.json`](das-p2-all.json).
+
+| | DAS, P0 | DAS, P1 | P2, review off | P2, review final | P2, review all | single |
+|---|---|---|---|---|---|---|
+| **Mean score** | 0.857 | 0.983 | 0.916 | **0.977** | 0.965 | 0.875 |
+| `simple` (3) | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `multi` (4) | 0.916 | 0.948 | 0.790 | 0.931 | 0.894 | 0.969 |
+| `analysis` (3) | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
+| `time` (2) | 0.310 | 1.00 | 0.917 | 1.00 | 1.00 | 0.310 |
+| Latency p50 / p95 | 16.2 s / 45.5 s | 10.1 s / 36.4 s | 5.1 s / 39.5 s | 13.1 s / 70.8 s | 9.1 s / 59.7 s | 5.4 s / 28.4 s |
+| Tokens, all 12 tasks | 22,171 | 24,543 | 25,883 | 39,468 | 35,871 | 4,380 |
+| LLM calls per task, mean | 3.5 | 2.67 | 2.5 | 2.92 | 2.58 | 1.0 |
+| Requests triaged to one Job | | | 9 | 8 | 9 | |
+| Review verdicts (pass / rework) | | | | 12 / 2 | 18 / 1 | |
+
+`llm_calls` comes from the Request view and does not count review calls; their tokens are in the token totals.
+
+- **Triage took the planning out of simple Requests**: 8 or 9 of 12 Requests (all `simple`, `analysis` and `time`
+  ones) ran as one Job, and the `simple` median fell to about 4 s with review off. A triaged Request still makes the
+  planning call, so calls per task only fell from 2.67 to 2.5.
+- **Review off lost on `multi`, through one task**: `multi-postmortem` was triaged to one Job and scored 0.25 (0.84 in
+  P1). With review `final` the reviewer sent it back once and the rework scored 0.875; that is the case the reviewer
+  is for.
+- **Review `final` is the best setting here**, at 0.977 (P1 0.983), but it costs about 60% more tokens than P1 and
+  nearly doubles p95 latency (the rework re-runs a whole Job). Review `all` reviewed 19 results, reworked one, and
+  scored lower than `final`: more review did not buy more quality on this set.
+- No attempt hit the new 4,096-token output limit, no stored result (136 across these runs and the 41-task run) passed
+  `handoff_bytes` (6 KB), and no Worker wrote a summary, so output room and typed handoffs did not change any result
+  here; they guard longer tasks than this set has.
+
+### All 41 tasks: review `final` against one completion
+
+One run each on 2026-12-04 UTC. Data: [`das-p2-41-final.json`](das-p2-41-final.json), [`single-41.json`](single-41.json).
+
+| | DAS, P2, review final | single |
+|---|---|---|
+| **Mean score** | **0.922** | 0.914 |
+| `simple` (10) | 0.951 | 0.961 |
+| `multi` (16) | 0.894 | **0.987** |
+| `analysis` (10) | 0.986 | 0.986 |
+| `time` (5) | **0.829** | 0.443 |
+| Latency p50 / p95 | 19.2 s / 50.5 s | 5.6 s / 16.3 s |
+| Tokens, all 41 tasks | 124,533 (8.6x) | 14,553 |
+| LLM calls per task, mean | 2.85 | 1.0 |
+| Judge failures / answer failures | 0 / 0 | 0 / 0 |
+
+- **DAS is ahead only through the date**: it gives agents the current date and single mode does not, so `time` is
+  0.83 against 0.44. Without that, DAS is level on `simple` and `analysis` and **behind on `multi` (0.89 vs 0.99)**.
+- **`multi` is where DAS loses**: `multi-early-ack` (0.5), `multi-csv` (0.57) and `multi-raft-review` (0.72) dropped
+  points that one completion kept: the split answers left out a part of the question (the header row, Kafka offsets,
+  code for the fix). The reviewer passed them: it checks a Job against its own instruction, and the instruction had
+  already lost that part of the question.
+- **`time-leap-year` (0.14)**: a triaged Job answered 2025 although its brief carries the date, and the reviewer, which
+  is not given the date, passed it.
+- Triage ran 27 of the 41 Requests as one Job; the reviewer gave 41 passes and 5 reworks.
+- The cost is 8.6x the tokens and 3.4x the median latency of one completion.
+
 ## Caveats
 
+- P2's reviewer and its judge are the same model as the Workers; a reviewer from another model may judge differently.
 - The P1 run is one run on the same 12 tasks; with this few tasks, treat the `multi` changes as noise until a larger
   run confirms them.
 - 12 tasks, one run each. A one-task difference moves a kind's mean by up to 0.25; do not read small gaps as signal.
@@ -107,6 +169,7 @@ ONLY=(); for i in simple-capital-australia simple-multiply simple-fix-json multi
 uv run das eval-answers --config deploy/config/manager.yaml --dataset tests/eval/answers.jsonl --mode single "${ONLY[@]}" > single.json
 DAS_EVAL_KEY=eval-demo-api-key-0123456789 uv run das eval-answers --config deploy/config/manager.yaml \
   --dataset tests/eval/answers.jsonl --mode das --gateway http://127.0.0.1:18081 --poll-interval 1 "${ONLY[@]}" > das.json
+# P2: add --review off|final|all (das-p2-<policy>.json); the 41-task runs drop "${ONLY[@]}"
 
 docker compose --project-directory deploy -p das-eval --env-file $E/eval.env.example \
   -f deploy/docker-compose.yml -f $E/docker-compose.eval.yml down -v
