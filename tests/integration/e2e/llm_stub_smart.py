@@ -105,7 +105,7 @@ def chat(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         return 200, _ok(body, planner_reply(users[0] if users else ""))
     if system.startswith(base.WORKER_MARK):
         every_user = "\n".join(users)
-        if "[[fail]]" in every_user:
+        if "[[fail]]" in own_instruction(users[0] if users else ""):
             return 400, {"error": "scripted permanent failure"}
         if body.get("tools"):
             tool_results = [m.get("content", "") for m in messages if m.get("role") == "tool"]
@@ -117,6 +117,12 @@ def chat(body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
             last = users[-1] if users else ""
             return 200, _ok(body, '{"answer": 42}' if last.startswith(CORRECTION_MARK) else "The answer is forty two")
     return 200, _ok(body, base.reply_for(messages))
+
+
+def own_instruction(user_message: str) -> str:
+    """This Job's instruction: the Phase 8 brief before it lists the other Jobs of the plan, with their markers."""
+    _, _, rest = user_message.partition("Instruction:\n")
+    return rest.split("\n\n", 1)[0]
 
 
 def _ok(body: dict[str, Any], content: str, tool_calls: list[dict[str, Any]] | None = None) -> dict[str, Any]:
