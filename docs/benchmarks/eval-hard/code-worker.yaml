@@ -1,0 +1,42 @@
+# The hard set's Code_Worker (Phase 8 Req 18.4): a plain process on the eval host, talking to the host's container
+# runtime as the user, never through a socket mounted into a container (docs/security/code-execution.md). It reaches
+# RabbitMQ and Redis on the 127.0.0.1 ports docker-compose.hard.yml publishes; the Managers reach its control port
+# through host.docker.internal. Everything else comes from the environment (see README.md here):
+#   DAS__RABBITMQ__URL, DAS__REDIS__URL, DAS__LLM__PROVIDER, DAS__LLM__MODEL, DAS__LLM__BASE_URL, DAS__LLM__API_KEY
+role: worker
+health_port: 18091
+
+transports:
+  jobs: rabbitmq
+  control: grpc
+
+grpc:
+  bind: "127.0.0.1:50061"
+  advertise_host: host.docker.internal
+  advertise_port: 50061
+
+worker:
+  capabilities: [code-execution]
+  concurrency_limit: 1
+  capability_descriptions:
+    code-execution: Writes and runs Python in a sandbox (no network) to compute exact answers from data in its instruction.
+
+sandbox:
+  enabled: true
+  container_cli: docker
+  image: python:3.12-slim
+  timeout: 20
+  memory_mb: 256
+
+llm:
+  temperature: 0.2
+  max_output_tokens: 4096
+  timeout: 600
+  retry_count: 0
+
+limits:
+  job_timeout: 900
+  heartbeat_interval: 5
+  shutdown_timeout: 30
+  startup_timeout: 60
+  startup_retry_interval: 2
