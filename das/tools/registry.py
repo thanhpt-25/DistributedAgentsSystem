@@ -84,6 +84,10 @@ class ToolRegistry:
         self._by_capability = {t.capability or capability_for(name): name for name, t in self._tools.items()}
 
     @property
+    def tools(self) -> tuple[Tool, ...]:
+        return tuple(self._tools.values())
+
+    @property
     def names(self) -> tuple[str, ...]:
         return tuple(self._tools)
 

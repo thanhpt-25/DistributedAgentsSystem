@@ -23,8 +23,16 @@ from das.models.results import (
 from das.structured.schema import check_schema
 from das.structured.validate import Valid, Violation, parse_and_validate
 from das.tools.loop import ToolLoop, ToolLoopAborted, ToolObserver, ToolRoundsExceeded
-from das.tools.registry import ToolRegistry
+from das.tools.registry import Tool, ToolRegistry
 from das.tools.types import ToolSpec, Turn
+from das.worker.handoff import (
+    DEFAULT_HANDOFF_BYTES,
+    is_long,
+    read_result_tool,
+    render_dependency,
+    split_summary,
+    summary_rule,
+)
 
 #: Transport headers naming the LLM that produced a Job_Result (design D2, Req 9.2).
 #: They travel outside the codec bytes so a v1 Manager still decodes the payload.
@@ -58,8 +66,13 @@ def build_brief(job: JobDispatchPayload) -> str | None:
     return "Context:\n" + "\n\n".join(lines) if lines else None
 
 
-def build_user_message(job: JobDispatchPayload) -> str:
-    """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4)."""
+def build_user_message(job: JobDispatchPayload, handoff_bytes: int | None = None, can_read: bool = False) -> str:
+    """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4).
+
+    With ``handoff_bytes`` (Phase 8 Req 11), a longer dependency result is shown shortened (``can_read``: the
+    ``read_result`` tool is offered), and a Job that is not a Structured_Job is asked to end a long result with a
+    summary.
+    """
     brief = build_brief(job)
     parts = ([brief] if brief else []) + [f"Instruction:\n{job.instruction}"]
     if job.review_feedback:  # Phase 8 Req 9.12
@@ -69,8 +82,13 @@ def build_user_message(job: JobDispatchPayload) -> str:
         )
     if job.done_when:  # Phase 8 Req 9.6
         parts.append("Done when:\n" + "\n".join(f"- {check.strip()}" for check in job.done_when))
+    summaries = job.dependency_summaries or {}
     for dep_id in sorted(job.dependency_results):
-        parts.append(f"Result of dependency job {dep_id}:\n{job.dependency_results[dep_id]}")
+        parts.append(
+            render_dependency(dep_id, job.dependency_results[dep_id], summaries.get(dep_id), handoff_bytes, can_read)
+        )
+    if handoff_bytes is not None and job.output_schema is None:
+        parts.append(summary_rule(handoff_bytes))
     if job.output_schema is not None:  # Phase 6 Req 1.4: only a Structured_Job's prompt changes
         parts.append(
             "Reply with only a JSON value that matches this JSON Schema, and nothing else:\n"
@@ -119,6 +137,7 @@ class JobExecutor:
         max_tool_rounds: int = 4,
         max_tool_result_bytes: int = 16_384,
         tool_observer: ToolObserver | None = None,
+        handoff_bytes: int | None = DEFAULT_HANDOFF_BYTES,
     ) -> None:
         if not worker_id:
             raise ValueError("worker_id must be non-empty")
@@ -135,6 +154,10 @@ class JobExecutor:
             if tools
             else None
         )
+        self._tool_limits = {"max_rounds": max_tool_rounds, "max_result_bytes": max_tool_result_bytes}
+        self._tool_observer = tool_observer
+        #: Phase 8 Req 11: dependency results longer than this are shortened; ``None`` shows them in full.
+        self._handoff_bytes = handoff_bytes
         self._worker_id = worker_id
         self._job_timeout = float(job_timeout)
         self._clock: Clock = clock or SystemClock()
@@ -199,9 +222,12 @@ class JobExecutor:
             if reason is not None:
                 return self._result(job, "Failed", start, error=f"output_schema_invalid: {reason}")
 
-        messages = [ChatMessage(role="user", content=build_user_message(job))]
+        reader = self._reader(job)
+        messages = [
+            ChatMessage(role="user", content=build_user_message(job, self._handoff_bytes, can_read=reader is not None))
+        ]
         limit = self.output_limit(job)
-        call = asyncio.create_task(self._complete(job, messages, model, limit))
+        call = asyncio.create_task(self._complete(job, messages, model, limit, reader))
         cancelled = asyncio.create_task(cancel.wait())
         try:
             try:
@@ -238,8 +264,12 @@ class JobExecutor:
                     error=f"{OUTPUT_TRUNCATED}: the reply stopped at the output token limit "
                     f"(max_output_tokens={limit or self._provider.params.max_output_tokens})",
                 )
+            content, summary = (  # Req 11.2: a Structured_Job's content is its JSON value, never split
+                split_summary(completion.content) if job.output_schema is None else (completion.content, None)
+            )
             return self._result(
-                job, "Succeeded", start, content=completion.content, usage=completion.usage, model=completion.model
+                job, "Succeeded", start, content=content, usage=completion.usage, model=completion.model,
+                summary=summary,
             )
         finally:
             for task in (call, cancelled):
@@ -249,6 +279,15 @@ class JobExecutor:
             # outer cancellation of this coroutine.
             await asyncio.gather(call, cancelled, return_exceptions=True)
 
+    def _reader(self, job: JobDispatchPayload) -> Tool | None:
+        """``read_result`` when a dependency result is shortened and the provider can call tools (Req 11.5)."""
+        limit = self._handoff_bytes
+        if limit is None or not self._provider.supports_tools:
+            return None
+        if not any(is_long(content, limit) for content in job.dependency_results.values()):
+            return None
+        return read_result_tool(job.dependency_results)
+
     def output_limit(self, job: JobDispatchPayload) -> int | None:
         """This attempt's output token limit: ``None`` (the provider's own) unless the previous attempt was cut off,
         then twice the provider's, at most :data:`MAX_OUTPUT_TOKENS` (Phase 8 Req 9.2)."""
@@ -257,7 +296,12 @@ class JobExecutor:
         return min(self._provider.params.max_output_tokens * TRUNCATION_RETRY_FACTOR, MAX_OUTPUT_TOKENS)
 
     async def _complete(
-        self, job: JobDispatchPayload, messages: list[ChatMessage], model: str | None = None, limit: int | None = None
+        self,
+        job: JobDispatchPayload,
+        messages: list[ChatMessage],
+        model: str | None = None,
+        limit: int | None = None,
+        reader: Tool | None = None,
     ) -> Completion:
         """One completion, or for a Structured_Job up to two (Req 1.4 to 1.7).
 
@@ -269,6 +313,10 @@ class JobExecutor:
         other Job is the single completion of Phase 5.
         """
         specs = self._tools.specs_for(job.required_capabilities) if self._tools is not None else ()
+        if reader is not None:  # Phase 8 Req 11.5: this dispatch's own loop, with read_result beside the Job's tools
+            registry = ToolRegistry([*(self._tools.tools if self._tools is not None else ()), reader])
+            loop = ToolLoop(self._provider, registry, observer=self._tool_observer, **self._tool_limits)
+            return await self._complete_with_tools(job, messages, (*specs, reader.spec), model, limit, loop)
         if specs:
             return await self._complete_with_tools(job, messages, specs, model, limit)
         first = await self._provider.complete(
@@ -305,12 +353,14 @@ class JobExecutor:
         specs: tuple[ToolSpec, ...],
         model: str | None,
         limit: int | None = None,
+        loop: ToolLoop | None = None,
     ) -> Completion:
         """The tool loop (Req 5.6), then for a Structured_Job the same single corrective completion as without tools."""
-        assert self._tool_loop is not None  # specs are only non-empty when there is a registry
+        loop = loop or self._tool_loop
+        assert loop is not None  # specs are only non-empty when there is a registry
         own_model = self._provider.params.model
         try:
-            outcome = await self._tool_loop.run(SYSTEM_PROMPT, messages, specs, model=model, max_output_tokens=limit)
+            outcome = await loop.run(SYSTEM_PROMPT, messages, specs, model=model, max_output_tokens=limit)
         except ToolRoundsExceeded as exc:
             raise _AttemptFailed("tool_rounds_exceeded", exc.usage, exc.model) from exc
         except ToolLoopAborted as exc:
@@ -365,6 +415,7 @@ class JobExecutor:
         usage: TokenUsage | None = None,
         error: str | None = None,
         model: str | None = None,
+        summary: str | None = None,
     ) -> JobResultPayload:
         self._remember(job, model)
         elapsed = self._clock.monotonic() - start
@@ -378,6 +429,7 @@ class JobExecutor:
             error=error,
             usage=usage or TokenUsage.zero(),
             duration_ms=max(0, int(round(elapsed * 1000))),
+            summary=summary,
         )
 
 

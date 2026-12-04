@@ -458,6 +458,7 @@ def _job_executor(
     tools: Any = None,
     tools_config: Any = None,
     tool_observer: Any = None,
+    handoff_bytes: int | None = None,
 ) -> Any:
     """The Worker's JobExecutor: the Capability_Models of ``llm.capability_models`` (Phase 6 Req 2.2), and the enabled
     tools with the ``tools`` section's limits and the metrics observer of their calls (Req 5.5, 5.12)."""
@@ -467,6 +468,8 @@ def _job_executor(
     limits: dict[str, Any] = {}
     if tools_config is not None:
         limits = {"max_tool_rounds": tools_config.max_rounds, "max_tool_result_bytes": tools_config.max_result_bytes}
+    if handoff_bytes is not None:  # Phase 8 Req 11.4; the executor's default otherwise
+        limits["handoff_bytes"] = handoff_bytes
     return JobExecutor(
         llm, agent_id, job_timeout=job_timeout, capability_models=models, tools=tools, tool_observer=tool_observer,
         **limits,
@@ -763,6 +766,7 @@ async def run_agent(
             executor = _job_executor(
                 llm, settings.agent_id, limits.job_timeout, config.llm,
                 tools=tool_registry, tools_config=config.tools, tool_observer=worker_metrics,
+                handoff_bytes=config.worker.handoff_bytes,
             )
             agent = Worker(
                 settings,

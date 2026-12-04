@@ -31,6 +31,9 @@ class TokenUsage(DasModel):
 #: carries ``retry_after_truncation`` (Req 9.2).
 OUTPUT_TRUNCATED = "output_truncated"
 
+#: Characters of a Job_Result summary (Phase 8 Req 11.2).
+SUMMARY_LIMIT = 1_000
+
 JobResultStatus = Literal["Succeeded", "Failed", "TimedOut", "Cancelled"]
 
 
@@ -46,6 +49,15 @@ class JobResultPayload(DasModel):
     error: str | None = None
     usage: TokenUsage
     duration_ms: int = Field(ge=0)
+    #: Phase 8 Req 11.2: the Worker's short summary of ``content``, moved out of it; left out of the bytes when unset.
+    summary: str | None = Field(default=None, max_length=SUMMARY_LIMIT)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_summary(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if data.get("summary") is None:
+            data.pop("summary", None)
+        return data
 
 
 class JobDispatchPayload(WithOutputSchema):
@@ -70,12 +82,15 @@ class JobDispatchPayload(WithOutputSchema):
     done_when: list[str] | None = None
     #: Phase 8 Req 9.12: a reviewer sent the previous result back with this feedback.
     review_feedback: str | None = None
+    #: Phase 8 Req 11.3: the summaries of the dependency results that have one.
+    dependency_summaries: dict[str, str] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         # Same name as the base serializer, which this replaces: it also leaves out the unset brief fields.
         data: dict[str, Any] = handler(self)
-        for name in ("output_schema", "goal", "plan_outline", "role", "now", "done_when", "review_feedback"):
+        for name in ("output_schema", "goal", "plan_outline", "role", "now", "done_when", "review_feedback",
+                     "dependency_summaries"):
             if data.get(name) is None:
                 data.pop(name, None)
         if not data.get("retry_after_truncation"):

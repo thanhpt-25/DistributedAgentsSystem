@@ -1725,6 +1725,13 @@
             "minimum": 1,
             "title": "Concurrency Limit",
             "type": "integer"
+          },
+          "handoff_bytes": {
+            "default": 6144,
+            "maximum": 1048576,
+            "minimum": 1024,
+            "title": "Handoff Bytes",
+            "type": "integer"
           }
         },
         "required": [
@@ -2123,7 +2130,8 @@
     "DAS__WEBHOOK__WORKERS",
     "DAS__WORKER__CAPABILITIES",
     "DAS__WORKER__CAPABILITY_DESCRIPTIONS",
-    "DAS__WORKER__CONCURRENCY_LIMIT"
+    "DAS__WORKER__CONCURRENCY_LIMIT",
+    "DAS__WORKER__HANDOFF_BYTES"
   ],
   "exit_codes": {
     "cli": {
@@ -3193,6 +3201,7 @@
           "calculator",
           "current_time",
           "http_fetch",
+          "read_result",
           "run_python",
           "unknown"
         ]

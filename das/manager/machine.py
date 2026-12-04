@@ -357,6 +357,7 @@ class PublishDispatch:
     retry_after_truncation: bool = False
     done_when: tuple[str, ...] | None = None  # Phase 8 Req 9.6
     review_feedback: str | None = None  # Phase 8 Req 9.12
+    dependency_summaries: Mapping[str, str] | None = None  # Phase 8 Req 11.3
 
     @property
     def destination(self) -> str:
@@ -375,6 +376,7 @@ class PublishDispatch:
             retry_after_truncation=self.retry_after_truncation,
             done_when=list(self.done_when) if self.done_when is not None else None,
             review_feedback=self.review_feedback,
+            dependency_summaries=dict(self.dependency_summaries) if self.dependency_summaries else None,
             **(
                 {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now}
                 if brief is not None
@@ -539,9 +541,9 @@ def _dependency_inputs(
     record: JobRecord,
     jobs: Mapping[str, JobRecord],
     results: Mapping[tuple[str, int], JobResultPayload],
-) -> dict[str, str]:
-    """``{dep_id: content}`` of each dependency's Succeeded Job_Result (Req 4.2)."""
-    inputs: dict[str, str] = {}
+) -> dict[str, JobResultPayload]:
+    """``{dep_id: result}``: each dependency's Succeeded Job_Result (Req 4.2)."""
+    inputs: dict[str, JobResultPayload] = {}
     for dep in dict.fromkeys(record.job.depends_on):
         dep_rec = jobs.get(dep)
         result = results.get((dep, dep_rec.attempt)) if dep_rec is not None else None
@@ -553,7 +555,7 @@ def _dependency_inputs(
             if not succeeded:
                 raise ValueError(f"dependency {dep!r} of {record.job.job_id!r} has no Succeeded result")
             result = succeeded[0]
-        inputs[dep] = result.content
+        inputs[dep] = result
     return inputs
 
 
@@ -737,13 +739,16 @@ def _dispatch_effect(
     jobs: Mapping[str, JobRecord],
     results: Mapping[tuple[str, int], JobResultPayload],
 ) -> PublishDispatch:
+    deps = _dependency_inputs(record, jobs, results)
     return PublishDispatch(
         job_id=record.job.job_id,
         attempt=record.attempt,
         routing_cap=cap,
         instruction=record.job.instruction,
         required_capabilities=tuple(record.job.capabilities),
-        dependency_results=_dependency_inputs(record, jobs, results),
+        dependency_results={dep: r.content for dep, r in deps.items()},
+        # Phase 8 Req 11.3: the summaries the dependencies' Workers wrote, for the ones that wrote one.
+        dependency_summaries={dep: r.summary for dep, r in deps.items() if r.summary} or None,
         output_schema=record.job.output_schema,
         # ``reason`` still holds the previous attempt's error here; a Replay and a rework clear it (Req 9.2).
         retry_after_truncation=bool(record.reason and record.reason.startswith(OUTPUT_TRUNCATED)),

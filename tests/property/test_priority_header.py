@@ -41,7 +41,10 @@ from tests.unit.test_state_phase2_dlq import fields
 DL = "b" * 32
 #: The dispatch's fields as Phase 5 shipped them. ``output_schema`` (Phase 6 Req 1.3) is on the wire only for a
 #: Structured_Job, and these Requests have none; the point here is that no priority field was ever added.
-PAYLOAD_FIELDS = set(JobDispatchPayload.model_fields) - {"output_schema"}
+#: Fields left out of the bytes while unset (Phase 6 Req 1.3; Phase 8 Req 9.2, 9.6, 9.12, 11.3), none of them set here.
+PAYLOAD_FIELDS = set(JobDispatchPayload.model_fields) - {
+    "output_schema", "retry_after_truncation", "done_when", "review_feedback", "dependency_summaries",
+}
 #: Req 7.5, stated here and not read from the adapter: 5 to 9 are the "high" class of a RabbitMQ quorum queue, and 9 is
 #: the one the adapter sets (spike G0a).
 AMQP_HIGH = 9

@@ -403,6 +403,8 @@ class WorkerConfig(_Section):
     #: Capability cards (Phase 8 Req 8). A Worker advertises only the descriptions of the Capabilities it has, so one
     #: file can describe the Capabilities of several Worker services.
     capability_descriptions: dict[Capability, CapabilityDescription] = Field(default_factory=dict, max_length=50)
+    #: Typed handoffs (Phase 8 Req 11.4): a dependency result longer than this many bytes reaches a Job shortened.
+    handoff_bytes: int = Field(default=6_144, ge=1_024, le=1_048_576)
 
     @field_validator("capabilities")
     @classmethod

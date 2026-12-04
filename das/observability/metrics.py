@@ -108,8 +108,11 @@ BUDGET_EXCEEDED_KINDS: frozenset[str] = _values(BudgetExceededKind)
 CLIENT_REJECTION_REASONS: frozenset[str] = _values(ClientRejectionReason)
 WEBHOOK_OUTCOMES: frozenset[str] = _values(WebhookOutcome)
 #: Phase 6 Req 5.12: the ``tool`` label is bounded by the tool names; ``unknown`` counts a call to a tool the Job
-#: was not offered. ``run_python`` is the code worker's tool (Req 6).
-TOOL_NAMES: frozenset[str] = frozenset({"calculator", "http_fetch", "current_time", "run_python", "unknown"})
+#: was not offered. ``run_python`` is the code worker's tool (Req 6); ``read_result`` reads a shortened dependency
+#: result (Phase 8 Req 11.5).
+TOOL_NAMES: frozenset[str] = frozenset(
+    {"calculator", "http_fetch", "current_time", "run_python", "read_result", "unknown"}
+)
 TOOL_OUTCOMES: frozenset[str] = frozenset({"ok", "error", "timeout"})
 #: Phase 6 Req 6.9: how a sandboxed run ended.
 SANDBOX_OUTCOMES: frozenset[str] = frozenset({"ok", "error", "timeout", "killed"})

@@ -25,7 +25,7 @@ def test_the_metric_is_a_counter_with_exactly_the_tool_and_outcome_labels() -> N
 
 def test_the_label_values_are_the_tool_names_and_the_three_outcomes() -> None:
     assert TOOL_OUTCOMES == frozenset({"ok", "error", "timeout"})
-    assert {"calculator", "http_fetch", "current_time", "run_python", "unknown"} == TOOL_NAMES
+    assert {"calculator", "http_fetch", "current_time", "run_python", "read_result", "unknown"} == TOOL_NAMES
 
 
 def test_each_call_is_counted_under_its_tool_and_outcome() -> None:
