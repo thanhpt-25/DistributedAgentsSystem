@@ -20,10 +20,10 @@ from typing import Any
 
 import pytest
 import yaml
+from tests.unit.docs_text import user_docs
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
-README = ROOT / "README.md"
 INTEGRATION = ROOT / "tests" / "integration"
 
 PINNED_REF = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
@@ -115,8 +115,8 @@ def _workflow_commands(data: dict[Any, Any]) -> list[tuple[str, str, str]]:
 
 
 def development_section(readme: str) -> str:
-    """README text from `## Development` up to the next level-2 heading."""
-    match = re.search(r"^## Development[^\n]*\n(.*?)(?=^## |\Z)", readme, re.MULTILINE | re.DOTALL)
+    """The text from `## Development` (in docs/development.md) up to the next level-1 or level-2 heading."""
+    match = re.search(r"^## Development[^\n]*\n(.*?)(?=^#{1,2} |\Z)", readme, re.MULTILINE | re.DOTALL)
     return match.group(1) if match else ""
 
 
@@ -444,7 +444,7 @@ def workflow_text() -> str:
 
 @pytest.fixture(scope="module")
 def readme_text() -> str:
-    return README.read_text(encoding="utf-8")
+    return user_docs()
 
 
 @pytest.mark.parametrize(
@@ -532,7 +532,7 @@ def test_kind_job_check_fails_when_the_job_is_missing(workflow_text: str) -> Non
 
 def test_readme_ci_section_names_every_job(readme_text: str) -> None:
     """Requirement 11.6: the job names are what branch protection refers to."""
-    section = re.search(r"^## Continuous integration\n(.*?)(?=^## |\Z)", readme_text, re.MULTILINE | re.DOTALL)
+    section = re.search(r"^## Continuous integration\n(.*?)(?=^#{1,2} |\Z)", readme_text, re.MULTILINE | re.DOTALL)
     assert section, "README.md has no `## Continuous integration` section"
     for job in ("Fast_Job", "Client_Job", "Console_Job", "Integration_Job", "E2E_Job", KIND_JOB_NAME):
         assert job in section.group(1), f"the README CI section does not name {job}"

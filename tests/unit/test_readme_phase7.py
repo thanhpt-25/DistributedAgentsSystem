@@ -42,7 +42,7 @@ BASE_GATEWAY: dict[str, Any] = {
 
 
 def phase7() -> str:
-    match = re.search(r"^## Scale and resilience \(Phase 7\)\n(.*?)(?=^## )", README, re.MULTILINE | re.DOTALL)
+    match = re.search(r"^## Scale and resilience \(Phase 7\)\n(.*?)(?=^#{1,2} |\Z)", README, re.MULTILINE | re.DOTALL)
     return match.group(1) if match else ""
 
 
@@ -387,7 +387,7 @@ def test_the_chart_takes_the_sentinel_values_the_section_names() -> None:
 def test_every_link_in_the_phase_7_section_resolves() -> None:
     for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", PHASE7):
         if "://" not in target:
-            assert (ROOT / target).exists(), f"broken link: {target}"
+            assert (ROOT / "docs" / target).exists(), f"broken link: {target}"  # the section is in docs/agents.md
     headings = {
         re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in re.findall(r"^#+ (.*)$", README, re.MULTILINE)
     }

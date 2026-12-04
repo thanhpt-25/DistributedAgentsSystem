@@ -150,4 +150,4 @@ code 4 naming it. With `sandbox.enabled` false, a Worker that lists `code-execut
 advertises it. With it true the Worker advertises `code-execution`, and a Job requiring it is offered `run_python`.
 Each run is counted in `das_sandbox_runs_total{outcome}`.
 
-See also the [README](../../README.md).
+See also the [README](../../README.md) and [Code execution](../agents.md#code-execution) in the agent features guide.

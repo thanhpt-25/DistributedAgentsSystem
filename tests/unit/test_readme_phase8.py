@@ -6,7 +6,6 @@ codes and key variable are the ones the code uses."""
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 from collections import Counter
@@ -17,14 +16,16 @@ from das.errors import EXIT_CONFIG_ERROR, EXIT_DEPENDENCY_UNREACHABLE
 from das.eval.answers import KINDS, load_tasks, parse_task
 from das.eval.answers_command import KEY_ENV
 from das.eval.command import EXIT_BELOW_THRESHOLD
+from tests.unit.docs_text import user_docs
 
 ROOT = Path(__file__).resolve().parents[2]
-README = Path(os.environ.get("DAS_README_UNDER_TEST") or ROOT / "README.md").read_text(encoding="utf-8")
+README = user_docs()  # README.md plus the guides under docs/ (see tests/unit/docs_text.py)
 FENCE = re.compile(r"^```(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 def phase8() -> str:
-    match = re.search(r"^## Agents that work together \(Phase 8[^\n]*\n(.*?)(?=^## )", README, re.MULTILINE | re.DOTALL)
+    heading = r"^## Agents that work together \(Phase 8[^\n]*\n"
+    match = re.search(heading + r"(.*?)(?=^#{1,2} |\Z)", README, re.MULTILINE | re.DOTALL)
     return match.group(1) if match else ""
 
 
