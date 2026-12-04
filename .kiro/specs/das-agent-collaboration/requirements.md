@@ -281,7 +281,7 @@ into a planning reply.
    that stores the result. A failed call SHALL be a failed attempt, retried like any other.
 4. UNDER review `final` or `all` the answer SHALL be reviewed like any result; a `rework` verdict SHALL repeat the call
    as the next attempt, with the previous answer and the feedback.
-5. WHEN `planner.triage_fast` is true (default false), a Request whose prompt is shorter than 300 characters SHALL get
+5. WHEN `planner.triage_fast` is true (default true since Req 19.7), a Request whose prompt is shorter than 300 characters SHALL get
    the `direct` plan without a planning call.
 
 ### Requirement 18: A hard eval set
@@ -324,13 +324,21 @@ all of it, and I do not want to pay for reading it twice just to route the reque
    `read_request(offset, length)` tool that returns that part of this Job's own Request and where the next part
    starts; it SHALL never read another Request. THE brief SHALL say how long the request is, how much the goal shows,
    and that the tool exists (or, without tools, that only the shown part is available).
-4. WHEN `planner.triage_excerpt` is true (default true) and triage is on, THE first planning call for a prompt longer
+4. WHEN `planner.triage_excerpt` is true (default false since Req 19.7) and triage is on, THE first planning call for a prompt longer
    than 12,000 characters SHALL show the Planner only its first and last 4,000 characters, the total length and a note
    that the middle is omitted. A `direct` answer, a `single` Job and every planned Job SHALL still get the whole prompt
    (as Req 17.2, 19.2 and 19.3 give it). A replan SHALL keep the whole prompt.
 5. THE hard set (Req 18) SHALL be rerun in DAS_Mode with review `final`, and the old 41 tasks in DAS_Mode with
    `planner.triage_fast` on, on the same endpoint, model and judge, and the results SHALL be added to
    `docs/benchmarks/eval-hard/` beside the earlier runs, with a recommendation on the default of `triage_fast`.
+6. WHEN a Job is offered `run_python` and its dispatch carries `request_text` or a goal, THE sandboxed code SHALL be
+   able to read that text (the whole request, or the goal when it is the whole request) as the read-only file
+   `/scratch/request.txt`, sent on standard input with the code: nothing SHALL be mounted, nothing written on the host,
+   and the container command SHALL be the one without it (Phase 6 Req 6.4, 6.5 still hold). THE brief and the tool's
+   description SHALL name the file. A text over 4 MiB SHALL be refused as a tool error.
+7. BASED on the Req 19.5 runs, `planner.triage_fast` SHALL default to true and `planner.triage_excerpt` to false. THE
+   compute, synth and long tasks of the hard set SHALL be rerun with review `final` on the same endpoint, model and
+   judge, and the results added to `docs/benchmarks/eval-hard/` and the README.
 
 ## Outline of P3 (only if the numbers justify it)
 

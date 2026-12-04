@@ -987,12 +987,12 @@
             "type": "boolean"
           },
           "triage_excerpt": {
-            "default": true,
+            "default": false,
             "title": "Triage Excerpt",
             "type": "boolean"
           },
           "triage_fast": {
-            "default": false,
+            "default": true,
             "title": "Triage Fast",
             "type": "boolean"
           }

@@ -4,6 +4,7 @@ sees its first and last 4,000 characters and its length, not the whole input; th
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 from pathlib import Path
 
@@ -59,7 +60,7 @@ def test_a_prompt_up_to_the_threshold_is_shown_whole(prompt: str) -> None:
 
 async def test_the_triage_call_sees_the_excerpt_and_the_direct_plan_follows() -> None:
     adapter = FakeAdapter([completion(DIRECT, 1, 1)])
-    outcome = await planner(adapter).plan(LONG, CAPS, PlannerConfig())
+    outcome = await planner(adapter).plan(LONG, CAPS, PlannerConfig(triage_excerpt=True))
     assert isinstance(outcome, PlanAccepted) and outcome.plan == direct_plan(CAPS)
     sent = adapter.calls[0].messages[0].content
     assert HEAD in sent and TAIL in sent and "failover to db-replica-76" not in sent
@@ -72,23 +73,33 @@ async def test_off_or_without_triage_or_on_a_replan_the_whole_prompt_is_sent() -
         await planner(adapter).plan(LONG, CAPS, cfg)
         assert "failover to db-replica-76" in adapter.calls[0].messages[0].content
     adapter = FakeAdapter([completion(DIRECT, 1, 1)])
-    await planner(adapter).replan(LONG, CAPS, ReplanContext(succeeded=(), failed=()), PlannerConfig(planning_retries=0))
+    await planner(adapter).replan(
+        LONG, CAPS, ReplanContext(succeeded=(), failed=()), PlannerConfig(planning_retries=0, triage_excerpt=True)
+    )
     assert "failover to db-replica-76" in adapter.calls[0].messages[0].content
 
 
 async def test_the_direct_answer_still_gets_the_whole_prompt(state_store: StateStore, fake_redis) -> None:
     answer_llm = FakeAdapter(["db-replica-76 at 03:58:10"])
-    env = await make_env(state_store, fake_redis, plan_outcomes=(DIRECT,), tweak=_with(answer_llm))
+    answer = _with(answer_llm)
+    env = await make_env(state_store, fake_redis, plan_outcomes=(DIRECT,), tweak=lambda deps: dataclasses.replace(
+        answer(deps), planner_config=PlannerConfig(triage_excerpt=True)))
     _, task = await env.submit_and_claim(LONG)
     assert await asyncio.wait_for(task, TIMEOUT) is DriverOutcome.COMPLETED
     assert "failover to db-replica-76" not in env.planner_llm.calls[0].messages[0].content
     assert answer_llm.calls[0].messages[0].content == LONG
 
 
-def test_triage_excerpt_is_on_by_default_and_comes_from_the_config(tmp_path: Path) -> None:
-    assert PlannerConfig().triage_excerpt is True
-    assert ManagerSettings.from_config(load(tmp_path, manager_cfg())).planner_config.triage_excerpt is True
-    off = load(tmp_path, with_section("planner", triage_excerpt=False))
-    assert ManagerSettings.from_config(off).planner_config.triage_excerpt is False
-    env = load(tmp_path, manager_cfg(), {"DAS__PLANNER__TRIAGE_EXCERPT": "false"})
-    assert ManagerSettings.from_config(env).planner_config.triage_excerpt is False
+def test_triage_excerpt_is_off_by_default_and_comes_from_the_config(tmp_path: Path) -> None:  # Req 19.7
+    assert PlannerConfig().triage_excerpt is False
+    assert ManagerSettings.from_config(load(tmp_path, manager_cfg())).planner_config.triage_excerpt is False
+    on = load(tmp_path, with_section("planner", triage_excerpt=True))
+    assert ManagerSettings.from_config(on).planner_config.triage_excerpt is True
+    env = load(tmp_path, manager_cfg(), {"DAS__PLANNER__TRIAGE_EXCERPT": "true"})
+    assert ManagerSettings.from_config(env).planner_config.triage_excerpt is True
+
+
+def test_triage_fast_is_on_by_default_in_the_config(tmp_path: Path) -> None:  # Req 19.7
+    assert ManagerSettings.from_config(load(tmp_path, manager_cfg())).planner_config.triage_fast is True
+    env = load(tmp_path, manager_cfg(), {"DAS__PLANNER__TRIAGE_FAST": "false"})
+    assert ManagerSettings.from_config(env).planner_config.triage_fast is False

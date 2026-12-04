@@ -96,11 +96,11 @@ class PlannerConfig:
     #: Phase 8 Req 10: the Planner may answer a one-step request with ``{"mode": "single", "capability": ...}``.
     triage: bool = True
     #: Phase 8 Req 17.5: with ``triage``, a prompt shorter than :data:`TRIAGE_FAST_CHARS` skips the planning call and
-    #: is answered directly. Off by default.
+    #: is answered directly. Off here; the deployed default, ``planner.triage_fast``, is on (Req 19.7).
     triage_fast: bool = False
     #: Phase 8 Req 19.4: with ``triage``, the first planning call sees only the start and the end of a prompt longer
-    #: than :data:`TRIAGE_EXCERPT_MIN`. On by default.
-    triage_excerpt: bool = True
+    #: than :data:`TRIAGE_EXCERPT_MIN`. Off by default (Req 19.5).
+    triage_excerpt: bool = False
 
     def __post_init__(self) -> None:
         for name, value, lo, hi in (

@@ -241,7 +241,7 @@ usage, error)`. `_on_answer` applies it only while the marker exists, removes it
 (worker `manager`, `Succeeded` or `Failed`) to `_on_result` with the `answer` Usage_Record, keyed by the result field
 like a `job` record, so the store keeps it exactly when the result is new. Review, rework (the next attempt is another
 `RunAnswer` with the feedback and the previous answer), retries and budget stop are the existing paths. The F3 path
-(`PlanCommitted.direct_answer`) is removed. `planner.triage_fast` (default false): the driver commits the `direct` plan
+(`PlanCommitted.direct_answer`) is removed. `planner.triage_fast` (default true since Req 19.7): the driver commits the `direct` plan
 without calling the Planner when the prompt is shorter than `TRIAGE_FAST_CHARS` (300).
 
 ## Hard eval set (Req 18)
@@ -270,9 +270,18 @@ runtime socket is never mounted into a container, as `docs/security/code-executi
   N]`. It closes over the dispatch's own `request_text`, so no other Request is reachable. The executor offers it
   beside the Job's tools and `read_result` when the dispatch has `request_text` and the provider supports tools;
   `build_brief` adds the line that names the length, the part shown and the tool.
-- **Triage excerpt (19.4).** `planner.triage_excerpt` (default true) reaches `PlannerConfig.triage_excerpt`. With
+- **Triage excerpt (19.4).** `planner.triage_excerpt` (default false since Req 19.7) reaches `PlannerConfig.triage_excerpt`. With
   triage on and a prompt longer than `TRIAGE_EXCERPT_MIN` (12,000), `build_planning_prompt` shows
   `excerpt(prompt)`: the first and last `TRIAGE_EXCERPT_CHARS` (4,000) characters around a line that gives the total
   length and the omitted count, and says that every Job and a direct answer get the whole request. The `single`
   length check and the Job instructions are unchanged; `replan` still shows the whole prompt.
+- **Request file (19.6).** `das/sandbox/runner.py` `program(code, data)` puts in front of the code a few lines that
+  write `data` (base64 in the program) to `REQUEST_FILE` = `/scratch/request.txt`, `chmod 0444`, then
+  `exec(compile(code, "<code>", "exec"))`; `SandboxRunner.run(code, request_text=None)` sends it on stdin, refusing more
+  than `MAX_DATA_BYTES` (4 MiB). The scratch tmpfs gets `mode=1777` (with `--workdir` on it Docker made it root's
+  0755). A registry `Tool` may carry `bind(text) -> Tool`; `run_python`'s returns `RUN_PYTHON_WITH_REQUEST` (its
+  description names the file) bound to the text. The executor's `_bound_tools(job)` binds the Job's offered tools to
+  `request_text or goal`; they replace the unbound ones in that dispatch's loop, and `build_brief(request_file=True)`
+  adds a line naming the file and the length.
+- **Defaults (19.7).** `PlannerSettings.triage_fast = True`, `triage_excerpt = False`, and the same in `PlannerConfig`.
 

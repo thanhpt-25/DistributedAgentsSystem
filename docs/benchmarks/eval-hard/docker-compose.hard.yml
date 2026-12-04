@@ -5,8 +5,8 @@
 # - RabbitMQ and Redis are published on 127.0.0.1 only, for the Code_Worker run as a plain process on the host
 #   (code-worker.yaml): the container runtime's socket is never mounted into a container
 #   (docs/security/code-execution.md);
-# - EVAL_TRIAGE_FAST=true turns planner.triage_fast on (Req 17.5); EVAL_TRIAGE_EXCERPT=false turns
-#   planner.triage_excerpt off (Req 19.4).
+# - EVAL_TRIAGE_FAST=false turns planner.triage_fast off (Req 17.5); EVAL_TRIAGE_EXCERPT=true turns
+#   planner.triage_excerpt on (Req 19.4). Unset, both follow the product defaults (Req 19.7).
 services:
   gateway:
     environment:
@@ -14,8 +14,8 @@ services:
   manager:
     environment:
       DAS__LIMITS__MAX_PROMPT_LENGTH: "400000"
-      DAS__PLANNER__TRIAGE_FAST: ${EVAL_TRIAGE_FAST:-false}
-      DAS__PLANNER__TRIAGE_EXCERPT: ${EVAL_TRIAGE_EXCERPT:-true}
+      DAS__PLANNER__TRIAGE_FAST: ${EVAL_TRIAGE_FAST:-true}
+      DAS__PLANNER__TRIAGE_EXCERPT: ${EVAL_TRIAGE_EXCERPT:-false}
   worker-research:
     environment:
       DAS__TOOLS__ENABLED: calculator

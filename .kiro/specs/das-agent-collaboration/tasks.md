@@ -53,4 +53,6 @@ order is visible; they are planned in detail after task 4.
   - [x] 9.3 `planner.triage_excerpt`: the first planning call sees the start and the end of a long prompt (Req 19.4)
   - [x] 9.4 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
   - [x] 9.5 Reruns, the README and the `triage_fast` recommendation (Req 19.5)
+  - [ ] 9.6 `run_python` reads the request as `/scratch/request.txt` (Req 19.6)
+  - [ ] 9.7 Defaults: `triage_fast` on, `triage_excerpt` off; rerun compute, synth and long (Req 19.7)
 - [ ] 10. P3 adaptive orchestration, only if the numbers justify it (Req 20)
