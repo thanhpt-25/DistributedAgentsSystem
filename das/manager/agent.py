@@ -67,6 +67,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
@@ -90,6 +91,7 @@ from das.manager.lease import HeldLeases
 from das.manager.machine import MachineConfig
 from das.manager.planner import Planner, PlannerConfig
 from das.manager.retention import IndexBackfill, RetentionSweeper, TenantIndexBackfill
+from das.manager.reviewer import Reviewer
 from das.manager.samplers import QueueDepthSampler, RegistryGauges
 from das.manager.summarizer import SUMMARIZER_CALL_TIMEOUT, Summarizer
 from das.observability import get_logger
@@ -226,7 +228,9 @@ class ManagerSettings:
                 max_replans=int(limits.max_replans),  # Phase 6 Req 3.1
                 triage=bool(config.planner.triage),  # Phase 8 Req 10
             ),
-            machine_config=MachineConfig.from_limits(limits),
+            machine_config=dataclasses.replace(
+                MachineConfig.from_limits(limits), review=config.review.policy  # Phase 8 Req 9.7
+            ),
             queue_sample_interval=float(config.metrics.queue_sample_interval),
             max_message_bytes=int(limits.max_message_bytes),
             retention=config.retention,
@@ -295,6 +299,7 @@ class ManagerAgent:
             metrics=self.metrics,
             tracer=self.tracer,
             price_table=settings.price_table,  # Phase 4 Req 5.5-5.7
+            reviewer=Reviewer(review_llm) if (review_llm := llm or getattr(planner, "_llm", None)) else None,
         )
         if tweak_deps is not None:
             deps = tweak_deps(deps)

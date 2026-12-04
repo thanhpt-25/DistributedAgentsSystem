@@ -96,6 +96,21 @@ def parse_priority(raw: Any, settings: ClientSettings) -> PriorityClass:
     return cast(PriorityClass, raw)
 
 
+REVIEW_POLICIES: tuple[str, ...] = ("off", "final", "all")
+
+
+def parse_review(raw: Any) -> str | None:
+    """The review policy of a new Request (Phase 8 Req 9.7): ``off``, ``final`` or ``all``; ``None`` when absent.
+
+    Anything else is a 400 ``invalid_request`` naming ``review``.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or raw not in REVIEW_POLICIES:
+        raise InvalidRequest("review")
+    return raw
+
+
 def above_limit_body(error: BudgetError) -> dict[str, Any]:
     """400 body of ``budget_above_limit``; ``max_cost`` limits are decimal text, as in the Request view."""
     limit = error.limit
@@ -116,6 +131,7 @@ def client_spec(
     limits: ClientLimitsConfig,
     events: EventsConfig,
     priority: PriorityClass = "normal",
+    review: str | None = None,
 ) -> ClientRequestSpec:
     """The Phase 4 fields stored with a new Request (Req 3.1, 4.2, 5.4, 6.5, 8.1), and its tenant (Phase 5 Req 3.1).
 
@@ -136,6 +152,7 @@ def client_spec(
         tenant=settings.tenant,  # Phase 5 Req 3.1, 3.7
         tenant_max_active=settings.tenant_max_active,
         priority=priority,  # the store keeps it only when ``high`` (Phase 5 Req 7.3)
+        review=review,  # Phase 8 Req 9.7: stored only when given
     )
 
 
@@ -148,4 +165,5 @@ __all__ = [
     "parse_budget",
     "parse_idempotency_key",
     "parse_priority",
+    "parse_review",
 ]

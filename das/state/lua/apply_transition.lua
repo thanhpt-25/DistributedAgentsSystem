@@ -14,7 +14,9 @@
 --     replays_applied = [dlid...], dead_letter_reverts = [dlid...], job_count = int|null }
 -- Job_Results are written with HSETNX, so the first stored result for an
 -- (job_id, attempt) is never replaced (Req 2.8, 6.5). A usage entry is appended only
--- when the HSETNX of the result with the same field stored a new result (Req 9.2, 9.5).
+-- when the HSETNX of the result with the same field stored a new result (Req 9.2, 9.5),
+-- or, for a key 'timer:<member>' (a review's usage, Phase 8 Req 9.12), when this batch's
+-- ZREM of that timers_remove member removed it, so a review is counted exactly once.
 -- tag (Dead_Letter_ID) is written on every transition entry of the batch (Req 13.4).
 -- replays_applied are removed from pending_replays; dead_letter_reverts move their
 -- Dead_Letter_Record Replayed -> Pending (compare-and-set, Req 13.15).
@@ -92,6 +94,11 @@ for _, pair in ipairs(results) do
     stored[pair[1]] = true
   end
 end
+for _, member in ipairs(timers_remove) do
+  if redis.call('ZREM', KEYS[6], member) == 1 then
+    stored['timer:' .. member] = true
+  end
+end
 local accepted = {}
 for _, pair in ipairs(usage) do
   if stored[pair[1]] then
@@ -100,9 +107,6 @@ for _, pair in ipairs(usage) do
 end
 if #accepted > 0 then
   append_usage(KEYS[7], KEYS[1], cjson.encode(accepted))
-end
-for _, member in ipairs(timers_remove) do
-  redis.call('ZREM', KEYS[6], member)
 end
 for _, pair in ipairs(timers_add) do
   redis.call('ZADD', KEYS[6], pair[2], pair[1])

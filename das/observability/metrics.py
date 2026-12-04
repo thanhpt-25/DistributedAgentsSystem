@@ -50,7 +50,9 @@ BucketsKey = Literal["http", "duration", "attempts"]
 
 # --- Bounded_Label_Value types (Req 5.2) -------------------------------------------------
 
-LLMOperation = Literal["plan", "summarize", "job"]
+LLMOperation = Literal["plan", "summarize", "job", "review"]
+#: Verdicts of the reviewer (Phase 8 Req 9.16).
+ReviewVerdict = Literal["pass", "rework", "fail", "error"]
 LLMOutcome = Literal["success", "rate_limited", "transient_error", "timeout", "non_transient_error"]
 TokenDirection = Literal["input", "output"]
 DlqAction = Literal["replay", "discard"]
@@ -94,6 +96,7 @@ JOB_STATES: frozenset[str] = frozenset(s.value for s in JobState)
 JOB_RESULT_STATUSES: frozenset[str] = _values(JobResultStatus)
 LLM_OPERATIONS: frozenset[str] = _values(LLMOperation)
 LLM_OUTCOMES: frozenset[str] = _values(LLMOutcome)
+REVIEW_VERDICTS: frozenset[str] = _values(ReviewVerdict)
 TOKEN_DIRECTIONS: frozenset[str] = _values(TokenDirection)
 DLQ_ACTIONS: frozenset[str] = _values(DlqAction)
 DLQ_ADMIN_OUTCOMES: frozenset[str] = _values(DlqAdminOutcome)
@@ -126,7 +129,7 @@ ALLOWED_LABEL_NAMES: frozenset[str] = frozenset(
     {
         "status", "state", "capability", "route", "method", "status_code", "queue", "kind",
         "reason", "role", "action", "outcome", "provider", "model", "operation", "direction",
-        "currency", "tenant", "tool",
+        "currency", "tenant", "tool", "verdict",
     }
 )
 
@@ -178,6 +181,11 @@ CATALOG: tuple[MetricSpec, ...] = (
     _spec(
         "das_job_execution_seconds", "histogram", "Seconds a Worker_Agent spent executing a Job attempt.",
         ("capability", "status"), "duration", status=JOB_RESULT_STATUSES,
+    ),
+    _spec(
+        "das_review_verdicts_total", "counter",
+        "Review verdicts applied to Job results (Phase 8 Req 9.16).",
+        ("verdict",), verdict=REVIEW_VERDICTS,
     ),
     _spec(
         "das_job_truncated_total", "counter",
@@ -711,6 +719,10 @@ class ManagerMetrics(_RequestFinishMixin):
 
     def job_transition(self, capability: str, state: JobState) -> None:
         self._r.inc("das_job_transitions_total", {"capability": capability, "state": state})
+
+    def review_verdict(self, verdict: ReviewVerdict) -> None:
+        """A review verdict was applied (Phase 8 Req 9.16)."""
+        self._r.inc("das_review_verdicts_total", {"verdict": verdict})
 
     def job_attempts(self, capability: str, attempts: int) -> None:
         self._r.observe("das_job_attempts", {"capability": capability}, max(0, int(attempts)))

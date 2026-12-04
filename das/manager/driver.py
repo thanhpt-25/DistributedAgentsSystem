@@ -121,6 +121,8 @@ from das.manager.machine import (
     PublishFailed,
     ReplayRequested,
     RequestSnapshot,
+    ReviewVerdict,
+    RunReview,
     RunSummarizer,
     ScheduleTimer,
     SendCancel,
@@ -143,6 +145,7 @@ from das.manager.planner import (
     PlannerConfig,
     PlanRejected,
 )
+from das.manager.reviewer import Reviewer
 from das.manager.routing import choose_routing_capability
 from das.manager.summarizer import SummarizationFailed, Summarizer
 from das.models import (
@@ -246,6 +249,8 @@ class DriverDeps:
     tracer: Tracer = dataclasses.field(default_factory=NoopTracer)
     #: Phase 4 Req 5.5-5.7: prices ``max_cost`` budgets; ``None`` makes them unenforceable.
     price_table: PriceTable | None = None
+    #: Phase 8 Req 9.9: runs ``RunReview`` effects; ``None`` answers every review with verdict ``error``.
+    reviewer: Reviewer | None = None
 
     def __post_init__(self) -> None:
         if self.tick_period <= 0:
@@ -861,6 +866,7 @@ class RequestDriver:
     async def _execute(self, effects: Sequence[Effect]) -> list[Event]:
         follow: list[Event] = []
         cancels: list[SendCancel] = []
+        reviews: dict[tuple[str, int], RunReview] = {}
         if effects:
             await self._check_release()  # no new dispatch once a release is requested
         for effect in effects:
@@ -873,12 +879,30 @@ class RequestDriver:
                     cancels.append(effect)
                 case ScheduleTimer():
                     pass  # persisted timers drive wakeups (see _next_wait/_fire_timers)
+                case RunReview():
+                    reviews.setdefault((effect.job_id, effect.attempt), effect)  # one call per (job, attempt)
                 case RunSummarizer() | FinalizeFailed():
                     if self._finish is None:
                         self._finish = effect
         if cancels:
             await self._send_cancels(cancels)
+        if reviews:
+            follow.extend(await asyncio.gather(*(self._review(r) for r in reviews.values())))
         return follow
+
+    async def _review(self, effect: RunReview) -> ReviewVerdict:
+        """One review call (Phase 8 Req 9.9, 9.10); a missing reviewer or a failed call is verdict ``error``."""
+        reviewer = self.deps.reviewer
+        with bind_job(self.rid, effect.job_id):
+            if reviewer is None:
+                verdict = ReviewVerdict(effect.job_id, effect.attempt, "error", "no reviewer configured")
+            else:
+                outcome = await reviewer.review(effect.instruction, effect.done_when, effect.content)
+                verdict = ReviewVerdict(effect.job_id, effect.attempt, outcome.verdict, outcome.feedback,
+                                        outcome.usage)  # the reducer keys the usage to (job, attempt)
+            self.deps.metrics.review_verdict(verdict.verdict)
+            log.info("job_reviewed", attempt=effect.attempt, verdict=verdict.verdict)
+            return verdict
 
     async def _publish_dispatch(self, effect: PublishDispatch) -> Event:
         self._check_lease()  # Req 2.7: no dispatch after the Lease is lost

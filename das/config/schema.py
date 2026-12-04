@@ -748,6 +748,12 @@ class PlannerSettings(_Section):
     triage: bool = True
 
 
+class ReviewConfig(_Section):
+    """The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it."""
+
+    policy: Literal["off", "final", "all"] = "off"
+
+
 class AgentConfig(_Section):
     """Fully validated Agent_Config for one agent process."""
 
@@ -762,6 +768,8 @@ class AgentConfig(_Section):
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     #: Phase 8 Req 10: Planner settings (Manager).
     planner: PlannerSettings = Field(default_factory=PlannerSettings)
+    #: Phase 8 Req 9.7: the review policy (Manager).
+    review: ReviewConfig = Field(default_factory=ReviewConfig)
     worker: WorkerConfig | None = None
     #: Phase 7 Req 2: the HTTP transport's broker address and token, and the broker the Gateway serves (off by default).
     http: HttpConfig | None = None

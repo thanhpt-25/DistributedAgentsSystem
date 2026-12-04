@@ -68,7 +68,7 @@ def test_catalog_names_and_labels_are_allowed() -> None:
     names = [s.name for s in CATALOG]
     # + 5 Phase 4 metrics (Req 10.1, 10.2); + 3 Phase 6: llm_fallbacks, tool_calls, sandbox_runs;
     # + 2 Phase 7: redis_failovers, redis_retries; + 1 Phase 8: job_truncated
-    assert len(names) == len(set(names)) == 37
+    assert len(names) == len(set(names)) == 38
     for spec in CATALOG:
         assert spec.name.startswith("das_")
         assert set(spec.labels) <= ALLOWED_LABEL_NAMES

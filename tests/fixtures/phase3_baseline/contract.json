@@ -1218,6 +1218,24 @@
         "title": "RetentionConfig",
         "type": "object"
       },
+      "ReviewConfig": {
+        "additionalProperties": false,
+        "description": "The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it.",
+        "properties": {
+          "policy": {
+            "default": "off",
+            "enum": [
+              "off",
+              "final",
+              "all"
+            ],
+            "title": "Policy",
+            "type": "string"
+          }
+        },
+        "title": "ReviewConfig",
+        "type": "object"
+      },
       "SandboxConfig": {
         "additionalProperties": false,
         "description": "The Code_Worker's sandbox (Phase 6 Req 6.1, 6.4, 6.5): off by default.\n\nOnly the container CLI, an image, an optional OCI runtime by name and five bounded limits can be set. There is no\nsetting for the network, mounts, devices, privileges, the user or the runtime's socket: ``extra=\"forbid\"`` makes\neach of them a configuration error rather than something silently ignored.",
@@ -1871,6 +1889,9 @@
       "retention": {
         "$ref": "#/$defs/RetentionConfig"
       },
+      "review": {
+        "$ref": "#/$defs/ReviewConfig"
+      },
       "role": {
         "enum": [
           "gateway",
@@ -2064,6 +2085,7 @@
     "DAS__RETENTION__INBOX_TTL",
     "DAS__RETENTION__SWEEP_INTERVAL",
     "DAS__RETENTION__TERMINAL_REQUEST_TTL",
+    "DAS__REVIEW__POLICY",
     "DAS__ROLE",
     "DAS__SANDBOX__CONTAINER_CLI",
     "DAS__SANDBOX__CPUS",
@@ -2880,6 +2902,7 @@
         "operation": [
           "job",
           "plan",
+          "review",
           "summarize"
         ]
       },
@@ -2898,6 +2921,7 @@
         "operation": [
           "job",
           "plan",
+          "review",
           "summarize"
         ],
         "outcome": [
@@ -2947,6 +2971,7 @@
         "operation": [
           "job",
           "plan",
+          "review",
           "summarize"
         ]
       },
@@ -2969,6 +2994,7 @@
         "operation": [
           "job",
           "plan",
+          "review",
           "summarize"
         ]
       },
@@ -3112,6 +3138,23 @@
         "kind"
       ],
       "name": "das_retention_deleted_total",
+      "type": "counter"
+    },
+    {
+      "allowed": {
+        "verdict": [
+          "error",
+          "fail",
+          "pass",
+          "rework"
+        ]
+      },
+      "buckets_key": null,
+      "help": "Review verdicts applied to Job results (Phase 8 Req 9.16).",
+      "labels": [
+        "verdict"
+      ],
+      "name": "das_review_verdicts_total",
       "type": "counter"
     },
     {

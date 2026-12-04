@@ -62,6 +62,11 @@ def build_user_message(job: JobDispatchPayload) -> str:
     """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4)."""
     brief = build_brief(job)
     parts = ([brief] if brief else []) + [f"Instruction:\n{job.instruction}"]
+    if job.review_feedback:  # Phase 8 Req 9.12
+        parts.append(
+            "A reviewer sent your previous result for this job back. Do the job again and fix this:\n"
+            + job.review_feedback
+        )
     if job.done_when:  # Phase 8 Req 9.6
         parts.append("Done when:\n" + "\n".join(f"- {check.strip()}" for check in job.done_when))
     for dep_id in sorted(job.dependency_results):

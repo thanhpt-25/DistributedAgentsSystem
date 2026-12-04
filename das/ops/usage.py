@@ -90,7 +90,8 @@ def summarize_usage(
 ) -> TokenUsageSummary:
     """Aggregate Usage_Records of one Request (Req 9.8-9.10).
 
-    ``by_operation`` always has ``plan``, ``job`` and ``summarize``; ``by_job`` has
+    ``by_operation`` always has ``plan``, ``job`` and ``summarize``, and ``review`` once a review was
+    recorded; ``by_job`` has
     exactly the Job_IDs of the Job_Plan (0 when no record); ``by_model`` lists every
     provider/model pair seen, sorted by (provider, model). Job records whose Job_ID
     is not in ``job_ids`` still count toward ``job`` / ``total`` / ``by_model``.
@@ -102,7 +103,7 @@ def summarize_usage(
     for record in records:
         u = record.usage
         total.add(u)
-        by_op[record.operation].add(u)
+        by_op.setdefault(record.operation, _Acc()).add(u)
         key = (record.provider, record.model)
         acc = by_model.get(key)
         if acc is None:

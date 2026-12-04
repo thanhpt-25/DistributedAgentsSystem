@@ -54,10 +54,12 @@ class JobRecord(DasModel):
     reason: str | None = None  # last error / skip / cancel reason
     # Phase 2 (Req 13.4): set by a Replay; ``None`` means ``cfg.max_attempts`` applies.
     attempt_limit: int | None = Field(default=None, ge=1)
+    # Phase 8 Req 9.12: the reviewer's feedback of a rework; set means the Job was already reworked once.
+    review_feedback: str | None = None
 
     @model_serializer(mode="wrap")
     def _omit_new_none(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        return _drop_none(handler(self), ("attempt_limit",))
+        return _drop_none(handler(self), ("attempt_limit", "review_feedback"))
 
 
 class TransitionEntry(DasModel):

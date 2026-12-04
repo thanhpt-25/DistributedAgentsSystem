@@ -28,6 +28,9 @@ the persisted timers zset, so a new lease owner can resume exactly:
 - ``capwait:{job}:{N}`` — attempt N is Ready but no routing Capability exists yet; it
   fails with ``no capable worker`` once ``capability_wait`` has passed since
   ``ready_since`` (4.6). ``ready_since`` marks the start of the current wait.
+- ``review:{job}:{N}`` — attempt N Succeeded and its result is stored, but the reviewer's
+  verdict is pending (Phase 8 Req 9.9). The Job keeps its Ready/Dispatched state, so it
+  is neither settled nor re-dispatched; a verdict applies only while this marker exists.
 
 A Ready Job with none of these timers has a publish in flight (awaiting
 ``PublishConfirmed`` / ``PublishFailed``).
@@ -50,6 +53,7 @@ from das.client.budget import Budget, ExceededKind, budget_status
 from das.manager.backoff import backoff
 from das.manager.brief import JobBrief
 from das.manager.final_result import build_final_result, skip_reason
+from das.manager.reviewer import ReviewPolicy, Verdict, reviewed_jobs
 from das.manager.routing import choose_routing_capability, jobs_destination
 from das.models import (
     TERMINAL_JOB,
@@ -79,6 +83,10 @@ __all__ = [
     "TIMER_CAPABILITY_WAIT",
     "TIMER_PUBLISH",
     "TIMER_RETRY",
+    "TIMER_REVIEW",
+    "REVIEW_FAILED",
+    "ReviewVerdict",
+    "RunReview",
     "CancelObserved",
     "Decision",
     "Effect",
@@ -114,6 +122,7 @@ __all__ = [
 TIMER_RETRY: Final = "retry"
 TIMER_PUBLISH: Final = "publish"
 TIMER_CAPABILITY_WAIT: Final = "capwait"
+TIMER_REVIEW: Final = "review"  # Phase 8 Req 9.9: a verdict is pending
 
 # One publish plus 3 retries (Req 4.8).
 MAX_PUBLISH_ATTEMPTS: Final = 4
@@ -123,6 +132,8 @@ REASON_DISPATCH_FAILURE: Final = (
     f"dispatch failure: publish not confirmed after {MAX_PUBLISH_ATTEMPTS} attempts"
 )
 REASON_UNACKED_DELIVERY: Final = "repeated unacknowledged delivery"
+#: Phase 8 Req 9.12: reason prefix of a Job the reviewer failed.
+REVIEW_FAILED: Final = "review_failed"
 NO_SUCCESS_ERROR: Final = "no job succeeded"
 
 # Budget stop (Phase 4 Req 5.6, 5.7): Job reason and Request error, and the error of an
@@ -150,6 +161,10 @@ class MachineConfig:
     max_backoff: float = 60.0
     capability_wait: float = 60.0
     publish_retry_delay: float = 1.0
+    #: Phase 8 Req 9.7: the Manager's review policy; a Request's own ``review`` overrides it.
+    review: ReviewPolicy = "off"
+    #: Phase 8 Req 9.15: a review marker with no verdict after this long asks for the review again.
+    review_retry_delay: float = 30.0
 
     def __post_init__(self) -> None:
         if self.max_attempts < 1:
@@ -200,6 +215,8 @@ class RequestSnapshot:
     pending_replays: frozenset[str] = frozenset()
     # Effective_Budget (Phase 4 Req 5.4); None means no budget enforcement.
     budget: Budget | None = None
+    # Phase 8 Req 9.7: the Request's own review policy; None means the Manager's.
+    review: ReviewPolicy | None = None
 
     @classmethod
     def from_stored(cls, stored: object) -> RequestSnapshot:
@@ -214,6 +231,7 @@ class RequestSnapshot:
             timers=tuple(stored.timers),  # type: ignore[attr-defined]
             usage=tuple(stored.usage or ()),  # type: ignore[attr-defined]
             budget=stored.budget,  # type: ignore[attr-defined]
+            review=getattr(stored, "review", None),
         )
 
     def timer_keys(self) -> frozenset[TimerKey]:
@@ -294,6 +312,19 @@ class CancelObserved:
     """The driver learned the Request was cancelled (e.g. ``cancel_request`` command)."""
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewVerdict:
+    """The reviewer's verdict on attempt ``attempt`` of a Job (Phase 8 Req 9.10 to 9.13).
+
+    ``usage`` is the review call's Usage_Record (operation ``review``), ``None`` when the provider failed."""
+
+    job_id: str
+    attempt: int
+    verdict: Verdict
+    feedback: str = ""
+    usage: UsageRecord | None = None
+
+
 Event = (
     PlanCommitted
     | Tick
@@ -304,6 +335,7 @@ Event = (
     | UnackedDeliveryExhausted
     | CancelObserved
     | ReplayRequested
+    | ReviewVerdict
 )
 
 
@@ -324,6 +356,7 @@ class PublishDispatch:
     #: Phase 8 Req 9.2: the previous attempt was cut off at the output token limit.
     retry_after_truncation: bool = False
     done_when: tuple[str, ...] | None = None  # Phase 8 Req 9.6
+    review_feedback: str | None = None  # Phase 8 Req 9.12
 
     @property
     def destination(self) -> str:
@@ -341,6 +374,7 @@ class PublishDispatch:
             output_schema=self.output_schema,
             retry_after_truncation=self.retry_after_truncation,
             done_when=list(self.done_when) if self.done_when is not None else None,
+            review_feedback=self.review_feedback,
             **(
                 {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now}
                 if brief is not None
@@ -405,6 +439,17 @@ class FinalizeFailed:
     budget_kind: ExceededKind | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class RunReview:
+    """Review attempt ``attempt`` of a Job (Phase 8 Req 9.9, 9.10); the driver answers with a ``ReviewVerdict``."""
+
+    job_id: str
+    attempt: int
+    instruction: str
+    done_when: tuple[str, ...] | None
+    content: str
+
+
 Effect = (
     PublishDispatch
     | PublishDeadLetter
@@ -412,6 +457,7 @@ Effect = (
     | ScheduleTimer
     | RunSummarizer
     | FinalizeFailed
+    | RunReview
 )
 
 
@@ -536,6 +582,20 @@ class _Work:
         # Skipped Jobs reset to Waiting by a replay in this step; failure propagation
         # leaves them alone so each Job changes state at most once per step.
         self.reset_jobs: set[str] = set()
+
+    # -- review
+
+    def reviewed(self, job_id: str) -> bool:
+        """Whether the effective policy reviews ``job_id`` (Phase 8 Req 9.7, 9.8)."""
+        plan = self.snap.plan
+        policy = self.snap.review or self.cfg.review
+        return plan is not None and policy != "off" and job_id in reviewed_jobs(plan, policy)
+
+    def request_review(self, record: JobRecord, content: str) -> None:
+        """Persist the marker of the attempt and ask the driver for a review (Req 9.9)."""
+        job_id = record.job.job_id
+        self.add_timer(TIMER_REVIEW, job_id, record.attempt, self.now + self.cfg.review_retry_delay)
+        self.effects.append(_review_effect(record, content))
 
     # -- budget
 
@@ -688,6 +748,18 @@ def _dispatch_effect(
         # ``reason`` still holds the previous attempt's error here; a Replay and a rework clear it (Req 9.2).
         retry_after_truncation=bool(record.reason and record.reason.startswith(OUTPUT_TRUNCATED)),
         done_when=tuple(record.job.done_when) if record.job.done_when is not None else None,
+        review_feedback=record.review_feedback,
+    )
+
+
+def _review_effect(record: JobRecord, content: str) -> RunReview:
+    job = record.job
+    return RunReview(
+        job_id=job.job_id,
+        attempt=record.attempt,
+        instruction=job.instruction,
+        done_when=tuple(job.done_when) if job.done_when is not None else None,
+        content=content,
     )
 
 
@@ -729,7 +801,11 @@ def _on_result(
     w.remove_job_timers(job_id)  # pending publish / capability-wait timers of this attempt
 
     if result.status == "Succeeded":
-        w.update(job_id, state=JobState.SUCCEEDED, worker_id=result.worker_id, reason=None)
+        if w.reviewed(job_id) and w.budget_kind() is None:
+            # Phase 8 Req 9.9: stored, but Succeeded only once a verdict says so.
+            w.request_review(w.update(job_id, worker_id=result.worker_id), result.content)
+        else:
+            w.update(job_id, state=JobState.SUCCEEDED, worker_id=result.worker_id, reason=None)
     elif result.status == "Cancelled":
         # Req 6.7: no retry, no dead-letter.
         w.update(
@@ -773,6 +849,7 @@ def _publish_outstanding(w: _Work, record: JobRecord) -> bool:
         record.state is JobState.READY
         and not w.has_timer(TIMER_PUBLISH, job_id, attempt)
         and not w.has_timer(TIMER_CAPABILITY_WAIT, job_id, attempt)
+        and (job_id, attempt) not in w.results  # a result awaiting review was delivered (Phase 8 Req 9.9)
     )
 
 
@@ -809,6 +886,12 @@ def _on_timer(w: _Work, event: TimerFired) -> None:
         return
     if event.kind == TIMER_CAPABILITY_WAIT:
         return  # evaluated by the capability-wait pass in _settle
+    if event.kind == TIMER_REVIEW:
+        # Req 9.15: no verdict came; ask again (a budget stop instead accepts the result in _settle).
+        result = w.results.get((event.job_id, event.attempt))
+        if w.budget_kind() is None and result is not None and record.attempt == event.attempt:
+            w.request_review(record, result.content)
+        return
     w.remove_timer(key)
     if record.attempt != event.attempt:
         return
@@ -823,6 +906,34 @@ def _on_timer(w: _Work, event: TimerFired) -> None:
     elif event.kind == TIMER_PUBLISH and record.state is JobState.READY:
         if not w.try_dispatch(event.job_id):
             w.start_capability_wait(event.job_id)
+
+
+def _on_review(w: _Work, event: ReviewVerdict) -> None:
+    """Apply a verdict (Phase 8 Req 9.11 to 9.13): only while the attempt's marker exists, which it removes."""
+    key = TimerKey(TIMER_REVIEW, event.job_id, event.attempt)
+    record = w.jobs.get(event.job_id)
+    if key not in w.timers or record is None or record.attempt != event.attempt:
+        return  # duplicate or stale verdict
+    if record.state not in (JobState.READY, JobState.DISPATCHED):
+        return
+    w.remove_timer(key)
+    if event.usage is not None:  # stored only together with the marker's removal (Req 9.13)
+        w.new_usage.append(event.usage.model_copy(update={"job_id": event.job_id, "attempt": event.attempt}))
+    job_id = event.job_id
+    if event.verdict == "fail":
+        w.fail(job_id, f"{REVIEW_FAILED}: {event.feedback}" if event.feedback else REVIEW_FAILED)
+        return
+    if event.verdict == "rework" and record.review_feedback is None and w.budget_kind() is None:
+        w.update(job_id, review_feedback=event.feedback or "the result does not meet the instruction", reason=None)
+        w.remove_job_timers(job_id)
+        w.enter_ready(job_id, record.attempt + 1)
+        return
+    if event.verdict == "rework":
+        w.warnings.append(f"job {job_id} attempt {event.attempt}: a second rework verdict counts as a pass")
+    elif event.verdict == "error":
+        w.warnings.append(f"job {job_id} attempt {event.attempt}: review error counts as a pass: {event.feedback}")
+    w.update(job_id, state=JobState.SUCCEEDED, reason=None)
+    w.remove_job_timers(job_id)
 
 
 def _replay_violation(w: _Work, event: ReplayRequested) -> str | None:
@@ -977,7 +1088,12 @@ def _settle_budget_stop(w: _Work, plan: JobPlan, order: list[str], kind: Exceede
     """
     for job_id in order:
         record = w.jobs[job_id]
-        if record.state is JobState.WAITING:
+        review_key = TimerKey(TIMER_REVIEW, job_id, record.attempt)
+        if review_key in w.timers:
+            # Phase 8 Req 9.14: no review in budget-stop mode; the stored result stands.
+            w.remove_timer(review_key)
+            w.update(job_id, state=JobState.SUCCEEDED, reason=None)
+        elif record.state is JobState.WAITING:
             w.update(job_id, state=JobState.SKIPPED, reason=BUDGET_EXCEEDED)
         elif _never_published(w, record):
             w.update(job_id, state=JobState.SKIPPED, reason=BUDGET_EXCEEDED)
@@ -1038,6 +1154,8 @@ def step(snapshot: RequestSnapshot, event: Event, ctx: StepContext) -> Decision:
             _on_timer(w, event)
         case UnackedDeliveryExhausted():
             _on_unacked_exhausted(w, event)
+        case ReviewVerdict():
+            _on_review(w, event)
         case PlanCommitted() | Tick():
             pass
         case _:
@@ -1070,6 +1188,11 @@ def resume(snapshot: RequestSnapshot, agents: Iterable[AgentRecord] = ()) -> lis
         for t in sorted(snapshot.timers, key=lambda t: (t.due, t.key.member))
     ]
     timer_keys = snapshot.timer_keys()
+    for key in sorted((k for k in timer_keys if k.kind == TIMER_REVIEW), key=lambda k: k.member):  # Phase 8 Req 9.15
+        record = snapshot.jobs.get(key.job_id)
+        result = snapshot.results.get((key.job_id, key.attempt))
+        if record is not None and result is not None and record.attempt == key.attempt:
+            effects.append(_review_effect(record, result.content))
     for job_id in snapshot.plan.job_ids():
         record = snapshot.jobs.get(job_id)
         if record is None or not _in_flight(record, snapshot.results):
@@ -1106,12 +1229,18 @@ def apply_decision(snapshot: RequestSnapshot, decision: Decision) -> RequestSnap
             results[key] = result
             new_fields.add(key)
     usage = list(snapshot.usage)
+    removed = set(u.timers_remove)
+    present = {t.key for t in snapshot.timers}
     for record in u.usage:
         key = (record.job_id or "", record.attempt or 0)
-        if key in new_fields:
+        if record.operation == "review":
+            marker = TimerKey(TIMER_REVIEW, *key)
+            if marker in removed and marker in present:  # the Lua ZREM returned 1
+                usage.append(record)
+                present.discard(marker)
+        elif key in new_fields:
             usage.append(record)
             new_fields.discard(key)  # at most one Usage_Record per result
-    removed = set(u.timers_remove)
     timers = {t.key: t for t in snapshot.timers if t.key not in removed}
     for t in u.timers_add:
         timers[t.key] = t
@@ -1126,4 +1255,5 @@ def apply_decision(snapshot: RequestSnapshot, decision: Decision) -> RequestSnap
         usage=tuple(usage),
         pending_replays=snapshot.pending_replays - frozenset(u.replays_applied),
         budget=snapshot.budget,
+        review=snapshot.review,
     )

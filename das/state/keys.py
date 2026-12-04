@@ -99,6 +99,8 @@ F_TENANT: Final = "tenant"
 F_PRIORITY: Final = "priority"  # stored only when ``high``
 # Phase 6 field of the request hash (das-smarter-agents Req 3.4): how often the plan was replaced. Absent: 0.
 F_REPLANS: Final = "replans"
+# Phase 8 field of the request hash (das-agent-collaboration Req 9.7): the review policy. Absent: the config's.
+F_REVIEW: Final = "review"
 
 #: The implicit tenant that owns every Request without a ``tenant`` field (Phase 5 Req 3.1).
 DEFAULT_TENANT: Final = "default"
@@ -136,6 +138,7 @@ RESERVED_REQUEST_FIELDS: Final = frozenset(
         F_TENANT,
         F_PRIORITY,
         F_REPLANS,
+        F_REVIEW,
     }
 )
 
