@@ -199,3 +199,31 @@ Unit tests per item (`test_output_room.py`, `test_done_when.py`, `test_triage.py
 `test_handoffs.py`), property tests for the reviewer states (`tests/property/test_review_machine_props.py`: at most one
 rework per Job, duplicate verdicts change nothing, review usage counted exactly once and in the budget) and for
 `split_summary` / the dependency rendering bounds. The contract baseline is regenerated; the codec corpus stays.
+
+## Requirements checklist (Req 13.1 to 13.3)
+
+`JobPlan.requirements: list[str] | None` and `PlannedJob.serves: list[int] | None`, dropped when unset. The plan
+validator adds `CheckFailure.REQUIREMENTS` (count 1 to 8, each 1 to 200 characters, `serves` unique, in range, and
+only when there are requirements). `job_brief(prompt, plan, role, now, job_id)` gives a final Job the whole prompt and
+every requirement, any other Job its served ones (`None` when there are none). `JobDispatchPayload.requirements` is
+optional; `build_brief` lists them under "Cover each of these requirements".
+
+## Reviewer context (Req 13.4)
+
+`RunReview` gains `request`, `today` (`utc_date(ctx.now)`) and `requirements` (final Job only). `build_review_prompt`
+adds the Request (cut at `RESULT_LIMIT`), the date, and the checklist; the system prompt asks to check coverage and
+dates. The reviewer is still given no other Job result.
+
+## Direct answers (Req 14)
+
+`das.plan.triage.single_plan` also reads `{"mode": "direct", "answer": ...}` and returns a `Triaged(plan, answer)`.
+`PlanAccepted.direct_answer` carries it; the driver steps `PlanCommitted(direct_answer)` after a successful commit
+(not after `INVALID_STATE`, so a takeover dispatches the Job). The reducer's `_on_direct` applies a `Succeeded`
+`JobResultPayload` (worker `planner`, zero usage) to the Waiting Job: Succeeded at attempt 1, or Ready with the review
+marker when the policy reviews it. No `job` Usage_Record is written. The final-Job path then finishes without a
+Summarizer call.
+
+## Fair baseline (Req 15)
+
+`single_answerer(..., today)` adds "Today's date is YYYY-MM-DD (UTC)." to its system prompt; `--single-date` is a
+`BooleanOptionalAction`, default true.

@@ -211,6 +211,55 @@ expand, so that their prompts stay small.
    `das-p2-final.json`, `das-p2-all.json`), and all 41 tasks SHALL be run once with the best setting and once in
    Single_Mode, with a README comparison against P0 and P1.
 
-## Outline of P3 (only if P2's numbers justify it)
+### Requirement 13: Requirements checklist and reviewer context
 
-- **Requirement 13 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).
+**User Story:** As a user, I want every part of my question answered, and checked against today's date.
+
+#### Acceptance Criteria
+
+1. A Job_Plan MAY carry `requirements`: 1 to 8 one-line items (each at most 200 characters, non-blank) that the
+   Planner extracts from the Request so that together they cover every part of it. A planned Job MAY carry `serves`:
+   the 1-based numbers of the requirements its instruction serves, unique and in range. Both are left out when unset,
+   and a plan without them keeps its bytes. A violation fails the new `requirements` check and is corrected like any
+   other planning failure.
+2. THE planning prompt SHALL ask for `requirements` and, on Jobs that are not final, for `serves`.
+3. THE dispatch of a `final` Job SHALL carry the whole Request prompt as its goal (not cut at 4,096 characters; the
+   prompt is already capped by `max_prompt_length`) and every requirement; the dispatch of any other Job SHALL carry
+   only the requirements it serves. THE Worker prompt SHALL list them and ask that each one be covered. A dispatch
+   with no requirements keeps its bytes.
+4. THE review call SHALL also get the Request prompt, today's date (UTC) and, for a `final` Job, the requirements.
+   A review of a `final` Job SHALL check that every requirement is covered and that dates and years in the result
+   agree with today's date. THE reviewer SHALL still see no Worker conversation and no other Job result.
+
+### Requirement 14: Direct answers from triage
+
+**User Story:** As a user, I want a one-step question answered by the call that triaged it, without a second call.
+
+#### Acceptance Criteria
+
+1. WHILE `planner.triage` is true, THE Planner MAY reply `{"mode": "direct", "answer": "<the complete answer>"}` for
+   a one-step request that needs no Worker Capability (no tools, no code). `{"mode": "single", ...}` stays for a
+   one-step request that does.
+2. A `direct` reply SHALL become the one-Job final plan of Req 10.2 (capability the least advertised one), and the
+   answer SHALL be applied as the Succeeded result of attempt 1 of Job `answer` (worker `planner`, zero usage, no
+   `job` Usage_Record) in the step that follows the plan's commit, so no Worker and no Summarizer runs. THE planning
+   call's usage stays recorded as `plan` usage.
+3. UNDER review policy `final` or `all` the direct answer SHALL be reviewed like any result; a `rework` verdict
+   dispatches attempt 2 to a Worker with the feedback.
+4. A `direct` reply with other fields, or an empty answer, SHALL fail the `triage` check. Replanning SHALL never accept
+   it. WHEN the owner changes between the commit and that step, the Job SHALL be dispatched to a Worker as usual.
+
+### Requirement 15: A fair Single_Mode baseline and the rerun
+
+#### Acceptance Criteria
+
+1. `das eval-answers --mode single` SHALL put today's date (UTC) in its system prompt, behind `--single-date` (on by
+   default; `--no-single-date` gives the P0 prompt).
+2. THE earlier Single_Mode reports SHALL stay as they are and be labelled "single, no date" in the README.
+3. THE same endpoint, model and judge SHALL rerun the 12 tasks in DAS_Mode with review `final` (`das-fix-12.json`),
+   all 41 tasks in DAS_Mode with review `final` (`das-fix-41.json`) and all 41 tasks in Single_Mode with the date
+   (`single-date-41.json`), with a README comparison.
+
+## Outline of P3 (only if the numbers justify it)
+
+- **Requirement 16 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).
