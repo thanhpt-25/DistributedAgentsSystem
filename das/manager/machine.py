@@ -66,7 +66,7 @@ from das.models import (
     JobState,
     RequestStatus,
 )
-from das.models.results import OUTPUT_TRUNCATED
+from das.models.results import OUTPUT_TRUNCATED, TokenUsage
 from das.models.usage import UsageRecord
 from das.ops.cost import PriceTable
 from das.ops.replay import skipped_to_reset
@@ -243,7 +243,12 @@ class RequestSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class PlanCommitted:
-    """The Job_Plan was committed (all Jobs Waiting); dispatch the roots."""
+    """The Job_Plan was committed (all Jobs Waiting); dispatch the roots.
+
+    ``direct_answer`` (Phase 8 Req 14.2): the Planner answered a one-step request itself; it is applied as the result
+    of attempt 1 of the plan's one final Job instead of dispatching it."""
+
+    direct_answer: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -849,6 +854,35 @@ def _on_result(
             w.add_timer(TIMER_RETRY, job_id, result.attempt, w.now + delay)
 
 
+#: The ``worker_id`` of a result the Planner wrote (Phase 8 Req 14.2).
+PLANNER_WORKER: Final = "planner"
+
+
+def _on_direct(w: _Work, answer: str) -> None:
+    """Apply the Planner's answer as the Succeeded result of attempt 1 of the plan's one final root Job (Req 14.2).
+
+    No ``job`` Usage_Record: the planning call's usage is already stored. The Job is reviewed like any result, and a
+    Job that is no longer Waiting (a takeover, a duplicate event) is left alone.
+    """
+    plan = w.snap.plan
+    assert plan is not None
+    job = plan.jobs[0] if len(plan.jobs) == 1 else None
+    record = w.jobs.get(job.job_id) if job is not None else None
+    if job is None or record is None or not job.final or job.depends_on or record.state is not JobState.WAITING:
+        return
+    result = JobResultPayload(
+        request_id=w.snap.request_id, job_id=job.job_id, attempt=1, worker_id=PLANNER_WORKER, status="Succeeded",
+        content=answer, usage=TokenUsage.zero(), duration_ms=0,
+    )
+    w.results[(job.job_id, 1)] = result
+    w.new_results.append(result)
+    if w.reviewed(job.job_id) and w.budget_kind() is None:
+        ready = w.update(job.job_id, state=JobState.READY, attempt=1, ready_since=w.now, worker_id=PLANNER_WORKER)
+        w.request_review(ready, answer)
+    else:
+        w.update(job.job_id, state=JobState.SUCCEEDED, attempt=1, worker_id=PLANNER_WORKER, reason=None)
+
+
 def _publish_outstanding(w: _Work, record: JobRecord) -> bool:
     job_id, attempt = record.job.job_id, record.attempt
     return (
@@ -1162,6 +1196,8 @@ def step(snapshot: RequestSnapshot, event: Event, ctx: StepContext) -> Decision:
             _on_unacked_exhausted(w, event)
         case ReviewVerdict():
             _on_review(w, event)
+        case PlanCommitted(direct_answer=str() as answer):
+            _on_direct(w, answer)
         case PlanCommitted() | Tick():
             pass
         case _:

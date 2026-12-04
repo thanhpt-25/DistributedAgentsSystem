@@ -563,7 +563,7 @@ class RequestDriver:
         log.info("plan_committed", jobs=len(outcome.plan.jobs), attempts=outcome.attempts)
         assert self._snap is not None
         if result.ok:
-            await self._start_events([(PlanCommitted(), None)])
+            await self._start_events([(PlanCommitted(outcome.direct_answer), None)])
         else:  # INVALID_STATE: already Running (committed by an earlier owner)
             await self._start_events([], resume(self._snap, self._agents))
 
