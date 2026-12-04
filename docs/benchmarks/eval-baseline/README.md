@@ -2,7 +2,7 @@
 
 **One run, 12 tasks, one model. This is a starting point to compare later changes against, not a verdict on DAS.**
 The data is in [`single.json`](single.json) and [`das.json`](das.json), both written by `das eval-answers`
-(see the README section "Agents that work together").
+(see "Agents that work together" in [`docs/agents.md`](../../agents.md#agents-that-work-together-phase-8-in-progress)).
 
 ## Setup
 

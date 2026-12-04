@@ -10,7 +10,6 @@ the code and by the end-to-end run, not here."""
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 from pathlib import Path
@@ -25,10 +24,11 @@ from das.config import load_config
 from das.config.schema import HttpFetchConfig, LimitsConfig, LLMConfig, SandboxConfig, ToolsConfig
 from das.eval.plans import parse_case
 from das.plan.validate import validate_plan_text
+from tests.unit.docs_text import user_docs
 
 ROOT = Path(__file__).resolve().parents[2]
 #: ``DAS_README_UNDER_TEST`` points these checks at another file (a draft, or a deliberately broken copy).
-README = Path(os.environ.get("DAS_README_UNDER_TEST") or ROOT / "README.md").read_text(encoding="utf-8")
+README = user_docs()  # README.md plus the guides under docs/ (see tests/unit/docs_text.py)
 FENCE = re.compile(r"^```(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)^```", re.MULTILINE | re.DOTALL)
 TABLE_ROW = re.compile(r"^\| `(?P<path>[\w.]+)` \| (?P<default>[^|]*) \| (?P<range>[^|]*) \|", re.MULTILINE)
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
@@ -43,7 +43,7 @@ BASE_WORKER: dict[str, Any] = {
 
 
 def phase6() -> str:
-    match = re.search(r"^## Smarter agents \(Phase 6\)\n(.*?)(?=^## )", README, re.MULTILINE | re.DOTALL)
+    match = re.search(r"^## Smarter agents \(Phase 6\)\n(.*?)(?=^#{1,2} |\Z)", README, re.MULTILINE | re.DOTALL)
     return match.group(1) if match else ""
 
 
@@ -269,4 +269,4 @@ def test_the_upgrade_section_says_nothing_changes_unless_configured_and_names_th
 def test_every_link_in_the_phase_6_section_resolves() -> None:
     for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", PHASE6):
         if "://" not in target:
-            assert (ROOT / target).exists(), f"broken link: {target}"
+            assert (ROOT / "docs" / target).exists(), f"broken link: {target}"  # the section is in docs/agents.md

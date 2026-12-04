@@ -17,6 +17,7 @@ import pytest
 import yaml
 
 from das.observability.metrics import CATALOG_BY_NAME
+from tests.unit.docs_text import user_docs
 
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "deploy"
@@ -54,7 +55,7 @@ def dashboard() -> dict:
 
 @pytest.fixture(scope="module")
 def readme() -> str:
-    return (ROOT / "README.md").read_text()
+    return user_docs()
 
 
 def _profile_services(compose: dict, profile: str) -> dict[str, dict]:

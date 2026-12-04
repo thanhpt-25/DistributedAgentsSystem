@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ast
 import hashlib
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -25,10 +24,11 @@ from das.config import load_config
 from das.config.schema import ClientLimitsConfig, ClientSettingsConfig, EventsConfig, WebhookConfig
 from das.observability.metrics import CLIENT_REJECTION_REASONS, WEBHOOK_OUTCOMES
 from das.ops.keys import key_fingerprint
+from tests.unit.docs_text import user_docs
 
 ROOT = Path(__file__).resolve().parents[2]
 #: ``DAS_README_UNDER_TEST`` points these checks at another file (a draft, or a deliberately broken copy).
-README = Path(os.environ.get("DAS_README_UNDER_TEST") or ROOT / "README.md").read_text(encoding="utf-8")
+README = user_docs()  # README.md plus the guides under docs/ (see tests/unit/docs_text.py)
 FENCE = re.compile(r"^```(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)^```", re.MULTILINE | re.DOTALL)
 TABLE_ROW = re.compile(r"^\| `(?P<path>[\w.]+)` \| (?P<default>[^|]*) \|", re.MULTILINE)
 SAMPLE_KEY = "change-me-api-key"

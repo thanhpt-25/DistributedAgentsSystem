@@ -123,7 +123,7 @@ jobs:
   # Client_Package (clients/python): its own tests, once per supported Python. It is not a uv workspace member
   # (the server's lock is Python 3.12 only), so the tests run in an isolated environment. setup-uv's python-version
   # sets UV_PYTHON, which the command below honours; that keeps the command identical for every Python and equal to
-  # the README block. It runs on every trigger and does not wait for the fast job.
+  # the docs/development.md block. It runs on every trigger and does not wait for the fast job.
   client:
     name: Client_Job (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
