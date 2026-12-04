@@ -1,8 +1,9 @@
 """The reviewer (das-agent-collaboration P2.1; Phase 8 Req 9.7 to 9.16): a clean-context second look at a Job result.
 
 ``reviewed_jobs``, ``build_review_prompt`` and ``read_verdict`` are pure. :class:`Reviewer` makes one LLM call
-(operation ``review``) on the Manager's provider. It sees only the Job's instruction, its ``done_when`` checks and the
-result, never the plan, the other Jobs or the Request, so its verdict is about this result alone.
+(operation ``review``) on the Manager's provider. It sees the Job's instruction, its ``done_when`` checks and the
+result, plus (Phase 8 Req 13.4) the Request, today's date and, for the final Job, the requirements checklist; never
+the plan, a Worker's conversation or another Job's result.
 """
 
 from __future__ import annotations
@@ -60,11 +61,42 @@ def reviewed_jobs(plan: JobPlan, policy: ReviewPolicy) -> frozenset[str]:
     return frozenset(j.job_id for j in plan.jobs if j.job_id not in needed)
 
 
-def build_review_prompt(instruction: str, done_when: Sequence[str] | None, content: str) -> str:
-    """The one user message of a review: the instruction, the checks, and the result (cut at :data:`RESULT_LIMIT`)."""
+@dataclass(frozen=True, slots=True)
+class ReviewContext:
+    """What a review sees beyond the Job (Phase 8 Req 13.4): the Request, today's date, the final Job's checklist."""
+
+    request: str
+    today: str
+    requirements: tuple[str, ...] | None = None
+
+
+def _cut(text: str, what: str) -> str:
+    return text if len(text) <= RESULT_LIMIT else text[:RESULT_LIMIT] + f"\n[{what} cut for review]"
+
+
+def build_review_prompt(
+    instruction: str, done_when: Sequence[str] | None, content: str, context: ReviewContext | None = None
+) -> str:
+    """The one user message of a review: the instruction, the checks, and the result (cut at :data:`RESULT_LIMIT`);
+    with ``context``, first the Request and today's date, and the requirements the result must cover."""
     checks = "\n".join(f"- {c.strip()}" for c in done_when) if done_when else "(none given)"
-    shown = content if len(content) <= RESULT_LIMIT else content[:RESULT_LIMIT] + "\n[result cut for review]"
-    return f"Instruction:\n{instruction}\n\nChecks:\n{checks}\n\nResult:\n<<<\n{shown}\n>>>"
+    parts: list[str] = []
+    if context is not None:
+        parts.append(
+            f"Today's date (UTC): {context.today}. Any date or year the result gives as current, or works out from "
+            "today, must agree with it; if one does not, the verdict is rework and the feedback says so."
+        )
+        parts.append("Original request (context; judge the result against its own instruction):\n"
+                     + _cut(context.request, "request"))
+    parts.append(f"Instruction:\n{instruction}\n\nChecks:\n{checks}")
+    if context is not None and context.requirements:
+        items = "\n".join(f"{n}. {item}" for n, item in enumerate(context.requirements, 1))
+        parts.append(
+            "This result is the final answer to the request. It must cover every requirement below; if any is "
+            f"missing or only partly covered, the verdict is rework and the feedback names it:\n{items}"
+        )
+    parts.append(f"Result:\n<<<\n{_cut(content, "result")}\n>>>")
+    return "\n\n".join(parts)
 
 
 def read_verdict(text: str) -> tuple[Verdict, str]:
@@ -90,9 +122,12 @@ class Reviewer:
     def __init__(self, llm: LLMProvider) -> None:
         self._llm = llm
 
-    async def review(self, instruction: str, done_when: Sequence[str] | None, content: str) -> ReviewOutcome:
+    async def review(
+        self, instruction: str, done_when: Sequence[str] | None, content: str, context: ReviewContext | None = None
+    ) -> ReviewOutcome:
         """One call; a provider failure or a reply that does not match is verdict ``error`` (Req 9.10)."""
-        messages = (ChatMessage(role="user", content=build_review_prompt(instruction, done_when, content)),)
+        prompt = build_review_prompt(instruction, done_when, content, context)
+        messages = (ChatMessage(role="user", content=prompt),)
         try:
             reply = await self._llm.complete(SYSTEM_PROMPT, messages, operation="review")
         except LLMCallFailed as exc:
@@ -108,6 +143,7 @@ __all__ = [
     "SYSTEM_PROMPT",
     "VERDICTS",
     "VERDICT_SCHEMA",
+    "ReviewContext",
     "ReviewOutcome",
     "ReviewPolicy",
     "Reviewer",

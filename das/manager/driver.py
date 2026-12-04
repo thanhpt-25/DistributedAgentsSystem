@@ -101,7 +101,7 @@ from das.clock import Clock, SystemClock
 from das.codec import new_message
 from das.llm.base import Completion
 from das.manager.attempts import AttemptHook
-from das.manager.brief import job_brief, utc_date
+from das.manager.brief import job_brief, job_requirements, utc_date
 from das.manager.final_result import build_final_result
 from das.manager.lease import HeldLeases, LeaseKeeper
 from das.manager.machine import (
@@ -145,7 +145,7 @@ from das.manager.planner import (
     PlannerConfig,
     PlanRejected,
 )
-from das.manager.reviewer import Reviewer
+from das.manager.reviewer import ReviewContext, Reviewer
 from das.manager.routing import choose_routing_capability
 from das.manager.summarizer import SummarizationFailed, Summarizer
 from das.models import (
@@ -890,6 +890,16 @@ class RequestDriver:
             follow.extend(await asyncio.gather(*(self._review(r) for r in reviews.values())))
         return follow
 
+    def _review_context(self, job_id: str) -> ReviewContext | None:
+        """The Request, today's date and, for the final Job, its requirements (Phase 8 Req 13.4); built at call time
+        from the stored Request, like the Job brief."""
+        snap = self._snap
+        if snap is None or snap.plan is None:
+            return None
+        job = snap.plan.by_id().get(job_id)
+        requirements = job_requirements(snap.plan, job_id) if job is not None and job.final else None
+        return ReviewContext(snap.prompt, utc_date(self._clock.now()), requirements)
+
     async def _review(self, effect: RunReview) -> ReviewVerdict:
         """One review call (Phase 8 Req 9.9, 9.10); a missing reviewer or a failed call is verdict ``error``."""
         reviewer = self.deps.reviewer
@@ -897,7 +907,8 @@ class RequestDriver:
             if reviewer is None:
                 verdict = ReviewVerdict(effect.job_id, effect.attempt, "error", "no reviewer configured")
             else:
-                outcome = await reviewer.review(effect.instruction, effect.done_when, effect.content)
+                outcome = await reviewer.review(effect.instruction, effect.done_when, effect.content,
+                                                self._review_context(effect.job_id))
                 verdict = ReviewVerdict(effect.job_id, effect.attempt, outcome.verdict, outcome.feedback,
                                         outcome.usage)  # the reducer keys the usage to (job, attempt)
             self.deps.metrics.review_verdict(verdict.verdict)

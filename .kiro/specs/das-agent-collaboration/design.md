@@ -206,13 +206,15 @@ rework per Job, duplicate verdicts change nothing, review usage counted exactly 
 validator adds `CheckFailure.REQUIREMENTS` (count 1 to 8, each 1 to 200 characters, `serves` unique, in range, and
 only when there are requirements). `job_brief(prompt, plan, role, now, job_id)` gives a final Job the whole prompt and
 every requirement, any other Job its served ones (`None` when there are none). `JobDispatchPayload.requirements` is
-optional; `build_brief` lists them under "Cover each of these requirements".
+optional; `build_brief` lists them under "Cover each of these requirements". The plan validator's issue is
+`CheckFailure.REQUIREMENTS`.
 
 ## Reviewer context (Req 13.4)
 
-`RunReview` gains `request`, `today` (`utc_date(ctx.now)`) and `requirements` (final Job only). `build_review_prompt`
-adds the Request (cut at `RESULT_LIMIT`), the date, and the checklist; the system prompt asks to check coverage and
-dates. The reviewer is still given no other Job result.
+`RunReview` is unchanged: the driver builds a `ReviewContext(request, today, requirements)` at call time from the stored
+Request and its clock, like the Job brief (requirements only for a final Job). `build_review_prompt(..., context)` adds
+the date with the rule that dates must agree with it, the Request (cut at `RESULT_LIMIT`), and the checklist with the
+rule that a missing item is `rework`. Without a context the prompt is that of P2. No other Job result is shown.
 
 ## Direct answers (Req 14)
 
