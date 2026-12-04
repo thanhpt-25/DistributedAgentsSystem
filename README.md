@@ -753,7 +753,7 @@ With none of the new configuration set, nothing changes: every response, message
 
 ## Agents that work together (Phase 8, in progress)
 
-Phase 8 improves how agents cooperate, and starts by measuring. The spec is `.kiro/specs/das-agent-collaboration/`; only P0 (measure first) is in.
+Phase 8 improves how agents cooperate, and starts by measuring. The spec is `.kiro/specs/das-agent-collaboration/`; P0 (measure first), P1 (what agents are told), P2 (review) and the long-input fixes (Req 19) are in.
 
 ### Answer evaluation
 
@@ -785,7 +785,58 @@ Exit code **0** when `mean_score` reaches `--min-score` (default 0), **1** when 
 - **Long inputs.** The reviewer reads the Request whole up to `review.max_request_chars` (default 400,000 characters; past it, it is told where the cut is and not to fail a claim on the unseen part). With `planner.triage_excerpt` (default on) the planning call for a prompt over 12,000 characters sees only its first and last 4,000 characters and its length, so a long document is not read twice just to route it; a direct answer and every Job still get all of it.
 - **Capability cards.** `worker.capability_descriptions` maps a Capability to one line (at most 200 characters); the planning prompt shows it next to the name.
 
-The P0 and P1 numbers are in `docs/benchmarks/eval-baseline/README.md`.
+### Phase 8 evaluation results
+
+Every number below comes from `das eval-answers` with the model `cx/gpt-6-luna` behind an OpenAI-compatible endpoint on the test machine, the same model as the judge, review mode `final` unless noted, and **one run per setting**. Differences of a few hundredths are within the noise of one run and an LLM judge; read the per-task reports before trusting one. The raw reports and the full write-ups are in [`docs/benchmarks/eval-baseline/`](docs/benchmarks/eval-baseline/) (the 41-task set) and [`docs/benchmarks/eval-hard/`](docs/benchmarks/eval-hard/) (the 24-task hard set).
+
+The 41-task set (`simple` 10, `multi` 16, `analysis` 10, `time` 5). P0 and P1 were only run on the 12-task subset below.
+
+| | P2 | F-fixes | R1 | R1 + `triage_fast` | C1-C3 + `triage_fast` | single, no date | single, with date |
+|---|---|---|---|---|---|---|---|
+| **Mean score** | 0.922 | 0.945 | 0.953 | **0.976** | 0.968 | 0.914 | 0.974 |
+| `simple` | 0.951 | 0.927 | 0.951 | 0.966 | 0.951 | 0.961 | 0.946 |
+| `multi` | 0.894 | 0.955 | 0.929 | 0.974 | 0.968 | 0.987 | 0.988 |
+| `analysis` | 0.986 | 0.919 | 0.986 | 0.977 | 0.986 | 0.986 | 0.986 |
+| `time` | 0.829 | 1.00 | 0.967 | 1.00 | 0.967 | 0.443 | 0.967 |
+| Tokens per task | 3,037 | 3,352 | 3,500 | 1,908 | 1,776 | 355 | 359 |
+| LLM calls per task | 2.85 | 2.12 | 2.24 | 1.56 | 1.59 | 1.0 | 1.0 |
+| Latency p50 / p95 | 19.2 s / 50.5 s | 10.1 s / 52.6 s | 12.1 s / 54.6 s | 8.1 s / 57.7 s | 8.1 s / 46.6 s | 5.6 s / 16.3 s | 6.4 s / 16.8 s |
+
+The 12-task subset, phase by phase (`simple` 3, `multi` 4, `analysis` 3, `time` 2):
+
+| | P0 | P1 | P2, review off | P2, review final | P2, review all | single, no date |
+|---|---|---|---|---|---|---|
+| **Mean score** | 0.857 | **0.983** | 0.916 | 0.977 | 0.965 | 0.875 |
+| `multi` | 0.916 | 0.948 | 0.790 | 0.931 | 0.894 | 0.969 |
+| `time` | 0.310 | 1.00 | 0.917 | 1.00 | 1.00 | 0.310 |
+| Tokens per task | 1,848 | 2,045 | 2,157 | 3,289 | 2,989 | 365 |
+| LLM calls per task | 3.5 | 2.67 | 2.5 | 2.92 | 2.58 | 1.0 |
+| Latency p50 / p95 | 16.2 s / 45.5 s | 10.1 s / 36.4 s | 5.1 s / 39.5 s | 13.1 s / 70.8 s | 9.1 s / 59.7 s | 5.4 s / 28.4 s |
+
+`simple` and `analysis` scored 1.00 in every column. After the F-fixes the same subset scored 0.990.
+
+The hard set, by kind (6 tasks each): score, then tokens and LLM calls per task, then p50 / p95 latency.
+
+| Kind | DAS before C1-C3 | DAS after C1-C3 | single |
+|---|---|---|---|
+| `long` | 0.758 · 60,865 · 1.0 · 24 s / 34 s | **0.983** · 111,627 · 3.5 · 28 s / 52 s | 0.938 · 19,019 · 1.0 · 3 s / 9 s |
+| `fanout` | 0.993 · 6,983 · 2.17 · 32 s / 64 s | **1.00** · 7,959 · 3.17 · 32 s / 84 s | 0.981 · 1,151 · 1.0 · 13 s / 24 s |
+| `compute` | **0.943** · 14,086 · 2.17 · 38 s / 167 s | 0.790 · 12,389 · 2.17 · 32 s / 56 s | 0.760 · 2,241 · 1.0 · 13 s / 38 s |
+| `synth` | 0.807 · 119,177 · 4.5 · 66 s / 95 s | 0.765 · 197,050 · 4.0 · 46 s / 105 s | **0.921** · 27,114 · 1.0 · 8 s / 21 s |
+| **All 24** | 0.875 · 50,278 · 2.46 · 38 s / 95 s | 0.885 · 82,256 · 3.21 · 38 s / 84 s | **0.900** · 12,381 · 1.0 · 11 s / 24 s |
+
+No run had a judge failure or a task without an answer.
+
+Where DAS wins and where it loses, on these runs:
+
+- **Wins: dates.** Telling every step today's date (P1) took `time` from 0.31 to 1.00; a single call without the date stays at 0.44.
+- **Wins: many independent parts.** `fanout` is 1.00 against 0.98 for a single call, and `multi` closed most of its gap once Jobs got the goal and one writer (0.894 to 0.97).
+- **Wins: exact computation on data.** `compute` with the sandboxed Code_Worker reached 0.94 before C1-C3 against 0.76 for a single call.
+- **Wins: long inputs, after C1-C3.** The reviewer and every Job can now read the whole request, which took `long` from 0.76 to 0.98 (single: 0.94).
+- **Loses: cost and latency.** DAS spends 5x to 10x the tokens of one call and is slower at p50 on every set; `triage_fast` (now recommended on) halves the gap on short prompts.
+- **Loses: one deliverable from a long document.** `synth` stays below a single call (0.77 against 0.92): splitting one cross-cutting write-up into Jobs loses the whole picture, and costs 7x the tokens.
+- **Loses: `planner.triage_excerpt` as shipped.** With it on, the planner cannot see that a long document with one question is answerable directly and plans Jobs instead: `long` costs 1.9x the tokens and 2.3x the latency of the same build with it off, for the same score (0.983). We recommend defaulting it to `false`.
+- **Regressed with C1-C3:** two tasks (`compute-csv`, `synth-feedback`) dropped to 0 because a non-final Job on the Code_Worker now sees the goal cut at 32,000 characters and sandboxed code cannot call `read_request`. Passing the request text to `run_python` as data is the open fix.
 
 ## Running on a local model: measured, and where you can help
 
