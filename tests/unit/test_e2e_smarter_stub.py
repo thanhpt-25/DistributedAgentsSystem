@@ -149,3 +149,23 @@ def test_the_override_environment_reaches_the_configuration_fields_it_names(tmp_
     assert worker.tools.enabled == ["calculator"]
     manager = load_config(path, services["manager"]["environment"])
     assert manager.limits.max_replans == 1 and manager.limits.max_attempts == 1
+
+
+def test_the_base_stub_reads_capability_names_from_card_lines() -> None:
+    """Phase 8 Req 8 lists a Capability card per line, "- name: description"; the stub must plan with the name only."""
+    from tests.integration.e2e.llm_stub import advertised_capabilities
+
+    text = "Advertised capabilities:\n- text-generation: writes prose\n- summarization\n- code: runs a:b code\n"
+    assert advertised_capabilities(text) == ["text-generation", "summarization", "code"]
+
+
+def test_only_the_jobs_own_instruction_fails_not_a_plan_outline_that_names_the_failing_job() -> None:
+    """Phase 8 Req 5: the brief lists every Job of the plan; a sibling of the failing Job must still succeed."""
+    def worker(user: str) -> int:
+        body = {"model": "fake-llm", "messages": [{"role": "system", "content": WORKER_MARK},
+                                                  {"role": "user", "content": user}]}
+        return stub.chat(body)[0]
+
+    brief = "Context:\nPlan:\n- j1: [research] [[fail]] x\n- j2: [code-review] x (this job)\n\n"
+    assert worker(brief + "Instruction:\n[code-review] x") == 200
+    assert worker(brief + "Instruction:\n[research] [[fail]] x") == 400
