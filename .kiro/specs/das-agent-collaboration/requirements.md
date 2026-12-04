@@ -304,6 +304,34 @@ into a planning reply.
    model's context SHALL be recorded as a failure with its error, not skipped. Reports and a README go to
    `docs/benchmarks/eval-hard/`.
 
+### Requirement 19: Long inputs reach every step
+
+**User Story:** As a user who sends a long document, I want every step that judges or works on it to be able to read
+all of it, and I do not want to pay for reading it twice just to route the request.
+
+#### Acceptance Criteria
+
+1. THE reviewer SHALL get the whole Request prompt as context whenever it is at most `review.max_request_chars`
+   characters (default 400,000, matching the largest `limits.max_prompt_length` the eval stack uses). `RESULT_LIMIT`
+   SHALL cut only the result under review. WHEN the prompt is longer, THE review prompt SHALL show its first
+   `review.max_request_chars` characters, say that it was cut, where, and how long the whole is, and tell the reviewer
+   not to fail or rework a claim only because it relies on the part it cannot see.
+2. THE Job brief SHALL carry the whole prompt as the goal when it is at most `brief.full_goal_chars` characters
+   (default 32,000), for every Job; a longer prompt SHALL be cut at that length, and the dispatch SHALL then also carry
+   the whole prompt in an optional field `request_text` (left out otherwise). The final Job SHALL keep the whole prompt
+   as its goal.
+3. WHEN a dispatch carries `request_text` and the Worker's provider can call tools, THE Worker SHALL offer the Job a
+   `read_request(offset, length)` tool that returns that part of this Job's own Request and where the next part
+   starts; it SHALL never read another Request. THE brief SHALL say how long the request is, how much the goal shows,
+   and that the tool exists (or, without tools, that only the shown part is available).
+4. WHEN `planner.triage_excerpt` is true (default true) and triage is on, THE first planning call for a prompt longer
+   than 12,000 characters SHALL show the Planner only its first and last 4,000 characters, the total length and a note
+   that the middle is omitted. A `direct` answer, a `single` Job and every planned Job SHALL still get the whole prompt
+   (as Req 17.2, 19.2 and 19.3 give it). A replan SHALL keep the whole prompt.
+5. THE hard set (Req 18) SHALL be rerun in DAS_Mode with review `final`, and the old 41 tasks in DAS_Mode with
+   `planner.triage_fast` on, on the same endpoint, model and judge, and the results SHALL be added to
+   `docs/benchmarks/eval-hard/` beside the earlier runs, with a recommendation on the default of `triage_fast`.
+
 ## Outline of P3 (only if the numbers justify it)
 
-- **Requirement 19 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).
+- **Requirement 20 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).

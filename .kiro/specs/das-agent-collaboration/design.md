@@ -253,3 +253,26 @@ judges the original. `KINDS` gains `long`, `fanout`, `compute`, `synth`; `MAX_CH
 for the hard set (`docs/benchmarks/eval-hard/`) raises `limits.max_prompt_length`, enables `calculator` on the research
 Worker, and publishes RabbitMQ and Redis on 127.0.0.1 for a Code_Worker run as a plain process on the host (the
 runtime socket is never mounted into a container, as `docs/security/code-execution.md` requires).
+
+## Long inputs (Req 19)
+
+- **Reviewer (19.1).** `build_review_prompt(..., request_limit)` cuts the Request at `request_limit`
+  (`review.max_request_chars`, default `REQUEST_LIMIT` = 400,000) instead of `RESULT_LIMIT`, which now cuts only the
+  result. A cut Request ends with `[request cut for review: characters 0 to L of N shown]` and the review prompt adds
+  the rule that a claim relying on the unseen part is not a reason for `rework` or `fail`. `Reviewer(llm,
+  max_request_chars)` carries the limit; `ManagerSettings.review_request_chars` brings it from the config.
+- **Brief (19.2).** `job_brief(..., full_goal_chars)` keeps the whole prompt as the goal up to `full_goal_chars`
+  (`brief.full_goal_chars`, default `FULL_GOAL_CHARS` = 32,000; `GOAL_LIMIT` is gone) and always for the final Job.
+  A longer prompt is cut at that length and `JobBrief.request_text` holds the whole one; `to_payload` copies it into
+  the dispatch's optional `request_text`, left out of the bytes when absent, so every earlier dispatch keeps its bytes.
+- **Worker (19.3).** `das/worker/handoff.py` gains `read_request_tool(text)`: `read_request(offset=0, length=8000)`,
+  `length` at most `REQUEST_PAGE_MAX` (16,000), returning the slice and `[next offset X of N]` or `[end of request,
+  N]`. It closes over the dispatch's own `request_text`, so no other Request is reachable. The executor offers it
+  beside the Job's tools and `read_result` when the dispatch has `request_text` and the provider supports tools;
+  `build_brief` adds the line that names the length, the part shown and the tool.
+- **Triage excerpt (19.4).** `planner.triage_excerpt` (default true) reaches `PlannerConfig.triage_excerpt`. With
+  triage on and a prompt longer than `TRIAGE_EXCERPT_MIN` (12,000), `build_planning_prompt` shows
+  `excerpt(prompt)`: the first and last `TRIAGE_EXCERPT_CHARS` (4,000) characters around a line that gives the total
+  length and the omitted count, and says that every Job and a direct answer get the whole request. The `single`
+  length check and the Job instructions are unchanged; `replan` still shows the whole prompt.
+
