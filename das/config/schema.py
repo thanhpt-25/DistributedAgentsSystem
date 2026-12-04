@@ -756,6 +756,9 @@ class ReviewConfig(_Section):
     """The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it."""
 
     policy: Literal["off", "final", "all"] = "off"
+    #: Phase 8 Req 19.1: characters of the Request the reviewer sees as context; a longer Request is cut and the
+    #: reviewer is told where.
+    max_request_chars: int = Field(default=400_000, ge=1_000, le=1_000_000)
 
 
 class AgentConfig(_Section):

@@ -1227,6 +1227,13 @@
         "additionalProperties": false,
         "description": "The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it.",
         "properties": {
+          "max_request_chars": {
+            "default": 400000,
+            "maximum": 1000000,
+            "minimum": 1000,
+            "title": "Max Request Chars",
+            "type": "integer"
+          },
           "policy": {
             "default": "off",
             "enum": [
@@ -2098,6 +2105,7 @@
     "DAS__RETENTION__INBOX_TTL",
     "DAS__RETENTION__SWEEP_INTERVAL",
     "DAS__RETENTION__TERMINAL_REQUEST_TTL",
+    "DAS__REVIEW__MAX_REQUEST_CHARS",
     "DAS__REVIEW__POLICY",
     "DAS__ROLE",
     "DAS__SANDBOX__CONTAINER_CLI",

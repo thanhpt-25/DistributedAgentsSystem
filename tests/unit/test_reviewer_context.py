@@ -35,9 +35,43 @@ def test_the_context_adds_the_request_the_date_and_the_checklist() -> None:
     assert "requirement" not in no_list
 
 
-def test_a_long_request_is_cut() -> None:
-    prompt = build_review_prompt("do x", None, "r", ReviewContext("q" * (RESULT_LIMIT + 10), "2026-12-04"))
-    assert "q" * (RESULT_LIMIT + 1) not in prompt and "[request cut for review]" in prompt
+def test_a_100_kb_request_reaches_the_reviewer_whole() -> None:
+    """Phase 8 Req 19.1: the result limit no longer cuts the request; a fact at its end is in the review prompt."""
+    request = "x" * 100_000 + " the replica failed over to db-replica-76"
+    assert len(request) > 4 * RESULT_LIMIT
+    prompt = build_review_prompt("do x", None, "r", ReviewContext(request, "2026-12-04"))
+    assert request in prompt and "cut" not in prompt
+
+
+def test_a_request_over_the_limit_is_cut_and_the_reviewer_is_told_where() -> None:
+    request = "q" * 5_000 + "TAIL"
+    prompt = build_review_prompt("do x", None, "r", ReviewContext(request, "2026-12-04"), request_limit=1_000)
+    assert "q" * 1_001 not in prompt and "TAIL" not in prompt
+    assert "characters 0 to 1000 of 5004" in prompt and "[request cut for review at character 1000 of 5004]" in prompt
+    assert "Do not choose rework or fail only because a claim cannot be checked" in prompt
+    assert prompt.index("cut for review") < prompt.index("Instruction:")
+
+
+def test_the_result_is_still_cut_at_the_result_limit() -> None:
+    prompt = build_review_prompt("do x", None, "r" * (RESULT_LIMIT + 10), ReviewContext("q", "2026-12-04"))
+    assert "r" * (RESULT_LIMIT + 1) not in prompt and "[result cut for review]" in prompt
+
+
+async def test_the_reviewer_uses_its_configured_request_limit() -> None:
+    adapter = FakeAdapter([PASS])
+    reviewer = Reviewer(LLMProvider(adapter, PARAMS, retry_count=0), max_request_chars=2_000)
+    outcome = await reviewer.review("do x", None, "r", ReviewContext("q" * 3_000, "2026-12-04"))
+    assert outcome.verdict == "pass"
+    assert "characters 0 to 2000 of 3000" in adapter.calls[0].messages[0].content
+
+
+def test_the_manager_takes_the_limit_from_review_max_request_chars() -> None:
+    from das.config.schema import ReviewConfig
+    from das.manager.agent import ManagerSettings
+    from das.manager.reviewer import REQUEST_LIMIT
+
+    assert ReviewConfig().max_request_chars == REQUEST_LIMIT == 400_000
+    assert ManagerSettings(agent_id="m", host="h").review_request_chars == REQUEST_LIMIT
 
 
 async def test_the_driver_gives_the_final_job_review_its_context(state_store: StateStore, fake_redis) -> None:

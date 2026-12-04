@@ -92,7 +92,7 @@ from das.manager.machine import MachineConfig
 from das.manager.planner import Planner, PlannerConfig
 from das.manager.retention import IndexBackfill, RetentionSweeper, TenantIndexBackfill
 from das.manager.answerer import Answerer
-from das.manager.reviewer import Reviewer
+from das.manager.reviewer import REQUEST_LIMIT, Reviewer
 from das.manager.samplers import QueueDepthSampler, RegistryGauges
 from das.manager.summarizer import SUMMARIZER_CALL_TIMEOUT, Summarizer
 from das.observability import get_logger
@@ -186,6 +186,8 @@ class ManagerSettings:
     #: The agent's Price_Table for ``das_llm_estimated_cost_total`` (Req 4.6, 10.7) and
     #: for pricing ``max_cost`` budgets (Phase 4 Req 5.5-5.7).
     price_table: PriceTable | None = None
+    #: ``review.max_request_chars`` (Phase 8 Req 19.1).
+    review_request_chars: int = REQUEST_LIMIT
 
     def __post_init__(self) -> None:
         if not self.agent_id:
@@ -237,6 +239,7 @@ class ManagerSettings:
             max_message_bytes=int(limits.max_message_bytes),
             retention=config.retention,
             price_table=config.pricing.price_table() if config.pricing is not None else None,
+            review_request_chars=int(config.review.max_request_chars),
         )
 
 
@@ -301,7 +304,11 @@ class ManagerAgent:
             metrics=self.metrics,
             tracer=self.tracer,
             price_table=settings.price_table,  # Phase 4 Req 5.5-5.7
-            reviewer=Reviewer(review_llm) if (review_llm := llm or getattr(planner, "_llm", None)) else None,
+            reviewer=(  # Phase 8 Req 19.1: the reviewer sees the Request up to review.max_request_chars
+                Reviewer(review_llm, settings.review_request_chars)
+                if (review_llm := llm or getattr(planner, "_llm", None))
+                else None
+            ),
             answerer=Answerer(review_llm) if review_llm else None,  # Phase 8 Req 17.2
         )
         if tweak_deps is not None:

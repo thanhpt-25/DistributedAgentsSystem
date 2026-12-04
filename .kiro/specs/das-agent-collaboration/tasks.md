@@ -48,7 +48,7 @@ order is visible; they are planned in detail after task 4.
   - [x] 8.6 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
   - [x] 8.7 Reruns and `docs/benchmarks/eval-hard/` (Req 18.5)
 - [ ] 9. Long inputs reach every step (Req 19)
-  - [ ] 9.1 The reviewer gets the whole request up to `review.max_request_chars`, and is told when it is cut (Req 19.1)
+  - [x] 9.1 The reviewer gets the whole request up to `review.max_request_chars`, and is told when it is cut (Req 19.1)
   - [ ] 9.2 `brief.full_goal_chars`, `request_text` and the Worker's `read_request` tool (Req 19.2, 19.3)
   - [ ] 9.3 `planner.triage_excerpt`: the first planning call sees the start and the end of a long prompt (Req 19.4)
   - [ ] 9.4 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites

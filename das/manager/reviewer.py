@@ -27,6 +27,8 @@ VERDICTS: Final[tuple[Verdict, ...]] = ("pass", "rework", "fail", "error")
 
 #: Characters of the result shown to the reviewer; a longer one is cut and the reviewer is told.
 RESULT_LIMIT: Final = 24_000
+#: Phase 8 Req 19.1: default of ``review.max_request_chars``, the characters of the Request shown as context.
+REQUEST_LIMIT: Final = 400_000
 #: Characters of feedback kept (it travels in the rework dispatch and in a failure reason).
 FEEDBACK_LIMIT: Final = 2_000
 
@@ -74,11 +76,29 @@ def _cut(text: str, what: str) -> str:
     return text if len(text) <= RESULT_LIMIT else text[:RESULT_LIMIT] + f"\n[{what} cut for review]"
 
 
+def _request_part(request: str, limit: int) -> str:
+    """The Request as review context (Req 19.1): whole up to ``limit``, else its start, where it was cut, and the rule
+    that the unseen part is no reason to send a result back."""
+    if len(request) <= limit:
+        return "Original request (context; judge the result against its own instruction):\n" + request
+    return (
+        "Original request (context; judge the result against its own instruction). It is cut: shown are characters "
+        f"0 to {limit} of {len(request)}:\n{request[:limit]}\n[request cut for review at character {limit} of "
+        f"{len(request)}]\nThe result may rely on the part of the request you cannot see. Do not choose rework or "
+        "fail only because a claim cannot be checked against the part shown."
+    )
+
+
 def build_review_prompt(
-    instruction: str, done_when: Sequence[str] | None, content: str, context: ReviewContext | None = None
+    instruction: str,
+    done_when: Sequence[str] | None,
+    content: str,
+    context: ReviewContext | None = None,
+    request_limit: int = REQUEST_LIMIT,
 ) -> str:
     """The one user message of a review: the instruction, the checks, and the result (cut at :data:`RESULT_LIMIT`);
-    with ``context``, first the Request and today's date, and the requirements the result must cover."""
+    with ``context``, first the Request (whole up to ``request_limit``, Req 19.1) and today's date, and the
+    requirements the result must cover."""
     checks = "\n".join(f"- {c.strip()}" for c in done_when) if done_when else "(none given)"
     parts: list[str] = []
     if context is not None:
@@ -86,8 +106,7 @@ def build_review_prompt(
             f"Today's date (UTC): {context.today}. Any date or year the result gives as current, or works out from "
             "today, must agree with it; if one does not, the verdict is rework and the feedback says so."
         )
-        parts.append("Original request (context; judge the result against its own instruction):\n"
-                     + _cut(context.request, "request"))
+        parts.append(_request_part(context.request, request_limit))
     parts.append(f"Instruction:\n{instruction}\n\nChecks:\n{checks}")
     if context is not None and context.requirements:
         items = "\n".join(f"{n}. {item}" for n, item in enumerate(context.requirements, 1))
@@ -119,14 +138,15 @@ class ReviewOutcome:
 class Reviewer:
     """Runs one review call through the Manager's ``LLMProvider``."""
 
-    def __init__(self, llm: LLMProvider) -> None:
+    def __init__(self, llm: LLMProvider, max_request_chars: int = REQUEST_LIMIT) -> None:
         self._llm = llm
+        self._request_limit = max_request_chars
 
     async def review(
         self, instruction: str, done_when: Sequence[str] | None, content: str, context: ReviewContext | None = None
     ) -> ReviewOutcome:
         """One call; a provider failure or a reply that does not match is verdict ``error`` (Req 9.10)."""
-        prompt = build_review_prompt(instruction, done_when, content, context)
+        prompt = build_review_prompt(instruction, done_when, content, context, self._request_limit)
         messages = (ChatMessage(role="user", content=prompt),)
         try:
             reply = await self._llm.complete(SYSTEM_PROMPT, messages, operation="review")
@@ -138,6 +158,7 @@ class Reviewer:
 
 __all__ = [
     "FEEDBACK_LIMIT",
+    "REQUEST_LIMIT",
     "RESULT_LIMIT",
     "REVIEW_POLICIES",
     "SYSTEM_PROMPT",
