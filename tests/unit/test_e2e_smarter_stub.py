@@ -149,3 +149,11 @@ def test_the_override_environment_reaches_the_configuration_fields_it_names(tmp_
     assert worker.tools.enabled == ["calculator"]
     manager = load_config(path, services["manager"]["environment"])
     assert manager.limits.max_replans == 1 and manager.limits.max_attempts == 1
+
+
+def test_the_base_stub_reads_capability_names_from_card_lines() -> None:
+    """Phase 8 Req 8 lists a Capability card per line, "- name: description"; the stub must plan with the name only."""
+    from tests.integration.e2e.llm_stub import advertised_capabilities
+
+    text = "Advertised capabilities:\n- text-generation: writes prose\n- summarization\n- code: runs a:b code\n"
+    assert advertised_capabilities(text) == ["text-generation", "summarization", "code"]

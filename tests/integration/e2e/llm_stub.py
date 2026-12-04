@@ -80,7 +80,8 @@ def advertised_capabilities(text: str) -> list[str]:
     m = re.search(r"Advertised capabilities:\n((?:- [^\n]+\n?)+)", text)
     if not m:
         return []
-    return [line[2:].strip() for line in m.group(1).splitlines() if line.startswith("- ")]
+    # Phase 8 Req 8: a line may carry a Capability card, "- name: description"; the name never has a colon.
+    return [line[2:].split(":", 1)[0].strip() for line in m.group(1).splitlines() if line.startswith("- ")]
 
 
 def request_text(text: str) -> str:

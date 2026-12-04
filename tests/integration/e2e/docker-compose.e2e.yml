@@ -41,6 +41,9 @@ services:
       <<: *stub-llm-env
       # Shorter Lease so the takeover test does not wait 30 s for expiry.
       DAS__LIMITS__LEASE_DURATION: "10"
+      # These tests drive the planned, dispatched path with short prompts; planner.triage_fast (default on since
+      # Phase 8 Req 19.7) would answer them on the Manager without a Job. It has its own tests (test_direct_answer).
+      DAS__PLANNER__TRIAGE_FAST: "false"
     depends_on: *stub-dep
   worker-research:
     environment: *stub-llm-env

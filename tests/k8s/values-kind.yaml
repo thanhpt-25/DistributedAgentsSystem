@@ -30,6 +30,8 @@ config:
       lease_duration: 10     # a killed Manager's Requests are taken over after 10 s, not 30 s
       shutdown_timeout: 30
   manager:
+    planner:
+      triage_fast: false     # the kill tests need a Job in flight; short prompts would be answered directly (Phase 8)
     llm: &llm
       provider: ollama
       model: fake-llm
