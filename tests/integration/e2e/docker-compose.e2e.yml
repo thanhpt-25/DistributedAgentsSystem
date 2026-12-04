@@ -46,8 +46,12 @@ services:
       DAS__PLANNER__TRIAGE_FAST: "false"
     depends_on: *stub-dep
   worker-research:
-    environment: *stub-llm-env
+    environment: &stub-worker-env
+      <<: *stub-llm-env
+      # deploy/config/worker.yaml runs one Job at a time for a local Ollama; these tests assume a Worker runs the
+      # delayed Jobs of one Request side by side (a held Request must not starve the next one, a stream not go idle).
+      DAS__WORKER__CONCURRENCY_LIMIT: "4"
     depends_on: *stub-dep
   worker-review:
-    environment: *stub-llm-env
+    environment: *stub-worker-env
     depends_on: *stub-dep

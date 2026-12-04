@@ -131,7 +131,8 @@ class EventStream(threading.Thread):
         return None
 
     def names(self) -> list[str]:
-        return [f.name for f in self.frames]
+        """Event names; a ``: keepalive`` comment (Req 7.9, after 15 s of silence) is not an event."""
+        return [f.name for f in self.frames if not all(ln.startswith(":") for ln in f.text.splitlines())]
 
 
 @dataclass
