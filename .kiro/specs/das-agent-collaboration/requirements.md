@@ -233,6 +233,8 @@ expand, so that their prompts stay small.
 
 ### Requirement 14: Direct answers from triage
 
+_Superseded by Requirement 17: the `direct` reply no longer carries the answer; the Manager's answer call writes it._
+
 **User Story:** As a user, I want a one-step question answered by the call that triaged it, without a second call.
 
 #### Acceptance Criteria
@@ -260,6 +262,48 @@ expand, so that their prompts stay small.
    all 41 tasks in DAS_Mode with review `final` (`das-fix-41.json`) and all 41 tasks in Single_Mode with the date
    (`single-date-41.json`), with a README comparison.
 
+### Requirement 17: Easy routing
+
+**User Story:** As a user, I want an easy request answered by one plain, answer-focused call, not by an answer squeezed
+into a planning reply.
+
+#### Acceptance Criteria
+
+1. THE Planner's `direct` reply SHALL be `{"mode": "direct"}` only; a `direct` reply with any other field fails the
+   `triage` check. It SHALL become a plan of one final Job, `answer`, marked `direct` (an optional PlannedJob field,
+   left out when false), whose instruction is a fixed line, so a prompt of any allowed length can be routed this way.
+   `{"mode": "single", ...}` stays for a one-step request that needs a Worker Capability.
+2. A `direct` Job SHALL never be published to a Worker. WHEN it is Ready, THE Manager SHALL make one completion with an
+   answer-focused system prompt (LLM operation `answer`), the Request prompt and today's date, and apply its reply as
+   the Job's result (worker `manager`). A persisted `answer` marker SHALL make that call at most once per attempt:
+   a reply is applied only while the marker exists, and a new lease owner, or the marker's timer, makes the call again.
+3. THE call's usage SHALL be stored as a Usage_Record with operation `answer`, the Job's id and attempt, in the write
+   that stores the result. A failed call SHALL be a failed attempt, retried like any other.
+4. UNDER review `final` or `all` the answer SHALL be reviewed like any result; a `rework` verdict SHALL repeat the call
+   as the next attempt, with the previous answer and the feedback.
+5. WHEN `planner.triage_fast` is true (default false), a Request whose prompt is shorter than 300 characters SHALL get
+   the `direct` plan without a planning call.
+
+### Requirement 18: A hard eval set
+
+#### Acceptance Criteria
+
+1. `tests/eval/gen_hard.py` SHALL write the inputs of about 24 tasks to `tests/eval/fixtures/` and the tasks to
+   `tests/eval/hard.jsonl`, deterministically from a fixed seed, computing the ground truth that goes into
+   `must_include` and the rubric. Kinds, about 6 each: `long` (one 60 to 150 KB input, questions answered in far-apart
+   places), `fanout` (10 to 20 independent parts, each scored), `compute` (exact numbers over provided data) and
+   `synth` (a long input and one cross-cutting deliverable). No task needs the web.
+2. A prompt MAY reference a file next to the dataset with `{file:<relative path>}`; `das eval-answers` SHALL inline it
+   in the prompt sent in both modes, so both get the same input. A path outside the dataset's directory is a dataset
+   error. The Judge SHALL get the prompt with the placeholders, not the inlined files.
+3. THE dataset SHALL accept the new kinds and up to 20 rubric checks, and the report SHALL break scores down by kind.
+4. WHERE the sandbox runs on the eval host, the eval stack SHALL add a Code_Worker (`code-execution`) and enable the
+   calculator tool.
+5. WITH review `final`, on the same endpoint, model and judge, THE old 41 tasks SHALL be rerun in DAS_Mode (also once
+   with `planner.triage_fast` on), and the hard set in DAS_Mode and in Single_Mode with the date. A prompt over the
+   model's context SHALL be recorded as a failure with its error, not skipped. Reports and a README go to
+   `docs/benchmarks/eval-hard/`.
+
 ## Outline of P3 (only if the numbers justify it)
 
-- **Requirement 16 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).
+- **Requirement 19 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).

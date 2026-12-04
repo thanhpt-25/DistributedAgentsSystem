@@ -229,3 +229,27 @@ Summarizer call.
 
 `single_answerer(..., today)` adds "Today's date is YYYY-MM-DD (UTC)." to its system prompt; `--single-date` is a
 `BooleanOptionalAction`, default true.
+
+## Easy routing (Req 17)
+
+`{"mode": "direct"}` becomes `JobPlan(jobs=[PlannedJob(job_id="answer", instruction=DIRECT_INSTRUCTION,
+capabilities=[min(advertised)], final=True, direct=True)])`. In the reducer, `_Work.try_dispatch` of a `direct` Job adds
+the timer marker `answer:<job>:<attempt>` and emits `RunAnswer(job_id, attempt, feedback, previous)` instead of a
+dispatch; `resume` and a due `answer` timer emit it again. The driver runs `Answerer.answer(prompt, today, feedback,
+previous)` (`das/manager/answerer.py`, one call, operation `answer`) and steps `AnswerReady(job_id, attempt, content,
+usage, error)`. `_on_answer` applies it only while the marker exists, removes it, and hands a `JobResultPayload`
+(worker `manager`, `Succeeded` or `Failed`) to `_on_result` with the `answer` Usage_Record, keyed by the result field
+like a `job` record, so the store keeps it exactly when the result is new. Review, rework (the next attempt is another
+`RunAnswer` with the feedback and the previous answer), retries and budget stop are the existing paths. The F3 path
+(`PlanCommitted.direct_answer`) is removed. `planner.triage_fast` (default false): the driver commits the `direct` plan
+without calling the Planner when the prompt is shorter than `TRIAGE_FAST_CHARS` (300).
+
+## Hard eval set (Req 18)
+
+`tests/eval/gen_hard.py` (seed 8) writes the fixtures and `hard.jsonl`; its ground truth is computed from the same data
+it writes. `das.eval.answers.inline_files(task, base)` replaces each `{file:path}` with
+`<file name="path">…</file>`, refusing a path that resolves outside `base`; `evaluate` answers the inlined task and
+judges the original. `KINDS` gains `long`, `fanout`, `compute`, `synth`; `MAX_CHECKS` becomes 20. The eval stack override
+for the hard set (`docs/benchmarks/eval-hard/`) raises `limits.max_prompt_length`, enables `calculator` on the research
+Worker, and publishes RabbitMQ and Redis on 127.0.0.1 for a Code_Worker run as a plain process on the host (the
+runtime socket is never mounted into a container, as `docs/security/code-execution.md` requires).
