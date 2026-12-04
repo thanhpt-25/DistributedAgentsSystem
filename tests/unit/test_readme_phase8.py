@@ -60,7 +60,9 @@ def test_the_dataset_example_parses() -> None:
 def test_the_task_count_and_kinds_match_the_checked_in_set() -> None:
     tasks = load_tasks(ROOT / "tests" / "eval" / "answers.jsonl")
     assert f"has {len(tasks)} tasks" in PHASE8
-    assert set(Counter(t.kind for t in tasks)) == set(KINDS)
+    hard = load_tasks(ROOT / "tests" / "eval" / "hard.jsonl")  # Phase 8 Req 18
+    assert f"`tests/eval/hard.jsonl` ({len(hard)} tasks)" in PHASE8
+    assert set(Counter(t.kind for t in tasks)) | set(Counter(t.kind for t in hard)) == set(KINDS)
     for kind in KINDS:
         assert f"`{kind}`" in PHASE8
 

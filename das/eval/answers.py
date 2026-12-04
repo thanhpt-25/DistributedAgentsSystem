@@ -28,8 +28,9 @@ from das.eval.plans import MAX_PROMPT_LENGTH, DatasetError
 from das.llm.base import ChatMessage
 from das.structured.validate import Valid, parse_and_validate
 
-KINDS: Final = ("simple", "multi", "analysis", "time")
-MAX_CHECKS: Final = 8
+#: ``long``, ``fanout``, ``compute`` and ``synth`` are the kinds of the hard set (Phase 8 Req 18.3).
+KINDS: Final = ("simple", "multi", "analysis", "time", "long", "fanout", "compute", "synth")
+MAX_CHECKS: Final = 20
 MAX_WEIGHT: Final = 10.0
 #: An answer longer than this is cut before it reaches the Judge (the Judge is told so).
 MAX_JUDGED_CHARS: Final = 24_000
@@ -38,6 +39,8 @@ _CAPABILITY: Final = re.compile(CAPABILITY_PATTERN)
 _TASK_FIELDS: Final = frozenset({"id", "kind", "prompt", "capabilities", "rubric", "must_include", "must_not_include"})
 _CHECK_FIELDS: Final = frozenset({"id", "check", "weight"})
 _TERMINAL: Final = frozenset({"Completed", "Failed", "Cancelled"})
+#: ``{file:<path relative to the dataset>}`` in a prompt (Phase 8 Req 18.2).
+_FILE_REF: Final = re.compile(r"\{file:([^{}]+)\}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +60,13 @@ class EvalTask:
     rubric: tuple[Check, ...]
     must_include: tuple[str, ...] = ()
     must_not_include: tuple[str, ...] = ()
+    #: The prompt with its ``{file:...}`` placeholders inlined, sent in both modes (Phase 8 Req 18.2); ``None`` when
+    #: it has none. ``prompt`` keeps the placeholders: it is what the Judge sees.
+    answer_prompt: str | None = None
+
+    @property
+    def sent_prompt(self) -> str:
+        return self.answer_prompt if self.answer_prompt is not None else self.prompt
 
 
 # --------------------------------------------------------------------------- reading (Req 1.2, 1.5)
@@ -126,14 +136,37 @@ def parse_task(text: str, line: int) -> EvalTask:
     )
 
 
+def inline_files(prompt: str, base: Path, line: int = 0) -> str:
+    """``prompt`` with each ``{file:<path>}`` replaced by ``<file name="<path>">`` + the file + ``</file>``; a path that
+    resolves outside ``base`` or cannot be read is a :class:`DatasetError` (Phase 8 Req 18.2)."""
+    root = base.resolve()
+
+    def contents(match: re.Match[str]) -> str:
+        rel = match.group(1).strip()
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root):
+            raise DatasetError(line, f"the file {rel!r} is outside the dataset's directory")
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            raise DatasetError(line, f"cannot read the file {rel!r}") from None
+        return f'<file name="{rel}">\n{text.rstrip(chr(10))}\n</file>'
+
+    return _FILE_REF.sub(contents, prompt)
+
+
 def load_tasks(path: Path | str) -> list[EvalTask]:
-    """Every task of a JSON Lines file, in order; refuses duplicate ids and an empty file."""
+    """Every task of a JSON Lines file, in order, its ``{file:...}`` placeholders read from the dataset's directory;
+    refuses duplicate ids and an empty file."""
     try:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         detail = exc.strerror if isinstance(exc, OSError) and exc.strerror else "not valid UTF-8 text"
         raise DatasetError(0, f"cannot read the dataset {path}: {detail}") from None
     tasks = [parse_task(raw, number) for number, raw in enumerate(text.splitlines(), start=1) if raw.strip()]
+    base = Path(path).parent
+    tasks = [replace(t, answer_prompt=inline_files(t.prompt, base, t.line)) if _FILE_REF.search(t.prompt) else t
+             for t in tasks]
     if not tasks:
         raise DatasetError(0, f"the dataset {path} has no tasks")
     seen: set[str] = set()
@@ -390,6 +423,22 @@ class AnswerReport:
         return mean is not None and mean >= min_score
 
 
+def kind_totals(rows: Sequence[TaskResult]) -> dict[str, Any]:
+    """The breakdown of one kind's rows (Phase 8 Req 18.3): score (an unanswered task scores 0), tokens, calls and
+    latency."""
+    scores = [r.score for r in rows if r.score is not None]
+    latencies = [r.answer.latency_ms for r in rows if r.answer.text is not None and r.answer.latency_ms is not None]
+    return {
+        "tasks": len(rows),
+        "answer_failures": sum(1 for r in rows if r.answer.text is None),
+        "mean_score": _mean(scores),
+        "mean_tokens": sum((r.answer.tokens for r in rows), Tokens()).total / len(rows),
+        "mean_llm_calls": sum(r.answer.llm_calls for r in rows) / len(rows),
+        "p50_latency_ms": percentile(latencies, 50),
+        "p95_latency_ms": percentile(latencies, 95),
+    }
+
+
 def summarize(results: Iterable[TaskResult], mode: str) -> AnswerReport:
     """The totals of a run (Req 2.8). Refuses an empty run."""
     rows = tuple(results)
@@ -410,6 +459,7 @@ def summarize(results: Iterable[TaskResult], mode: str) -> AnswerReport:
         "answer_failures": sum(1 for r in rows if r.answer.text is None),
         "mean_score": _mean(scores),
         "mean_score_by_kind": by_kind,
+        "by_kind": {kind: kind_totals([r for r in rows if r.task.kind == kind]) for kind in by_kind},
         "p50_latency_ms": percentile(latencies, 50),
         "p95_latency_ms": percentile(latencies, 95),
         "total_tokens": tokens.total,
@@ -436,6 +486,8 @@ __all__ = [
     "graded",
     "is_terminal",
     "judge_messages",
+    "inline_files",
+    "kind_totals",
     "load_tasks",
     "parse_task",
     "percentile",

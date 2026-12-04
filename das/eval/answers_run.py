@@ -65,7 +65,7 @@ def single_answerer(provider: LLMProvider, clock: Clock, today: date | None = No
     async def answer(task: EvalTask) -> Answer:
         begun = clock.monotonic()
         try:
-            completion = await provider.complete(system, [ChatMessage("user", task.prompt)], operation="job")
+            completion = await provider.complete(system, [ChatMessage("user", task.sent_prompt)], operation="job")
         except LLMError as exc:
             return Answer(None, "Failed", Tokens(), 1, None, f"completion failed: {exc}")
         latency = (clock.monotonic() - begun) * 1000
@@ -87,7 +87,7 @@ def das_answerer(
     async def answer(task: EvalTask) -> Answer:
         begun = clock.monotonic()
         try:
-            response = await client.post("/v1/requests", json={"prompt": task.prompt, **extra})
+            response = await client.post("/v1/requests", json={"prompt": task.sent_prompt, **extra})
         except httpx.HTTPError as exc:
             return Answer(None, "submit_failed", Tokens(), 0, None, f"submit failed: {type(exc).__name__}")
         if response.status_code in (401, 403):

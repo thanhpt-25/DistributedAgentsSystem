@@ -43,7 +43,7 @@ order is visible; they are planned in detail after task 4.
   - [x] 8.1 `direct` without an answer: a `direct` Job, the `answer` marker, `RunAnswer`, the answer call (Req 17.1 to 17.4)
   - [x] 8.2 `planner.triage_fast` (Req 17.5)
   - [x] 8.3 `gen_hard.py`, the fixtures and `hard.jsonl` (Req 18.1)
-  - [ ] 8.4 `{file:...}` inlining, the new kinds and up to 20 checks (Req 18.2, 18.3)
+  - [x] 8.4 `{file:...}` inlining, the new kinds and up to 20 checks (Req 18.2, 18.3)
   - [ ] 8.5 The eval stack: a Code_Worker and the calculator (Req 18.4)
   - [ ] 8.6 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
   - [ ] 8.7 Reruns and `docs/benchmarks/eval-hard/` (Req 18.5)

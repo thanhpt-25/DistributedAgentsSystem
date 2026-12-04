@@ -66,7 +66,7 @@ def test_parses_a_full_task() -> None:
         ({"prompt": "  "}, "prompt must be"),
         ({"capabilities": []}, "capabilities must be"),
         ({"capabilities": ["research", "research"]}, "capabilities must be"),
-        ({"rubric": []}, "rubric must be a list of 1 to 8"),
+        ({"rubric": []}, "rubric must be a list of 1 to 20"),
         ({"rubric": [{"id": "a", "check": "x", "weight": 1}] * 2}, "unique"),
         ({"rubric": [{"id": "a", "check": "x", "weight": 0}]}, "weight above 0"),
         ({"rubric": [{"id": "a", "check": "x", "weight": 11}]}, "at most 10"),
@@ -129,7 +129,7 @@ def test_the_checked_in_set_parses_and_has_the_planned_mix() -> None:
     tasks = load_tasks(DATASET)
     kinds = Counter(t.kind for t in tasks)
     assert 30 <= len(tasks) <= 50
-    assert set(kinds) == set(KINDS)
+    assert set(kinds) == set(KINDS[:4])  # the hard set (tests/eval/hard.jsonl) has the other four
     assert 8 <= kinds["simple"] <= 12 and 12 <= kinds["multi"] <= 18
     assert 8 <= kinds["analysis"] <= 12 and 4 <= kinds["time"] <= 6
     assert all(3 <= len(t.rubric) <= 6 for t in tasks)  # the brief's 3 to 6 checks
