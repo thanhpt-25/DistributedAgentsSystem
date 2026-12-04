@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 
 from das.codec.envelope import new_message
 from das.codec.message_codec import MessageCodec
-from das.manager.brief import GOAL_LIMIT, job_brief
+from das.manager.brief import FULL_GOAL_CHARS, job_brief
 from das.manager.machine import PublishDispatch
 from das.manager.planner import build_planning_prompt
 from das.models.plan import MAX_REQUIREMENT_LENGTH, JobPlan, PlannedJob
@@ -88,11 +88,11 @@ def test_the_planning_prompt_asks_for_requirements() -> None:
 
 
 def test_the_final_job_gets_every_requirement_and_the_whole_prompt() -> None:
-    long = "w" * (GOAL_LIMIT + 50)
+    long = "w" * (FULL_GOAL_CHARS + 50)
     final = job_brief(long, make_plan(), "research", 0.0, "c")
     assert final.requirements == ("answer the question", "give the year") and final.goal == long
     other = job_brief(long, make_plan(), "research", 0.0, "a")
-    assert other.requirements == ("give the year",) and len(other.goal) == GOAL_LIMIT
+    assert other.requirements == ("give the year",) and len(other.goal) == FULL_GOAL_CHARS
     assert job_brief(long, make_plan(), "research", 0.0, "b").requirements is None
     assert job_brief("q", make_plan(), "research", 0.0).requirements is None
 

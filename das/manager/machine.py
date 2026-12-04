@@ -403,7 +403,8 @@ class PublishDispatch:
             dependency_summaries=dict(self.dependency_summaries) if self.dependency_summaries else None,
             **(
                 {"goal": brief.goal, "plan_outline": brief.plan_outline, "role": brief.role, "now": brief.now,
-                 "requirements": list(brief.requirements) if brief.requirements else None}
+                 "requirements": list(brief.requirements) if brief.requirements else None,
+                 "request_text": brief.request_text}
                 if brief is not None
                 else {}
             ),

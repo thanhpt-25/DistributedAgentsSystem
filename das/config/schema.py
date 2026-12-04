@@ -752,6 +752,14 @@ class PlannerSettings(_Section):
     triage_fast: bool = False
 
 
+class BriefSettings(_Section):
+    """The Job brief (Phase 8 Req 19.2)."""
+
+    #: A prompt of at most this many characters is every Job's goal whole; a longer one is cut there, and the Worker
+    #: may read the rest with its ``read_request`` tool.
+    full_goal_chars: int = Field(default=32_000, ge=4_096, le=1_000_000)
+
+
 class ReviewConfig(_Section):
     """The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it."""
 
@@ -777,6 +785,8 @@ class AgentConfig(_Section):
     planner: PlannerSettings = Field(default_factory=PlannerSettings)
     #: Phase 8 Req 9.7: the review policy (Manager).
     review: ReviewConfig = Field(default_factory=ReviewConfig)
+    #: Phase 8 Req 19.2: the Job brief (Manager).
+    brief: BriefSettings = Field(default_factory=BriefSettings)
     worker: WorkerConfig | None = None
     #: Phase 7 Req 2: the HTTP transport's broker address and token, and the broker the Gateway serves (off by default).
     http: HttpConfig | None = None

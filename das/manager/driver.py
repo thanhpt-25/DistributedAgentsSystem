@@ -101,7 +101,7 @@ from das.clock import Clock, SystemClock
 from das.codec import new_message
 from das.llm.base import Completion
 from das.manager.attempts import AttemptHook
-from das.manager.brief import job_brief, job_requirements, utc_date
+from das.manager.brief import FULL_GOAL_CHARS, job_brief, job_requirements, utc_date
 from das.manager.final_result import build_final_result
 from das.manager.lease import HeldLeases, LeaseKeeper
 from das.manager.machine import (
@@ -256,6 +256,8 @@ class DriverDeps:
     reviewer: Reviewer | None = None
     #: Phase 8 Req 17.2: runs ``RunAnswer`` effects; ``None`` fails every direct Job's answer call.
     answerer: Answerer | None = None
+    #: Phase 8 Req 19.2: ``brief.full_goal_chars``, the prompt length a Job brief carries whole.
+    full_goal_chars: int = FULL_GOAL_CHARS
 
     def __post_init__(self) -> None:
         if self.tick_period <= 0:
@@ -952,7 +954,8 @@ class RequestDriver:
             # The envelope carries this Span's context, sampled or not (Req 6.4).
             snap = self._snap
             brief = (  # Phase 8 Req 5: built from the stored Request at every dispatch, never stored itself
-                job_brief(snap.prompt, snap.plan, effect.routing_cap, self._clock.now(), effect.job_id)
+                job_brief(snap.prompt, snap.plan, effect.routing_cap, self._clock.now(), effect.job_id,
+                          self.deps.full_goal_chars)
                 if snap is not None and snap.plan is not None
                 else None
             )

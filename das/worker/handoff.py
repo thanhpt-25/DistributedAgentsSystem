@@ -3,7 +3,8 @@ expand.
 
 ``split_summary`` moves a reply's closing ``<summary>`` block into the Job_Result's ``summary``. ``render_dependency``
 shows a dependency result in full when it fits ``handoff_bytes``, else its summary (or its first bytes and a cut
-marker) and a note. ``read_result_tool`` pages through the full text of this dispatch's dependencies only.
+marker) and a note. ``read_result_tool`` pages through the full text of this dispatch's dependencies only,
+``read_request_tool`` (Req 19.3) through the full text of its own Request.
 """
 
 from __future__ import annotations
@@ -33,6 +34,25 @@ READ_RESULT: Final = ToolSpec(
             "offset": {"type": "integer", "minimum": 0, "description": "Character offset to start at, 0 first"},
         },
         "required": ["job_id"],
+        "additionalProperties": False,
+    },
+)
+
+
+#: Phase 8 Req 19.3: characters ``read_request`` returns when no length is given, and the most it returns per call.
+REQUEST_PAGE: Final = 8_000
+REQUEST_PAGE_MAX: Final = 16_000
+
+READ_REQUEST: Final = ToolSpec(
+    "read_request",
+    "Read part of the full original request of this job, starting at a character offset.",
+    {
+        "type": "object",
+        "properties": {
+            "offset": {"type": "integer", "minimum": 0, "description": "Character offset to start at, 0 first"},
+            "length": {"type": "integer", "minimum": 1, "maximum": REQUEST_PAGE_MAX,
+                       "description": f"Characters to read, at most {REQUEST_PAGE_MAX} (default {REQUEST_PAGE})"},
+        },
         "additionalProperties": False,
     },
 )
@@ -108,12 +128,39 @@ def read_result_tool(dependency_results: Mapping[str, str]) -> Tool:
     return Tool(READ_RESULT, run)
 
 
+def _int_argument(arguments: dict[str, Any], name: str, default: int, lo: int, hi: int | None = None) -> int:
+    value = arguments.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int) or value < lo or (hi is not None and value > hi):
+        raise ToolError(f"{name} must be an integer from {lo}" + (f" to {hi}" if hi is not None else ""))
+    return value
+
+
+def read_request_tool(request_text: str) -> Tool:
+    """``read_request(offset, length)`` over this dispatch's own Request prompt (Req 19.3): no argument names a Request,
+    so no other one can be read."""
+    text = request_text
+
+    async def run(arguments: dict[str, Any]) -> str:
+        offset = _int_argument(arguments, "offset", 0, 0)
+        length = _int_argument(arguments, "length", REQUEST_PAGE, 1, REQUEST_PAGE_MAX)
+        page = text[offset:offset + length]
+        end = offset + len(page)
+        tail = f"\n[next offset {end} of {len(text)}]" if end < len(text) else f"\n[end of request, {len(text)}]"
+        return page + tail
+
+    return Tool(READ_REQUEST, run)
+
+
 __all__ = [
     "CUT_MARKER",
     "DEFAULT_HANDOFF_BYTES",
     "PAGE",
+    "READ_REQUEST",
     "READ_RESULT",
+    "REQUEST_PAGE",
+    "REQUEST_PAGE_MAX",
     "is_long",
+    "read_request_tool",
     "read_result_tool",
     "render_dependency",
     "split_summary",

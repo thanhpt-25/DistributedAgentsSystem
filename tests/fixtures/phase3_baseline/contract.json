@@ -1,6 +1,21 @@
 {
   "config_schema": {
     "$defs": {
+      "BriefSettings": {
+        "additionalProperties": false,
+        "description": "The Job brief (Phase 8 Req 19.2).",
+        "properties": {
+          "full_goal_chars": {
+            "default": 32000,
+            "maximum": 1000000,
+            "minimum": 4096,
+            "title": "Full Goal Chars",
+            "type": "integer"
+          }
+        },
+        "title": "BriefSettings",
+        "type": "object"
+      },
       "BucketsConfig": {
         "additionalProperties": false,
         "description": "Histogram bucket boundaries (Req 2.11). Shape is checked in :func:`cross_field_errors`.",
@@ -1788,6 +1803,9 @@
         "title": "Api Keys",
         "type": "array"
       },
+      "brief": {
+        "$ref": "#/$defs/BriefSettings"
+      },
       "client_limits": {
         "$ref": "#/$defs/ClientLimitsConfig"
       },
@@ -2004,6 +2022,7 @@
     "DAS__ADMIN_API_KEYS",
     "DAS__AGENT_ID",
     "DAS__API_KEYS",
+    "DAS__BRIEF__FULL_GOAL_CHARS",
     "DAS__CLIENT_LIMITS__ALLOW_INSECURE_WEBHOOKS",
     "DAS__CLIENT_LIMITS__DEFAULT__BURST",
     "DAS__CLIENT_LIMITS__DEFAULT__DEFAULT_BUDGET__MAX_COST",

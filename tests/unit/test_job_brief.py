@@ -15,7 +15,7 @@ from hypothesis import strategies as st
 from das.clock import SystemClock
 from das.codec.envelope import new_message
 from das.codec.message_codec import MessageCodec
-from das.manager.brief import CUT_MARK, GOAL_LIMIT, PURPOSE_LIMIT, job_brief, purpose, utc_date
+from das.manager.brief import PURPOSE_LIMIT, job_brief, purpose, utc_date
 from das.manager.driver import DriverDeps, DriverOutcome
 from das.manager.planner import build_planning_prompt, build_replan_prompt
 from das.manager.summarizer import build_summary_input
@@ -55,11 +55,13 @@ def test_the_date_is_utc_not_local() -> None:
     assert utc_date(datetime(2026, 12, 4, 0, 0, tzinfo=UTC).timestamp()) == "2026-12-04"
 
 
-@given(st.text(max_size=3 * GOAL_LIMIT), st.text(min_size=1, max_size=400))
-def test_goal_and_purpose_are_bounded_and_marked_when_cut(prompt: str, instruction: str) -> None:
-    goal = job_brief(prompt, PLAN, "r", DEC_3).goal
-    assert len(goal) <= GOAL_LIMIT
-    assert goal == prompt if len(prompt) <= GOAL_LIMIT else goal.endswith(CUT_MARK)
+@given(st.text(max_size=3 * 64), st.text(min_size=1, max_size=400))
+def test_goal_and_purpose_are_bounded_and_a_cut_goal_carries_the_whole_request(prompt: str, instruction: str) -> None:
+    """Phase 8 Req 19.2: the goal is the prompt up to ``full_goal_chars``; past it, its start, and the whole prompt
+    travels as ``request_text``."""
+    brief = job_brief(prompt, PLAN, "r", DEC_3, full_goal_chars=64)
+    assert brief.goal == prompt[:64] and len(brief.goal) <= 64
+    assert brief.request_text == (prompt if len(prompt) > 64 else None)
     assert len(purpose(instruction)) <= PURPOSE_LIMIT
 
 

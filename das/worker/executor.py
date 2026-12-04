@@ -28,6 +28,7 @@ from das.tools.types import ToolSpec, Turn
 from das.worker.handoff import (
     DEFAULT_HANDOFF_BYTES,
     is_long,
+    read_request_tool,
     read_result_tool,
     render_dependency,
     split_summary,
@@ -48,7 +49,21 @@ SYSTEM_PROMPT = (
 )
 
 
-def build_brief(job: JobDispatchPayload) -> str | None:
+def request_note(job: JobDispatchPayload, can_read_request: bool) -> str | None:
+    """What the brief says when the goal is cut (Phase 8 Req 19.3): the length, the part shown, and how to read more."""
+    if not job.request_text or job.goal is None or len(job.goal) >= len(job.request_text):
+        return None
+    how = (
+        "call read_request with an offset and a length to read any part of it"
+        if can_read_request
+        else "only this part is available"
+    )
+    return (
+        f"[The overall request is {len(job.request_text)} characters; above are its first {len(job.goal)}; {how}.]"
+    )
+
+
+def build_brief(job: JobDispatchPayload, can_read_request: bool = False) -> str | None:
     """The Job brief (Phase 8 Req 5) as a context block, or ``None`` for a dispatch that carries none."""
     lines: list[str] = []
     if job.now:
@@ -56,7 +71,9 @@ def build_brief(job: JobDispatchPayload) -> str | None:
     if job.role:
         lines.append(f"Your role: {job.role}")
     if job.goal:
-        lines.append(f"Overall request (for context; do only your own job):\n{job.goal}")
+        note = request_note(job, can_read_request)
+        goal = job.goal + (f"\n{note}" if note else "")
+        lines.append(f"Overall request (for context; do only your own job):\n{goal}")
     if job.plan_outline:
         steps = "\n".join(
             f"- {jid}: {text}" + (" (this job)" if jid == job.job_id else "")
@@ -69,14 +86,16 @@ def build_brief(job: JobDispatchPayload) -> str | None:
     return "Context:\n" + "\n\n".join(lines) if lines else None
 
 
-def build_user_message(job: JobDispatchPayload, handoff_bytes: int | None = None, can_read: bool = False) -> str:
+def build_user_message(
+    job: JobDispatchPayload, handoff_bytes: int | None = None, can_read: bool = False, can_read_request: bool = False
+) -> str:
     """The brief when there is one, then the instruction and every dependency result, labelled by its Job_ID (5.4).
 
     With ``handoff_bytes`` (Phase 8 Req 11), a longer dependency result is shown shortened (``can_read``: the
     ``read_result`` tool is offered), and a Job that is not a Structured_Job is asked to end a long result with a
     summary.
     """
-    brief = build_brief(job)
+    brief = build_brief(job, can_read_request)
     parts = ([brief] if brief else []) + [f"Instruction:\n{job.instruction}"]
     if job.review_feedback:  # Phase 8 Req 9.12
         parts.append(
@@ -226,11 +245,14 @@ class JobExecutor:
                 return self._result(job, "Failed", start, error=f"output_schema_invalid: {reason}")
 
         reader = self._reader(job)
-        messages = [
-            ChatMessage(role="user", content=build_user_message(job, self._handoff_bytes, can_read=reader is not None))
-        ]
+        request_reader = self._request_reader(job)  # Phase 8 Req 19.3
+        content = build_user_message(
+            job, self._handoff_bytes, can_read=reader is not None, can_read_request=request_reader is not None
+        )
+        messages = [ChatMessage(role="user", content=content)]
         limit = self.output_limit(job)
-        call = asyncio.create_task(self._complete(job, messages, model, limit, reader))
+        readers = tuple(r for r in (reader, request_reader) if r is not None)
+        call = asyncio.create_task(self._complete(job, messages, model, limit, readers))
         cancelled = asyncio.create_task(cancel.wait())
         try:
             try:
@@ -291,6 +313,12 @@ class JobExecutor:
             return None
         return read_result_tool(job.dependency_results)
 
+    def _request_reader(self, job: JobDispatchPayload) -> Tool | None:
+        """``read_request`` when the dispatch carries the whole Request and the provider can call tools (Req 19.3)."""
+        if not job.request_text or not self._provider.supports_tools:
+            return None
+        return read_request_tool(job.request_text)
+
     def output_limit(self, job: JobDispatchPayload) -> int | None:
         """This attempt's output token limit: ``None`` (the provider's own) unless the previous attempt was cut off,
         then twice the provider's, at most :data:`MAX_OUTPUT_TOKENS` (Phase 8 Req 9.2)."""
@@ -304,7 +332,7 @@ class JobExecutor:
         messages: list[ChatMessage],
         model: str | None = None,
         limit: int | None = None,
-        reader: Tool | None = None,
+        readers: tuple[Tool, ...] = (),
     ) -> Completion:
         """One completion, or for a Structured_Job up to two (Req 1.4 to 1.7).
 
@@ -316,10 +344,11 @@ class JobExecutor:
         other Job is the single completion of Phase 5.
         """
         specs = self._tools.specs_for(job.required_capabilities) if self._tools is not None else ()
-        if reader is not None:  # Phase 8 Req 11.5: this dispatch's own loop, with read_result beside the Job's tools
-            registry = ToolRegistry([*(self._tools.tools if self._tools is not None else ()), reader])
+        if readers:  # Phase 8 Req 11.5, 19.3: this dispatch's own loop, its readers beside the Job's tools
+            registry = ToolRegistry([*(self._tools.tools if self._tools is not None else ()), *readers])
             loop = ToolLoop(self._provider, registry, observer=self._tool_observer, **self._tool_limits)
-            return await self._complete_with_tools(job, messages, (*specs, reader.spec), model, limit, loop)
+            reader_specs = tuple(r.spec for r in readers)
+            return await self._complete_with_tools(job, messages, (*specs, *reader_specs), model, limit, loop)
         if specs:
             return await self._complete_with_tools(job, messages, specs, model, limit)
         first = await self._provider.complete(
