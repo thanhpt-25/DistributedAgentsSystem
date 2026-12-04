@@ -84,7 +84,11 @@ __all__ = [
     "TIMER_PUBLISH",
     "TIMER_RETRY",
     "TIMER_REVIEW",
+    "TIMER_ANSWER",
+    "MANAGER_WORKER",
     "REVIEW_FAILED",
+    "AnswerReady",
+    "RunAnswer",
     "ReviewVerdict",
     "RunReview",
     "CancelObserved",
@@ -123,6 +127,9 @@ TIMER_RETRY: Final = "retry"
 TIMER_PUBLISH: Final = "publish"
 TIMER_CAPABILITY_WAIT: Final = "capwait"
 TIMER_REVIEW: Final = "review"  # Phase 8 Req 9.9: a verdict is pending
+TIMER_ANSWER: Final = "answer"  # Phase 8 Req 17.2: the Manager's answer call for a direct Job is pending
+#: The ``worker_id`` of a result the Manager's answer call wrote (Phase 8 Req 17.2).
+MANAGER_WORKER: Final = "manager"
 
 # One publish plus 3 retries (Req 4.8).
 MAX_PUBLISH_ATTEMPTS: Final = 4
@@ -165,6 +172,8 @@ class MachineConfig:
     review: ReviewPolicy = "off"
     #: Phase 8 Req 9.15: a review marker with no verdict after this long asks for the review again.
     review_retry_delay: float = 30.0
+    #: Phase 8 Req 17.2: an answer marker with no reply after this long makes the call again.
+    answer_retry_delay: float = 600.0
 
     def __post_init__(self) -> None:
         if self.max_attempts < 1:
@@ -243,12 +252,7 @@ class RequestSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class PlanCommitted:
-    """The Job_Plan was committed (all Jobs Waiting); dispatch the roots.
-
-    ``direct_answer`` (Phase 8 Req 14.2): the Planner answered a one-step request itself; it is applied as the result
-    of attempt 1 of the plan's one final Job instead of dispatching it."""
-
-    direct_answer: str | None = None
+    """The Job_Plan was committed (all Jobs Waiting); dispatch the roots."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,8 +334,23 @@ class ReviewVerdict:
     usage: UsageRecord | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class AnswerReady:
+    """The Manager's answer call for attempt ``attempt`` of a direct Job returned (Phase 8 Req 17.2, 17.3).
+
+    ``content`` is the reply, ``None`` when the call failed (``error`` says why); ``usage`` is the call's Usage_Record
+    (operation ``answer``), ``None`` when no completion came back."""
+
+    job_id: str
+    attempt: int
+    content: str | None
+    usage: UsageRecord | None = None
+    error: str | None = None
+
+
 Event = (
     PlanCommitted
+    | AnswerReady
     | Tick
     | JobResultReceived
     | PublishConfirmed
@@ -458,8 +477,21 @@ class RunReview:
     content: str
 
 
+@dataclass(frozen=True, slots=True)
+class RunAnswer:
+    """Make the Manager's answer call for attempt ``attempt`` of a direct Job (Phase 8 Req 17.2, 17.4); the driver
+    answers with ``AnswerReady``. ``feedback`` and ``previous`` are the reviewer's feedback and the answer it sent
+    back, on a rework."""
+
+    job_id: str
+    attempt: int
+    feedback: str | None = None
+    previous: str | None = None
+
+
 Effect = (
     PublishDispatch
+    | RunAnswer
     | PublishDeadLetter
     | SendCancel
     | ScheduleTimer
@@ -667,8 +699,14 @@ class _Work:
     # -- dispatch
 
     def try_dispatch(self, job_id: str) -> bool:
-        """Emit ``PublishDispatch`` for a Ready Job if a routing Capability exists."""
+        """Emit ``PublishDispatch`` for a Ready Job if a routing Capability exists; a direct Job instead gets its
+        ``answer`` marker and a ``RunAnswer`` (Phase 8 Req 17.2), with no Worker and no Capability."""
         record = self.jobs[job_id]
+        if record.job.direct:
+            self.add_timer(TIMER_ANSWER, job_id, record.attempt, self.now + self.cfg.answer_retry_delay)
+            self.effects.append(_answer_effect(record, self.results))
+            self.dispatched.add(job_id)
+            return True
         cap = choose_routing_capability(record.job.capabilities, self.ctx.agents)
         if cap is None:
             return False
@@ -763,6 +801,13 @@ def _dispatch_effect(
     )
 
 
+def _answer_effect(record: JobRecord, results: Mapping[tuple[str, int], JobResultPayload]) -> RunAnswer:
+    """The call for the Job's current attempt; on a rework, with the feedback and the answer sent back (Req 17.4)."""
+    previous = results.get((record.job.job_id, record.attempt - 1)) if record.review_feedback else None
+    return RunAnswer(record.job.job_id, record.attempt, record.review_feedback,
+                     previous.content if previous is not None else None)
+
+
 def _review_effect(record: JobRecord, content: str) -> RunReview:
     job = record.job
     return RunReview(
@@ -793,8 +838,10 @@ def _job_usage(result: JobResultPayload, llm_meta: Mapping[str, str] | None) -> 
 
 
 def _on_result(
-    w: _Work, result: JobResultPayload, llm_meta: Mapping[str, str] | None = None
+    w: _Work, result: JobResultPayload, llm_meta: Mapping[str, str] | None = None,
+    usage: tuple[UsageRecord, ...] | None = None,
 ) -> None:
+    """Apply a Job_Result; ``usage`` replaces the ``job`` Usage_Record (the Manager's answer call, Req 17.3)."""
     record = w.jobs.get(result.job_id)
     if record is None or result.request_id != w.snap.request_id:
         return
@@ -808,7 +855,7 @@ def _on_result(
     w.results[key] = result
     w.new_results.append(result)
     # Only accepted results produce usage (Req 9.2, 9.5, 13.10).
-    w.new_usage.append(_job_usage(result, llm_meta))
+    w.new_usage.extend(usage if usage is not None else (_job_usage(result, llm_meta),))
     w.remove_job_timers(job_id)  # pending publish / capability-wait timers of this attempt
 
     if result.status == "Succeeded":
@@ -854,33 +901,23 @@ def _on_result(
             w.add_timer(TIMER_RETRY, job_id, result.attempt, w.now + delay)
 
 
-#: The ``worker_id`` of a result the Planner wrote (Phase 8 Req 14.2).
-PLANNER_WORKER: Final = "planner"
-
-
-def _on_direct(w: _Work, answer: str) -> None:
-    """Apply the Planner's answer as the Succeeded result of attempt 1 of the plan's one final root Job (Req 14.2).
-
-    No ``job`` Usage_Record: the planning call's usage is already stored. The Job is reviewed like any result, and a
-    Job that is no longer Waiting (a takeover, a duplicate event) is left alone.
-    """
-    plan = w.snap.plan
-    assert plan is not None
-    job = plan.jobs[0] if len(plan.jobs) == 1 else None
-    record = w.jobs.get(job.job_id) if job is not None else None
-    if job is None or record is None or not job.final or job.depends_on or record.state is not JobState.WAITING:
-        return
+def _on_answer(w: _Work, event: AnswerReady) -> None:
+    """Apply the answer call's reply (Phase 8 Req 17.2, 17.3): only while the attempt's marker exists, which it
+    removes; the reply then goes the way of any Job_Result, with the ``answer`` Usage_Record."""
+    key = TimerKey(TIMER_ANSWER, event.job_id, event.attempt)
+    record = w.jobs.get(event.job_id)
+    if key not in w.timers or record is None or record.attempt != event.attempt or record.state is not JobState.READY:
+        return  # duplicate or stale reply
+    w.remove_timer(key)
+    ok = event.content is not None and bool(event.content.strip())
     result = JobResultPayload(
-        request_id=w.snap.request_id, job_id=job.job_id, attempt=1, worker_id=PLANNER_WORKER, status="Succeeded",
-        content=answer, usage=TokenUsage.zero(), duration_ms=0,
+        request_id=w.snap.request_id, job_id=event.job_id, attempt=event.attempt, worker_id=MANAGER_WORKER,
+        status="Succeeded" if ok else "Failed", content=event.content if ok and event.content else "",
+        error=None if ok else (event.error or "empty answer"),
+        usage=event.usage.usage if event.usage is not None else TokenUsage.zero(), duration_ms=0,
     )
-    w.results[(job.job_id, 1)] = result
-    w.new_results.append(result)
-    if w.reviewed(job.job_id) and w.budget_kind() is None:
-        ready = w.update(job.job_id, state=JobState.READY, attempt=1, ready_since=w.now, worker_id=PLANNER_WORKER)
-        w.request_review(ready, answer)
-    else:
-        w.update(job.job_id, state=JobState.SUCCEEDED, attempt=1, worker_id=PLANNER_WORKER, reason=None)
+    usage = (event.usage.model_copy(update={"job_id": event.job_id, "attempt": event.attempt}),) if event.usage else ()
+    _on_result(w, result, usage=usage)
 
 
 def _publish_outstanding(w: _Work, record: JobRecord) -> bool:
@@ -931,6 +968,16 @@ def _on_timer(w: _Work, event: TimerFired) -> None:
         result = w.results.get((event.job_id, event.attempt))
         if w.budget_kind() is None and result is not None and record.attempt == event.attempt:
             w.request_review(record, result.content)
+        return
+    if event.kind == TIMER_ANSWER:
+        # Phase 8 Req 17.2: no reply came; call again, or in budget-stop mode end the Job.
+        if record.attempt != event.attempt or record.state is not JobState.READY:
+            w.remove_timer(key)
+        elif w.budget_kind() is not None:
+            w.fail(event.job_id, BUDGET_EXCEEDED)
+        else:
+            w.add_timer(TIMER_ANSWER, event.job_id, event.attempt, w.now + w.cfg.answer_retry_delay)
+            w.effects.append(_answer_effect(record, w.results))
         return
     w.remove_timer(key)
     if record.attempt != event.attempt:
@@ -1196,8 +1243,8 @@ def step(snapshot: RequestSnapshot, event: Event, ctx: StepContext) -> Decision:
             _on_unacked_exhausted(w, event)
         case ReviewVerdict():
             _on_review(w, event)
-        case PlanCommitted(direct_answer=str() as answer):
-            _on_direct(w, answer)
+        case AnswerReady():
+            _on_answer(w, event)
         case PlanCommitted() | Tick():
             pass
         case _:
@@ -1235,9 +1282,13 @@ def resume(snapshot: RequestSnapshot, agents: Iterable[AgentRecord] = ()) -> lis
         result = snapshot.results.get((key.job_id, key.attempt))
         if record is not None and result is not None and record.attempt == key.attempt:
             effects.append(_review_effect(record, result.content))
+    for key in sorted((k for k in timer_keys if k.kind == TIMER_ANSWER), key=lambda k: k.member):  # Req 17.2
+        record = snapshot.jobs.get(key.job_id)
+        if record is not None and record.attempt == key.attempt and record.state is JobState.READY:
+            effects.append(_answer_effect(record, snapshot.results))
     for job_id in snapshot.plan.job_ids():
         record = snapshot.jobs.get(job_id)
-        if record is None or not _in_flight(record, snapshot.results):
+        if record is None or not _in_flight(record, snapshot.results) or record.job.direct:
             continue
         if record.state is JobState.READY and (
             TimerKey(TIMER_PUBLISH, job_id, record.attempt) in timer_keys

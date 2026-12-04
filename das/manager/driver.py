@@ -108,6 +108,7 @@ from das.manager.machine import (
     BUDGET_UNENFORCEABLE,
     NO_SUCCESS_ERROR,
     TIMER_CAPABILITY_WAIT,
+    AnswerReady,
     CancelObserved,
     Effect,
     Event,
@@ -122,6 +123,7 @@ from das.manager.machine import (
     ReplayRequested,
     RequestSnapshot,
     ReviewVerdict,
+    RunAnswer,
     RunReview,
     RunSummarizer,
     ScheduleTimer,
@@ -145,6 +147,7 @@ from das.manager.planner import (
     PlannerConfig,
     PlanRejected,
 )
+from das.manager.answerer import Answerer
 from das.manager.reviewer import ReviewContext, Reviewer
 from das.manager.routing import choose_routing_capability
 from das.manager.summarizer import SummarizationFailed, Summarizer
@@ -251,6 +254,8 @@ class DriverDeps:
     price_table: PriceTable | None = None
     #: Phase 8 Req 9.9: runs ``RunReview`` effects; ``None`` answers every review with verdict ``error``.
     reviewer: Reviewer | None = None
+    #: Phase 8 Req 17.2: runs ``RunAnswer`` effects; ``None`` fails every direct Job's answer call.
+    answerer: Answerer | None = None
 
     def __post_init__(self) -> None:
         if self.tick_period <= 0:
@@ -563,7 +568,7 @@ class RequestDriver:
         log.info("plan_committed", jobs=len(outcome.plan.jobs), attempts=outcome.attempts)
         assert self._snap is not None
         if result.ok:
-            await self._start_events([(PlanCommitted(outcome.direct_answer), None)])
+            await self._start_events([(PlanCommitted(), None)])
         else:  # INVALID_STATE: already Running (committed by an earlier owner)
             await self._start_events([], resume(self._snap, self._agents))
 
@@ -867,6 +872,7 @@ class RequestDriver:
         follow: list[Event] = []
         cancels: list[SendCancel] = []
         reviews: dict[tuple[str, int], RunReview] = {}
+        answers: dict[tuple[str, int], RunAnswer] = {}
         if effects:
             await self._check_release()  # no new dispatch once a release is requested
         for effect in effects:
@@ -881,6 +887,8 @@ class RequestDriver:
                     pass  # persisted timers drive wakeups (see _next_wait/_fire_timers)
                 case RunReview():
                     reviews.setdefault((effect.job_id, effect.attempt), effect)  # one call per (job, attempt)
+                case RunAnswer():
+                    answers.setdefault((effect.job_id, effect.attempt), effect)
                 case RunSummarizer() | FinalizeFailed():
                     if self._finish is None:
                         self._finish = effect
@@ -888,7 +896,20 @@ class RequestDriver:
             await self._send_cancels(cancels)
         if reviews:
             follow.extend(await asyncio.gather(*(self._review(r) for r in reviews.values())))
+        if answers:
+            follow.extend(await asyncio.gather(*(self._answer(a) for a in answers.values())))
         return follow
+
+    async def _answer(self, effect: RunAnswer) -> AnswerReady:
+        """One answer call for a direct Job (Phase 8 Req 17.2, 17.3); a missing answerer is a failed call."""
+        answerer = self.deps.answerer
+        snap = self._snap
+        with bind_job(self.rid, effect.job_id):
+            if answerer is None or snap is None:
+                return AnswerReady(effect.job_id, effect.attempt, None, error="no answerer configured")
+            outcome = await answerer.answer(snap.prompt, utc_date(self._clock.now()), effect.feedback, effect.previous)
+            log.info("job_answered", attempt=effect.attempt, ok=outcome.content is not None)
+            return AnswerReady(effect.job_id, effect.attempt, outcome.content, outcome.usage, outcome.error)
 
     def _review_context(self, job_id: str) -> ReviewContext | None:
         """The Request, today's date and, for the final Job, its requirements (Phase 8 Req 13.4); built at call time

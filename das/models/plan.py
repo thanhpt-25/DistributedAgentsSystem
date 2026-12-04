@@ -33,6 +33,9 @@ class PlannedJob(WithOutputSchema):
     done_when: list[str] | None = None
     #: The 1-based numbers of the plan's requirements this Job serves (Phase 8 Req 13.1).
     serves: list[int] | None = None
+    #: Phase 8 Req 17.1: the Manager answers this Job itself with one plain completion; no Worker runs it. Set only
+    #: by triage, never by a Planner reply (the plan schema has no such key).
+    direct: bool = False
 
     @model_serializer(mode="wrap")
     def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -46,6 +49,8 @@ class PlannedJob(WithOutputSchema):
             data.pop("done_when", None)
         if data.get("serves") is None:
             data.pop("serves", None)
+        if not data.get("direct"):
+            data.pop("direct", None)
         return data
 
 

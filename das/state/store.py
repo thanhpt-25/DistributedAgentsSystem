@@ -984,8 +984,9 @@ class StateStore:
         usage_pairs: list[list[str]] = []
         removed = {t.member for t in batch.timers_remove}
         for rec in batch.usage:
-            if rec.operation not in ("job", "review") or rec.job_id is None or rec.attempt is None:
-                raise ValueError("apply_transition usage must be job or review UsageRecords with job_id/attempt")
+            # An answer (Phase 8 Req 17.2) is the result of a direct Job: keyed and counted like a Job's usage.
+            if rec.operation not in ("job", "review", "answer") or rec.job_id is None or rec.attempt is None:
+                raise ValueError("apply_transition usage must be job, review or answer records with job_id/attempt")
             if rec.operation == "review":
                 # Counted only when this batch removes the review marker (Phase 8 Req 9.12).
                 member = TimerKey("review", rec.job_id, rec.attempt).member

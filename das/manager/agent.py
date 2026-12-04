@@ -91,6 +91,7 @@ from das.manager.lease import HeldLeases
 from das.manager.machine import MachineConfig
 from das.manager.planner import Planner, PlannerConfig
 from das.manager.retention import IndexBackfill, RetentionSweeper, TenantIndexBackfill
+from das.manager.answerer import Answerer
 from das.manager.reviewer import Reviewer
 from das.manager.samplers import QueueDepthSampler, RegistryGauges
 from das.manager.summarizer import SUMMARIZER_CALL_TIMEOUT, Summarizer
@@ -227,6 +228,7 @@ class ManagerSettings:
                 planning_retries=int(limits.planning_retries),
                 max_replans=int(limits.max_replans),  # Phase 6 Req 3.1
                 triage=bool(config.planner.triage),  # Phase 8 Req 10
+                triage_fast=bool(config.planner.triage_fast),  # Phase 8 Req 17.5
             ),
             machine_config=dataclasses.replace(
                 MachineConfig.from_limits(limits), review=config.review.policy  # Phase 8 Req 9.7
@@ -300,6 +302,7 @@ class ManagerAgent:
             tracer=self.tracer,
             price_table=settings.price_table,  # Phase 4 Req 5.5-5.7
             reviewer=Reviewer(review_llm) if (review_llm := llm or getattr(planner, "_llm", None)) else None,
+            answerer=Answerer(review_llm) if review_llm else None,  # Phase 8 Req 17.2
         )
         if tweak_deps is not None:
             deps = tweak_deps(deps)

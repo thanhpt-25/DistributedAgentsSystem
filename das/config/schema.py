@@ -748,6 +748,8 @@ class PlannerSettings(_Section):
 
     #: The Planner may answer a one-step request with ``{"mode": "single", ...}``; false keeps the P1 prompt.
     triage: bool = True
+    #: Phase 8 Req 17.5: with triage, a prompt under 300 characters skips the planning call and is answered directly.
+    triage_fast: bool = False
 
 
 class ReviewConfig(_Section):

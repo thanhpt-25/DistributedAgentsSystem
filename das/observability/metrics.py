@@ -50,7 +50,7 @@ BucketsKey = Literal["http", "duration", "attempts"]
 
 # --- Bounded_Label_Value types (Req 5.2) -------------------------------------------------
 
-LLMOperation = Literal["plan", "summarize", "job", "review"]
+LLMOperation = Literal["plan", "summarize", "job", "review", "answer"]
 #: Verdicts of the reviewer (Phase 8 Req 9.16).
 ReviewVerdict = Literal["pass", "rework", "fail", "error"]
 LLMOutcome = Literal["success", "rate_limited", "transient_error", "timeout", "non_transient_error"]

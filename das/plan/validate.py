@@ -226,6 +226,9 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
         jid = job.get("job_id") if isinstance(job.get("job_id"), str) else None
         label = repr(jid) if jid is not None else "<unnamed>"
 
+        if "direct" in job:  # Phase 8 Req 17.1: only triage makes a direct Job; the plan schema has no such key
+            issues.append(CheckIssue(CheckFailure.SCHEMA, f"job {label}: unknown key 'direct'", jid))
+
         instruction = job.get("instruction")
         # Whitespace-only passes the schema (minLength 1) but is still blank; empty and
         # over-long strings are already reported by the schema mapping.

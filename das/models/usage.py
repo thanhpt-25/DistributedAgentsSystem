@@ -9,7 +9,7 @@ from pydantic import Field
 from das.models.base import DasModel
 from das.models.results import TokenUsage
 
-LLMOperation = Literal["plan", "summarize", "job", "review"]
+LLMOperation = Literal["plan", "summarize", "job", "review", "answer"]
 #: The operations every usage summary lists; ``review`` (Phase 8 Req 9.13) is listed only when a Request has one.
 LLM_OPERATIONS: tuple[LLMOperation, ...] = ("plan", "job", "summarize")
 

@@ -970,6 +970,11 @@
             "default": true,
             "title": "Triage",
             "type": "boolean"
+          },
+          "triage_fast": {
+            "default": false,
+            "title": "Triage Fast",
+            "type": "boolean"
           }
         },
         "title": "PlannerSettings",
@@ -2074,6 +2079,7 @@
     "DAS__METRICS__LABEL_LIMITS__TENANT",
     "DAS__METRICS__QUEUE_SAMPLE_INTERVAL",
     "DAS__PLANNER__TRIAGE",
+    "DAS__PLANNER__TRIAGE_FAST",
     "DAS__PRICING__CURRENCY",
     "DAS__PRICING__MODELS",
     "DAS__RABBITMQ__MANAGEMENT_URL",
@@ -2908,6 +2914,7 @@
     {
       "allowed": {
         "operation": [
+          "answer",
           "job",
           "plan",
           "review",
@@ -2927,6 +2934,7 @@
     {
       "allowed": {
         "operation": [
+          "answer",
           "job",
           "plan",
           "review",
@@ -2977,6 +2985,7 @@
     {
       "allowed": {
         "operation": [
+          "answer",
           "job",
           "plan",
           "review",
@@ -3000,6 +3009,7 @@
           "output"
         ],
         "operation": [
+          "answer",
           "job",
           "plan",
           "review",

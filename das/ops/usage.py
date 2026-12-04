@@ -109,7 +109,7 @@ def summarize_usage(
         if acc is None:
             acc = by_model[key] = _Acc()
         acc.add(u)
-        if record.operation == "job" and record.job_id in by_job:
+        if record.operation in ("job", "answer") and record.job_id in by_job:  # an answer is a direct Job's cost
             by_job[record.job_id].add(u)
     return TokenUsageSummary(
         total=total.freeze(),

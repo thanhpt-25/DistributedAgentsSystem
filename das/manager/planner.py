@@ -36,7 +36,7 @@ from das.models.usage import LLMOperation, UsageRecord
 from das.plan.codec import plan_json_schema_text
 from das.observability import get_logger
 from das.plan.replan import ReplanContext, job_definition, replan_issues
-from das.plan.triage import Triaged, single_plan
+from das.plan.triage import direct_plan, single_plan
 from das.plan.validate import (
     MAX_MAX_JOBS,
     MIN_MAX_JOBS,
@@ -47,6 +47,8 @@ from das.plan.validate import (
 
 log = get_logger("das.manager.planner")
 
+#: Phase 8 Req 17.5: prompts shorter than this go straight to the direct answer when ``triage_fast`` is set.
+TRIAGE_FAST_CHARS: Final = 300
 MIN_PLANNING_RETRIES: Final = 0
 MAX_PLANNING_RETRIES: Final = 5
 MIN_MAX_REPLANS: Final = 0
@@ -89,6 +91,9 @@ class PlannerConfig:
     max_replans: int = 0
     #: Phase 8 Req 10: the Planner may answer a one-step request with ``{"mode": "single", "capability": ...}``.
     triage: bool = True
+    #: Phase 8 Req 17.5: with ``triage``, a prompt shorter than :data:`TRIAGE_FAST_CHARS` skips the planning call and
+    #: is answered directly. Off by default.
+    triage_fast: bool = False
 
     def __post_init__(self) -> None:
         for name, value, lo, hi in (
@@ -115,8 +120,6 @@ class PlanAccepted:
     attempts: int
     usage: TokenUsage
     usages: tuple[UsageRecord, ...] = ()
-    #: Phase 8 Req 14.2: the Planner's own answer to a one-step request, applied as the one Job's result.
-    direct_answer: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,10 +202,9 @@ def capability_lines(capabilities: frozenset[str], descriptions: Mapping[str, st
 
 TRIAGE_RULE: Final = (
     "\nOne-step requests: when the request can be answered well in a single step (a factual question, a short "
-    "explanation, a calculation, a small rewrite or fix), do not plan. If you can answer it yourself now, with no "
-    "tools and no code to run, reply instead with exactly "
-    '{"mode": "direct", "answer": "<the complete answer, as the user should read it>"}; check it against today\'s '
-    "date when it involves dates. If it needs a worker capability (tools, running code), reply instead with exactly "
+    "explanation, a calculation, a small rewrite or fix), do not plan. If it can be answered in one reply with no "
+    'tools and no code to run, reply instead with exactly {"mode": "direct"} and nothing else; the request is then '
+    "answered in one call. If it needs a worker capability (tools, running code), reply instead with exactly "
     '{"mode": "single", "capability": "<one advertised capability>"}; that worker then gets the request as written '
     "and its answer goes to the user. Plan jobs when the request has distinct parts, needs different capabilities, "
     "or asks for a deliverable built from several pieces.\n"
@@ -344,6 +346,9 @@ class Planner:
         advertised = frozenset(capabilities)
         if not advertised:
             return NoCapabilities()
+        if cfg.triage and cfg.triage_fast and len(prompt) < TRIAGE_FAST_CHARS:  # Phase 8 Req 17.5
+            log.info("request_triaged", mode="direct", fast=True)
+            return PlanAccepted(direct_plan(advertised), 0, TokenUsage.zero())
         return await self._converse(
             build_planning_prompt(prompt, advertised, cfg.max_jobs, today, descriptions, cfg.triage),
             advertised,
@@ -392,7 +397,7 @@ class Planner:
         cfg: PlannerConfig,
         on_attempt: AttemptHook,
         extra_issues: Callable[[JobPlan], list[CheckIssue]] | None,
-        single: Callable[[str], JobPlan | Triaged | tuple[CheckIssue, ...] | None] | None = None,
+        single: Callable[[str], JobPlan | tuple[CheckIssue, ...] | None] | None = None,
     ) -> PlanOutcome:
         """The attempts: ask, validate (``allowed`` Capabilities, then ``extra_issues``), correct, up to the limit."""
         messages: list[ChatMessage] = [ChatMessage("user", first_message)]
@@ -409,11 +414,10 @@ class Planner:
                 usage = _add_usage(usage, reply.usage)
                 usages.append(usage_record(self._llm, "plan", reply))
                 triaged = single(reply.content) if single is not None else None  # Phase 8 Req 10.2, 10.3
-                if isinstance(triaged, Triaged):  # Phase 8 Req 14.2
-                    log.info("request_triaged", mode="direct")
-                    return PlanAccepted(triaged.plan, attempt, usage, tuple(usages), triaged.answer)
                 if isinstance(triaged, JobPlan):
-                    log.info("request_triaged", mode="single", capability=triaged.jobs[0].capabilities[0])
+                    job = triaged.jobs[0]
+                    log.info("request_triaged", mode="direct" if job.direct else "single",
+                             capability=job.capabilities[0])
                     return PlanAccepted(triaged, attempt, usage, tuple(usages))
                 result = validate_plan_text(reply.content, allowed, cfg.max_jobs)
                 found = result.issues if triaged is None else triaged
