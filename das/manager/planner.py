@@ -49,6 +49,10 @@ log = get_logger("das.manager.planner")
 
 #: Phase 8 Req 17.5: prompts shorter than this go straight to the direct answer when ``triage_fast`` is set.
 TRIAGE_FAST_CHARS: Final = 300
+#: Phase 8 Req 19.4: with ``triage_excerpt``, the first planning call for a prompt longer than ``TRIAGE_EXCERPT_MIN``
+#: shows its first and last ``TRIAGE_EXCERPT_CHARS`` characters only.
+TRIAGE_EXCERPT_CHARS: Final = 4_000
+TRIAGE_EXCERPT_MIN: Final = 12_000
 MIN_PLANNING_RETRIES: Final = 0
 MAX_PLANNING_RETRIES: Final = 5
 MIN_MAX_REPLANS: Final = 0
@@ -94,6 +98,9 @@ class PlannerConfig:
     #: Phase 8 Req 17.5: with ``triage``, a prompt shorter than :data:`TRIAGE_FAST_CHARS` skips the planning call and
     #: is answered directly. Off by default.
     triage_fast: bool = False
+    #: Phase 8 Req 19.4: with ``triage``, the first planning call sees only the start and the end of a prompt longer
+    #: than :data:`TRIAGE_EXCERPT_MIN`. On by default.
+    triage_excerpt: bool = True
 
     def __post_init__(self) -> None:
         for name, value, lo, hi in (
@@ -311,6 +318,20 @@ def build_replan_prompt(
     )
 
 
+def excerpt(prompt: str) -> str:
+    """The start and the end of a long prompt for the triage call (Req 19.4), with its total length; a prompt of at
+    most :data:`TRIAGE_EXCERPT_MIN` characters is returned whole."""
+    if len(prompt) <= TRIAGE_EXCERPT_MIN:
+        return prompt
+    omitted = len(prompt) - 2 * TRIAGE_EXCERPT_CHARS
+    return (
+        f"{prompt[:TRIAGE_EXCERPT_CHARS]}\n\n[... {omitted} characters omitted here. The request is {len(prompt)} "
+        f"characters long; only its first and last {TRIAGE_EXCERPT_CHARS} are shown to you. A direct answer and every "
+        f"job receive the whole request, so decide from what it asks, not from what is missing here ...]\n\n"
+        f"{prompt[-TRIAGE_EXCERPT_CHARS:]}"
+    )
+
+
 # --------------------------------------------------------------------------- planner
 
 
@@ -349,8 +370,9 @@ class Planner:
         if cfg.triage and cfg.triage_fast and len(prompt) < TRIAGE_FAST_CHARS:  # Phase 8 Req 17.5
             log.info("request_triaged", mode="direct", fast=True)
             return PlanAccepted(direct_plan(advertised), 0, TokenUsage.zero())
+        shown = excerpt(prompt) if cfg.triage and cfg.triage_excerpt else prompt  # Phase 8 Req 19.4
         return await self._converse(
-            build_planning_prompt(prompt, advertised, cfg.max_jobs, today, descriptions, cfg.triage),
+            build_planning_prompt(shown, advertised, cfg.max_jobs, today, descriptions, cfg.triage),
             advertised,
             advertised,
             cfg,
@@ -438,6 +460,8 @@ class Planner:
 
 __all__ = [
     "NO_CAPABILITIES_MESSAGE",
+    "TRIAGE_EXCERPT_CHARS",
+    "TRIAGE_EXCERPT_MIN",
     "PLAN_REJECTED_CODE",
     "RESULT_EXCERPT_LIMIT",
     "SYSTEM_PROMPT",
@@ -449,6 +473,7 @@ __all__ = [
     "PlanRejected",
     "Planner",
     "PlannerConfig",
+    "excerpt",
     "build_correction_prompt",
     "capability_lines",
     "build_planning_prompt",

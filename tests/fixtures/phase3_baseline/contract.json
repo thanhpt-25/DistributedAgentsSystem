@@ -986,6 +986,11 @@
             "title": "Triage",
             "type": "boolean"
           },
+          "triage_excerpt": {
+            "default": true,
+            "title": "Triage Excerpt",
+            "type": "boolean"
+          },
           "triage_fast": {
             "default": false,
             "title": "Triage Fast",
@@ -2105,6 +2110,7 @@
     "DAS__METRICS__LABEL_LIMITS__TENANT",
     "DAS__METRICS__QUEUE_SAMPLE_INTERVAL",
     "DAS__PLANNER__TRIAGE",
+    "DAS__PLANNER__TRIAGE_EXCERPT",
     "DAS__PLANNER__TRIAGE_FAST",
     "DAS__PRICING__CURRENCY",
     "DAS__PRICING__MODELS",

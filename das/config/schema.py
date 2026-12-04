@@ -750,6 +750,9 @@ class PlannerSettings(_Section):
     triage: bool = True
     #: Phase 8 Req 17.5: with triage, a prompt under 300 characters skips the planning call and is answered directly.
     triage_fast: bool = False
+    #: Phase 8 Req 19.4: with triage, the first planning call sees only the first and last 4,000 characters of a prompt
+    #: longer than 12,000; a direct answer and every Job still get the whole prompt.
+    triage_excerpt: bool = True
 
 
 class BriefSettings(_Section):

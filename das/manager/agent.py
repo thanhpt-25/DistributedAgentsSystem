@@ -234,6 +234,7 @@ class ManagerSettings:
                 max_replans=int(limits.max_replans),  # Phase 6 Req 3.1
                 triage=bool(config.planner.triage),  # Phase 8 Req 10
                 triage_fast=bool(config.planner.triage_fast),  # Phase 8 Req 17.5
+                triage_excerpt=bool(config.planner.triage_excerpt),  # Phase 8 Req 19.4
             ),
             machine_config=dataclasses.replace(
                 MachineConfig.from_limits(limits), review=config.review.policy  # Phase 8 Req 9.7
