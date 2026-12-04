@@ -1,0 +1,27 @@
+# Second override for the hard set (Phase 8 Req 18.4), layered on deploy/docker-compose.yml and
+# docs/benchmarks/eval-baseline/docker-compose.eval.yml (see README.md here):
+# - prompts with an inlined 150 KB file fit (limits.max_prompt_length);
+# - the research Worker may call the calculator tool;
+# - RabbitMQ and Redis are published on 127.0.0.1 only, for the Code_Worker run as a plain process on the host
+#   (code-worker.yaml): the container runtime's socket is never mounted into a container
+#   (docs/security/code-execution.md);
+# - EVAL_TRIAGE_FAST=false turns planner.triage_fast off (Req 17.5); EVAL_TRIAGE_EXCERPT=true turns
+#   planner.triage_excerpt on (Req 19.4). Unset, both follow the product defaults (Req 19.7).
+services:
+  gateway:
+    environment:
+      DAS__LIMITS__MAX_PROMPT_LENGTH: "400000"
+  manager:
+    environment:
+      DAS__LIMITS__MAX_PROMPT_LENGTH: "400000"
+      DAS__PLANNER__TRIAGE_FAST: ${EVAL_TRIAGE_FAST:-true}
+      DAS__PLANNER__TRIAGE_EXCERPT: ${EVAL_TRIAGE_EXCERPT:-false}
+  worker-research:
+    environment:
+      DAS__TOOLS__ENABLED: calculator
+  rabbitmq:
+    ports:
+      - "127.0.0.1:${DAS_RABBITMQ_HOST_PORT:-25672}:5672"
+  redis:
+    ports:
+      - "127.0.0.1:${DAS_REDIS_HOST_PORT:-26379}:6379"

@@ -1,6 +1,21 @@
 {
   "config_schema": {
     "$defs": {
+      "BriefSettings": {
+        "additionalProperties": false,
+        "description": "The Job brief (Phase 8 Req 19.2).",
+        "properties": {
+          "full_goal_chars": {
+            "default": 32000,
+            "maximum": 1000000,
+            "minimum": 4096,
+            "title": "Full Goal Chars",
+            "type": "integer"
+          }
+        },
+        "title": "BriefSettings",
+        "type": "object"
+      },
       "BucketsConfig": {
         "additionalProperties": false,
         "description": "Histogram bucket boundaries (Req 2.11). Shape is checked in :func:`cross_field_errors`.",
@@ -719,6 +734,7 @@
           },
           "max_output_tokens": {
             "default": 4096,
+            "maximum": 65536,
             "minimum": 1,
             "title": "Max Output Tokens",
             "type": "integer"
@@ -959,6 +975,29 @@
           }
         },
         "title": "MetricsConfig",
+        "type": "object"
+      },
+      "PlannerSettings": {
+        "additionalProperties": false,
+        "description": "The Manager's Planner (Phase 8 Req 10).",
+        "properties": {
+          "triage": {
+            "default": true,
+            "title": "Triage",
+            "type": "boolean"
+          },
+          "triage_excerpt": {
+            "default": false,
+            "title": "Triage Excerpt",
+            "type": "boolean"
+          },
+          "triage_fast": {
+            "default": true,
+            "title": "Triage Fast",
+            "type": "boolean"
+          }
+        },
+        "title": "PlannerSettings",
         "type": "object"
       },
       "PricingConfig": {
@@ -1202,6 +1241,31 @@
           }
         },
         "title": "RetentionConfig",
+        "type": "object"
+      },
+      "ReviewConfig": {
+        "additionalProperties": false,
+        "description": "The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it.",
+        "properties": {
+          "max_request_chars": {
+            "default": 400000,
+            "maximum": 1000000,
+            "minimum": 1000,
+            "title": "Max Request Chars",
+            "type": "integer"
+          },
+          "policy": {
+            "default": "off",
+            "enum": [
+              "off",
+              "final",
+              "all"
+            ],
+            "title": "Policy",
+            "type": "string"
+          }
+        },
+        "title": "ReviewConfig",
         "type": "object"
       },
       "SandboxConfig": {
@@ -1675,11 +1739,30 @@
             "title": "Capabilities",
             "type": "array"
           },
+          "capability_descriptions": {
+            "maxProperties": 50,
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "title": "Capability Descriptions",
+            "type": "object"
+          },
           "concurrency_limit": {
             "default": 4,
             "maximum": 100,
             "minimum": 1,
             "title": "Concurrency Limit",
+            "type": "integer"
+          },
+          "handoff_bytes": {
+            "default": 6144,
+            "maximum": 1048576,
+            "minimum": 1024,
+            "title": "Handoff Bytes",
             "type": "integer"
           }
         },
@@ -1724,6 +1807,9 @@
         },
         "title": "Api Keys",
         "type": "array"
+      },
+      "brief": {
+        "$ref": "#/$defs/BriefSettings"
       },
       "client_limits": {
         "$ref": "#/$defs/ClientLimitsConfig"
@@ -1806,6 +1892,9 @@
       "metrics": {
         "$ref": "#/$defs/MetricsConfig"
       },
+      "planner": {
+        "$ref": "#/$defs/PlannerSettings"
+      },
       "pricing": {
         "anyOf": [
           {
@@ -1841,6 +1930,9 @@
       },
       "retention": {
         "$ref": "#/$defs/RetentionConfig"
+      },
+      "review": {
+        "$ref": "#/$defs/ReviewConfig"
       },
       "role": {
         "enum": [
@@ -1935,6 +2027,7 @@
     "DAS__ADMIN_API_KEYS",
     "DAS__AGENT_ID",
     "DAS__API_KEYS",
+    "DAS__BRIEF__FULL_GOAL_CHARS",
     "DAS__CLIENT_LIMITS__ALLOW_INSECURE_WEBHOOKS",
     "DAS__CLIENT_LIMITS__DEFAULT__BURST",
     "DAS__CLIENT_LIMITS__DEFAULT__DEFAULT_BUDGET__MAX_COST",
@@ -2016,6 +2109,9 @@
     "DAS__METRICS__LABEL_LIMITS__QUEUE",
     "DAS__METRICS__LABEL_LIMITS__TENANT",
     "DAS__METRICS__QUEUE_SAMPLE_INTERVAL",
+    "DAS__PLANNER__TRIAGE",
+    "DAS__PLANNER__TRIAGE_EXCERPT",
+    "DAS__PLANNER__TRIAGE_FAST",
     "DAS__PRICING__CURRENCY",
     "DAS__PRICING__MODELS",
     "DAS__RABBITMQ__MANAGEMENT_URL",
@@ -2034,6 +2130,8 @@
     "DAS__RETENTION__INBOX_TTL",
     "DAS__RETENTION__SWEEP_INTERVAL",
     "DAS__RETENTION__TERMINAL_REQUEST_TTL",
+    "DAS__REVIEW__MAX_REQUEST_CHARS",
+    "DAS__REVIEW__POLICY",
     "DAS__ROLE",
     "DAS__SANDBOX__CONTAINER_CLI",
     "DAS__SANDBOX__CPUS",
@@ -2070,7 +2168,9 @@
     "DAS__WEBHOOK__TIMEOUT",
     "DAS__WEBHOOK__WORKERS",
     "DAS__WORKER__CAPABILITIES",
-    "DAS__WORKER__CONCURRENCY_LIMIT"
+    "DAS__WORKER__CAPABILITY_DESCRIPTIONS",
+    "DAS__WORKER__CONCURRENCY_LIMIT",
+    "DAS__WORKER__HANDOFF_BYTES"
   ],
   "exit_codes": {
     "cli": {
@@ -2797,6 +2897,16 @@
       "type": "counter"
     },
     {
+      "allowed": {},
+      "buckets_key": null,
+      "help": "Job attempts that failed because the reply stopped at the output token limit (Phase 8 Req 6).",
+      "labels": [
+        "capability"
+      ],
+      "name": "das_job_truncated_total",
+      "type": "counter"
+    },
+    {
       "allowed": {
         "kind": [
           "initial",
@@ -2837,8 +2947,10 @@
     {
       "allowed": {
         "operation": [
+          "answer",
           "job",
           "plan",
+          "review",
           "summarize"
         ]
       },
@@ -2855,8 +2967,10 @@
     {
       "allowed": {
         "operation": [
+          "answer",
           "job",
           "plan",
+          "review",
           "summarize"
         ],
         "outcome": [
@@ -2904,8 +3018,10 @@
     {
       "allowed": {
         "operation": [
+          "answer",
           "job",
           "plan",
+          "review",
           "summarize"
         ]
       },
@@ -2926,8 +3042,10 @@
           "output"
         ],
         "operation": [
+          "answer",
           "job",
           "plan",
+          "review",
           "summarize"
         ]
       },
@@ -3075,6 +3193,23 @@
     },
     {
       "allowed": {
+        "verdict": [
+          "error",
+          "fail",
+          "pass",
+          "rework"
+        ]
+      },
+      "buckets_key": null,
+      "help": "Review verdicts applied to Job results (Phase 8 Req 9.16).",
+      "labels": [
+        "verdict"
+      ],
+      "name": "das_review_verdicts_total",
+      "type": "counter"
+    },
+    {
+      "allowed": {
         "outcome": [
           "error",
           "killed",
@@ -3109,6 +3244,7 @@
           "calculator",
           "current_time",
           "http_fetch",
+          "read_result",
           "run_python",
           "unknown"
         ]

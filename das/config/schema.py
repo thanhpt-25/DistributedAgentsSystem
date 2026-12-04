@@ -283,6 +283,10 @@ def _trim(value: object) -> object:
 ModelName = Annotated[str, BeforeValidator(_trim), Field(min_length=1)]
 
 
+#: The largest ``llm.max_output_tokens``, and the cap of a truncated attempt's doubled retry (Phase 8 Req 9.1, 9.2).
+MAX_OUTPUT_TOKENS: Final = 65_536
+
+
 class LLMConfig(_Section):
     provider: Provider
     model: str = Field(min_length=1)
@@ -291,7 +295,7 @@ class LLMConfig(_Section):
     #: Tried once after a permanent, non-authentication provider error (Phase 6 Req 2.3).
     fallback_model: ModelName | None = None
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
-    max_output_tokens: int = Field(default=4096, ge=1)
+    max_output_tokens: int = Field(default=4096, ge=1, le=MAX_OUTPUT_TOKENS)
     timeout: float = Field(default=60, ge=1, le=600)
     retry_count: int = Field(default=3, ge=0, le=10)
     base_url: str | None = None
@@ -385,11 +389,22 @@ class ToolsConfig(_Section):
         return v
 
 
+#: One line describing a Capability to the Planner (Phase 8 Req 8).
+CapabilityDescription = Annotated[
+    str, BeforeValidator(_trim), Field(min_length=1, max_length=200, pattern=r"^[^\n\r]*$")
+]
+
+
 class WorkerConfig(_Section):
     capabilities: Annotated[
         list[Capability], BeforeValidator(_split_csv), Field(min_length=1, max_length=50)
     ]
     concurrency_limit: int = Field(default=4, ge=1, le=100)
+    #: Capability cards (Phase 8 Req 8). A Worker advertises only the descriptions of the Capabilities it has, so one
+    #: file can describe the Capabilities of several Worker services.
+    capability_descriptions: dict[Capability, CapabilityDescription] = Field(default_factory=dict, max_length=50)
+    #: Typed handoffs (Phase 8 Req 11.4): a dependency result longer than this many bytes reaches a Job shortened.
+    handoff_bytes: int = Field(default=6_144, ge=1_024, le=1_048_576)
 
     @field_validator("capabilities")
     @classmethod
@@ -728,6 +743,37 @@ def _default_host() -> str:
     return socket.gethostname()
 
 
+class PlannerSettings(_Section):
+    """The Manager's Planner (Phase 8 Req 10)."""
+
+    #: The Planner may answer a one-step request with ``{"mode": "single", ...}``; false keeps the P1 prompt.
+    triage: bool = True
+    #: Phase 8 Req 17.5: with triage, a prompt under 300 characters skips the planning call and is answered directly.
+    #: On by default since the Req 19.5 measurements.
+    triage_fast: bool = True
+    #: Phase 8 Req 19.4: with triage, the first planning call sees only the first and last 4,000 characters of a prompt
+    #: longer than 12,000; a direct answer and every Job still get the whole prompt. Off by default (Req 19.5: with it
+    #: on the planner could not see that a long document with one question is answerable directly).
+    triage_excerpt: bool = False
+
+
+class BriefSettings(_Section):
+    """The Job brief (Phase 8 Req 19.2)."""
+
+    #: A prompt of at most this many characters is every Job's goal whole; a longer one is cut there, and the Worker
+    #: may read the rest with its ``read_request`` tool.
+    full_goal_chars: int = Field(default=32_000, ge=4_096, le=1_000_000)
+
+
+class ReviewConfig(_Section):
+    """The reviewer (Phase 8 Req 9.7): which Job results the Manager reviews; a Request may override it."""
+
+    policy: Literal["off", "final", "all"] = "off"
+    #: Phase 8 Req 19.1: characters of the Request the reviewer sees as context; a longer Request is cut and the
+    #: reviewer is told where.
+    max_request_chars: int = Field(default=400_000, ge=1_000, le=1_000_000)
+
+
 class AgentConfig(_Section):
     """Fully validated Agent_Config for one agent process."""
 
@@ -740,6 +786,12 @@ class AgentConfig(_Section):
     grpc: GrpcConfig | None = None
     llm: LLMConfig | None = None
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    #: Phase 8 Req 10: Planner settings (Manager).
+    planner: PlannerSettings = Field(default_factory=PlannerSettings)
+    #: Phase 8 Req 9.7: the review policy (Manager).
+    review: ReviewConfig = Field(default_factory=ReviewConfig)
+    #: Phase 8 Req 19.2: the Job brief (Manager).
+    brief: BriefSettings = Field(default_factory=BriefSettings)
     worker: WorkerConfig | None = None
     #: Phase 7 Req 2: the HTTP transport's broker address and token, and the broker the Gateway serves (off by default).
     http: HttpConfig | None = None

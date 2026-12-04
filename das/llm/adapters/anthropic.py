@@ -71,7 +71,8 @@ class AnthropicAdapter:
         )
         u = getattr(resp, "usage", None)
         return make_completion(
-            text, getattr(u, "input_tokens", None), getattr(u, "output_tokens", None)
+            text, getattr(u, "input_tokens", None), getattr(u, "output_tokens", None),
+            truncated=getattr(resp, "stop_reason", None) == "max_tokens",  # Phase 8 Req 6
         )
 
     async def complete_once(

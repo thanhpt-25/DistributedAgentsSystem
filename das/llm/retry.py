@@ -224,6 +224,7 @@ class LLMProvider:
         *,
         operation: LLMOperation,
         model: str | None = None,
+        max_output_tokens: int | None = None,
     ) -> Completion:
         """Run one completion, retrying transient failures up to ``retry_count`` times.
 
@@ -235,12 +236,14 @@ class LLMProvider:
         Raises :class:`LLMInputError` for invalid arguments (no call is made or
         observed) and :class:`LLMCallFailed` on a permanent error or exhausted
         retries. ``asyncio.CancelledError`` propagates without ``on_finished``;
-        retries already reported stay reported (Req 4.7).
+        retries already reported stay reported (Req 4.7). ``max_output_tokens`` replaces the provider's own limit for
+        this call (Phase 8 Req 9.2).
         """
         _validate_messages(messages)
         msgs = tuple(messages)
         return await self._run(
-            lambda used: self._adapter.complete_once(system, msgs, used, self._timeout), Completion, model, operation
+            lambda used: self._adapter.complete_once(system, msgs, used, self._timeout), Completion, model, operation,
+            max_output_tokens,
         )
 
     @property
@@ -256,6 +259,7 @@ class LLMProvider:
         *,
         operation: LLMOperation,
         model: str | None = None,
+        max_output_tokens: int | None = None,
     ) -> ToolTurn:
         """One completion in a conversation with tools: the model's text, its tool calls, or both (Req 5.2, 5.6).
 
@@ -271,7 +275,8 @@ class LLMProvider:
         _validate_turns(turns)
         conversation, offered = tuple(turns), tuple(tools)
         return await self._run(
-            lambda used: adapter(system, conversation, offered, used, self._timeout), ToolTurn, model, operation
+            lambda used: adapter(system, conversation, offered, used, self._timeout), ToolTurn, model, operation,
+            max_output_tokens,
         )
 
     async def _run[R: (Completion, ToolTurn)](
@@ -280,9 +285,11 @@ class LLMProvider:
         expected: type[R],
         model: str | None,
         operation: LLMOperation,
+        max_output_tokens: int | None = None,
     ) -> R:
         """One call on ``model`` (the provider's own when ``None``), then at most one more on the Fallback_Model."""
-        used = self._params if model is None else replace(self._params, model=model)
+        base = self._params if max_output_tokens is None else replace(self._params, max_output_tokens=max_output_tokens)
+        used = base if model is None else replace(base, model=model)
         try:
             return await self._attempt(call, expected, used, operation)
         except LLMCallFailed as failure:
@@ -290,7 +297,7 @@ class LLMProvider:
             if fallback is None or not failure.permanent or failure.auth or fallback == used.model:
                 raise
             self._notify_fallback(operation, used.model)
-            return await self._attempt(call, expected, replace(self._params, model=fallback), operation)
+            return await self._attempt(call, expected, replace(base, model=fallback), operation)
 
     async def _attempt[R: (Completion, ToolTurn)](
         self,

@@ -12,6 +12,7 @@ from das.llm.errors import PermanentLLMError
 from das.llm.retry import LLMProvider
 from das.models.results import JobDispatchPayload, TokenUsage
 from das.worker.executor import JobExecutor, build_user_message
+from das.worker.handoff import DEFAULT_HANDOFF_BYTES
 from tests.fakes.llm_adapter import HANG, FakeAdapter, completion
 
 PARAMS = ModelParams(model="fake-model", temperature=0.0, max_output_tokens=256)
@@ -66,7 +67,8 @@ async def test_the_first_prompt_shows_the_model_the_schema() -> None:
 async def test_a_job_without_a_schema_gets_exactly_the_phase_5_prompt_and_content() -> None:
     adapter = FakeAdapter(["just prose, not JSON"])
     result = await run(adapter, schema=None)
-    assert adapter.calls[0].messages[0].content == build_user_message(job(None))
+    # Phase 8 Req 11.1: the Phase 5 prompt plus the summary request.
+    assert adapter.calls[0].messages[0].content == build_user_message(job(None), DEFAULT_HANDOFF_BYTES)
     assert "schema" not in adapter.calls[0].messages[0].content.lower()
     assert (result.status, result.content) == ("Succeeded", "just prose, not JSON")
 

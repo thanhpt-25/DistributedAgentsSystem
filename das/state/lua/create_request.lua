@@ -12,6 +12,7 @@
 -- ('high' is stored, '' is not). After the per-key quota, a full tenant set returns
 -- {'TENANT_QUOTA_EXCEEDED', tenant_max_active}. The Request also joins the tenant's index twins and
 -- active set, and counts as 'submitted' in the tenant's Usage_Rollup of the day.
+-- Phase 8 (das-agent-collaboration Req 9.7), optional: ARGV[16] review policy (off|final|all), stored only when given.
 -- Order: (1) idempotency record of (client_fp, idem_hash) whose Request still exists ->
 -- {'REPLAYED', rid} when its body_hash matches, else {'IDEM_CONFLICT'}; a record naming a
 -- Request that no longer exists is treated as absent and overwritten in (4) (Req 4.8);
@@ -38,6 +39,7 @@ local events_max_len = opt(12)
 local tenant = opt(13)
 local tenant_max = tonumber(opt(14) or '0')
 local priority = opt(15)
+local review = opt(16)
 
 -- Validate every input before the first write (no rollback on runtime errors).
 if tenant and (#tenant > 32 or not string.match(tenant, '^[a-z0-9][a-z0-9%-]*$')) then
@@ -48,6 +50,9 @@ if not tenant_max or tenant_max < 0 or tenant_max ~= math.floor(tenant_max) then
 end
 if priority and priority ~= 'high' then
   error('create_request: priority must be high or absent')
+end
+if review and review ~= 'off' and review ~= 'final' and review ~= 'all' then
+  error('create_request: review must be off, final or all')
 end
 if budget_json and type(cjson.decode(budget_json)) ~= 'table' then
   error('create_request: budget must be a JSON object')
@@ -124,6 +129,9 @@ if tenant then
 end
 if priority then
   redis.call('HSET', KEYS[1], 'priority', priority)
+end
+if review then
+  redis.call('HSET', KEYS[1], 'review', review)
 end
 redis.call('ZADD', KEYS[2], created, rid)
 index_move(rid, nil, KEYS[3], ms, KEYS[1])

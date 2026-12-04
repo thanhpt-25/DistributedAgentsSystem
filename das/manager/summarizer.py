@@ -53,12 +53,13 @@ class SummarizationFailed(LLMError):
         return f"summarization failed: {self.reason} (attempts={self.attempts})"
 
 
-def build_summary_input(prompt: str, succeeded: Mapping[str, str]) -> str:
-    """Render the Summarizer user message from the prompt and Succeeded contents.
+def build_summary_input(prompt: str, succeeded: Mapping[str, str], today: str | None = None) -> str:
+    """Render the Summarizer user message from the prompt, Succeeded contents and today's date (Phase 8 Req 5).
 
     ``succeeded`` maps Job_ID to Job_Result content, in the caller's (plan) order.
     """
-    parts = ["Original request:", prompt, "", "Job results:"]
+    parts = [f"Today's date (UTC): {today}", ""] if today else []
+    parts += ["Original request:", prompt, "", "Job results:"]
     for job_id, content in succeeded.items():
         parts.append(f"--- job {job_id} ---")
         parts.append(content)
@@ -93,6 +94,7 @@ class Summarizer:
         succeeded: Mapping[str, str],
         *,
         on_attempt: AttemptHook = no_attempt_hook,
+        today: str | None = None,
     ) -> Completion:
         """Return the summary Completion or raise :class:`SummarizationFailed`.
 
@@ -103,7 +105,7 @@ class Summarizer:
         """
         if not succeeded:
             raise ValueError("Summarizer requires at least one Succeeded Job_Result")
-        messages = (ChatMessage(role="user", content=build_summary_input(prompt, succeeded)),)
+        messages = (ChatMessage(role="user", content=build_summary_input(prompt, succeeded, today)),)
         reason = "no attempt made"
         for attempt in range(1, self._max_attempts + 1):
             with on_attempt(attempt) as observer:

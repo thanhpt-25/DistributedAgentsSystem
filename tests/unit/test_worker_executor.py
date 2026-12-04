@@ -12,6 +12,7 @@ from das.llm.errors import PermanentLLMError
 from das.llm.retry import LLMProvider
 from das.models.results import JobDispatchPayload, TokenUsage
 from das.worker.executor import JobExecutor
+from das.worker.handoff import DEFAULT_HANDOFF_BYTES, summary_rule
 from tests.fakes.llm_adapter import HANG, FakeAdapter, completion
 
 PARAMS = ModelParams(model="fake-model", temperature=0.0, max_output_tokens=256)
@@ -66,7 +67,10 @@ async def test_no_dependencies_sends_only_instruction() -> None:
     adapter = FakeAdapter(["done"])
     result = await _executor(adapter).execute(_job(dependency_results={}), asyncio.Event())
     assert result.status == "Succeeded"
-    assert adapter.calls[0].messages[0].content.strip().endswith("Summarize the findings")
+    # Phase 8 Req 11.1: the summary request follows the instruction.
+    assert adapter.calls[0].messages[0].content.strip().endswith(
+        "Summarize the findings\n\n" + summary_rule(DEFAULT_HANDOFF_BYTES)
+    )
 
 
 async def test_provider_failure_is_failed_with_provider_model_reason() -> None:

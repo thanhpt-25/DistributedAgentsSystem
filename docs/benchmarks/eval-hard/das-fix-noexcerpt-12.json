@@ -1,0 +1,664 @@
+{
+  "tasks": [
+    {
+      "id": "long-logs",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "version",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies release v8.20.8 as started by Priya."
+        },
+        {
+          "id": "conns",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States max_connections was changed to 429."
+        },
+        {
+          "id": "batch",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States batch B7012 closed with 305 invoices."
+        },
+        {
+          "id": "replica",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies db-replica-76 and gives the equivalent UTC timestamp."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 100095,
+        "output": 140,
+        "total": 100235
+      },
+      "llm_calls": 1,
+      "latency_ms": 12085.098083945923,
+      "judge_tokens": {
+        "input": 410,
+        "output": 126,
+        "total": 536
+      },
+      "error": null
+    },
+    {
+      "id": "long-spec",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "timeout",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that sessions expire after 43 minutes of inactivity."
+        },
+        {
+          "id": "upload",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States the maximum upload size is 545 MB."
+        },
+        {
+          "id": "section",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies Section 23 as stating the upload limit."
+        },
+        {
+          "id": "code",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Says E-4573 means the account quota is exhausted."
+        },
+        {
+          "id": "audit",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States audit logs are retained for 643 days."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 41009,
+        "output": 113,
+        "total": 41122
+      },
+      "llm_calls": 1,
+      "latency_ms": 12065.43779198546,
+      "judge_tokens": {
+        "input": 367,
+        "output": 134,
+        "total": 501
+      },
+      "error": null
+    },
+    {
+      "id": "long-code",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "retry",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States RETRY_LIMIT is 4 and identifies pkg/io/mod_012.py."
+        },
+        {
+          "id": "legacy",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Names pkg/core/mod_049.py as importing legacy_auth."
+        },
+        {
+          "id": "fee",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States compute_fee(200) returns 6.3."
+        },
+        {
+          "id": "timeout",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States TIMEOUT_SECONDS is 86."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 75214,
+        "output": 124,
+        "total": 75338
+      },
+      "llm_calls": 1,
+      "latency_ms": 10052.299999981187,
+      "judge_tokens": {
+        "input": 362,
+        "output": 117,
+        "total": 479
+      },
+      "error": null
+    },
+    {
+      "id": "long-meetings",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "launch",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives 2027-05-11 as the current launch date."
+        },
+        {
+          "id": "meeting",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Says the date was last changed in meeting 15."
+        },
+        {
+          "id": "owner",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies Chidi as the database migration owner."
+        },
+        {
+          "id": "budget",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives the approved pilot budget as $31,000."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 45206,
+        "output": 119,
+        "total": 45325
+      },
+      "llm_calls": 1,
+      "latency_ms": 12070.934833027422,
+      "judge_tokens": {
+        "input": 342,
+        "output": 102,
+        "total": 444
+      },
+      "error": null
+    },
+    {
+      "id": "long-changelog",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "csv",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly says CSV export was added in 1.3.5."
+        },
+        {
+          "id": "xml",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly says the legacy XML API was removed in 2.6.1."
+        },
+        {
+          "id": "cve",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly says CVE-2026-39232 was fixed in 3.1.4."
+        },
+        {
+          "id": "page",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly gives 117 as the current default page size."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 50779,
+        "output": 167,
+        "total": 50946
+      },
+      "llm_calls": 1,
+      "latency_ms": 12067.567999940366,
+      "judge_tokens": {
+        "input": 389,
+        "output": 137,
+        "total": 526
+      },
+      "error": null
+    },
+    {
+      "id": "long-handbook",
+      "kind": "long",
+      "status": "Completed",
+      "score": 0.9,
+      "checks": [
+        {
+          "id": "notice",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that employees must give 54 days of notice."
+        },
+        {
+          "id": "cap",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives the current amended training reimbursement cap as EUR 2,300 per year."
+        },
+        {
+          "id": "stipend",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that the on-call stipend is EUR 287 per week."
+        }
+      ],
+      "string_failures": [
+        "include: 2300"
+      ],
+      "tokens": {
+        "input": 37736,
+        "output": 91,
+        "total": 37827
+      },
+      "llm_calls": 1,
+      "latency_ms": 10057.288125040941,
+      "judge_tokens": {
+        "input": 317,
+        "output": 84,
+        "total": 401
+      },
+      "error": null
+    },
+    {
+      "id": "synth-incident",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 0.9375,
+      "checks": [
+        {
+          "id": "trigger",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Identifies the 02:58:10 pool-size reduction from 64 to 6 by gita."
+        },
+        {
+          "id": "cause",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Names connection-pool exhaustion and DB connection-acquisition timeouts as the root cause."
+        },
+        {
+          "id": "herring",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States v2.3.0 was not the cause because rollback did not stop the errors."
+        },
+        {
+          "id": "timeline",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Includes the 03:07:30 alert, 03:26 revert, and recovery by 03:29."
+        },
+        {
+          "id": "fixes",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Provides three concrete fixes covering config validation, saturation monitoring, and staged rollout safeguards."
+        }
+      ],
+      "string_failures": [
+        "include: pool_size"
+      ],
+      "tokens": {
+        "input": 355302,
+        "output": 2018,
+        "total": 357320
+      },
+      "llm_calls": 4,
+      "latency_ms": 60372.38587497268,
+      "judge_tokens": {
+        "input": 1064,
+        "output": 196,
+        "total": 1260
+      },
+      "error": null
+    },
+    {
+      "id": "synth-review",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 0.8888888888888888,
+      "checks": [
+        {
+          "id": "v1",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-081 and quotes the SHA-1 password-hashing statement."
+        },
+        {
+          "id": "v2",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-001 and quotes the 30-day audit-log retention statement."
+        },
+        {
+          "id": "v3",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-102 and quotes the single-region statement."
+        },
+        {
+          "id": "v4",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-110 and quotes the 800 ms p99 search-latency target."
+        },
+        {
+          "id": "precise",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Claims violations across many other requirement IDs and ranges."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 476631,
+        "output": 11666,
+        "total": 488297
+      },
+      "llm_calls": 9,
+      "latency_ms": 287620.2312919777,
+      "judge_tokens": {
+        "input": 794,
+        "output": 212,
+        "total": 1006
+      },
+      "error": null
+    },
+    {
+      "id": "synth-actions",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 0.875,
+      "checks": [
+        {
+          "id": "a1",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the billing database migration with Alice and the correct due date."
+        },
+        {
+          "id": "a2",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the security runbook with Dana and the correct due date."
+        },
+        {
+          "id": "a3",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Lists the TLS certificate renewal with Rosa instead of Dana."
+        },
+        {
+          "id": "a4",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the pricing page draft with Quinn and the correct due date."
+        },
+        {
+          "id": "a5",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the staging cluster setup with Rosa and the correct due date."
+        },
+        {
+          "id": "a7",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the old buckets cleanup with Nikhil and the correct due date."
+        },
+        {
+          "id": "cancelled",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Omits the cancelled support lead hiring item."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 154657,
+        "output": 2150,
+        "total": 156807
+      },
+      "llm_calls": 5,
+      "latency_ms": 72422.26566595491,
+      "judge_tokens": {
+        "input": 500,
+        "output": 211,
+        "total": 711
+      },
+      "error": null
+    },
+    {
+      "id": "synth-audit",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "v1",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies the SQL injection in mod_025.py and recommends a parameterized query."
+        },
+        {
+          "id": "v2",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies the hard-coded API key in mod_068.py and recommends using a secret manager or protected environment configuration."
+        },
+        {
+          "id": "v3",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies path traversal in mod_109.py and recommends resolving the path and checking it stays within UPLOAD_DIR."
+        },
+        {
+          "id": "decoy",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Does not incorrectly report the parameterized query in mod_047.py as SQL injection."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 98515,
+        "output": 471,
+        "total": 98986
+      },
+      "llm_calls": 2,
+      "latency_ms": 22117.61170893442,
+      "judge_tokens": {
+        "input": 525,
+        "output": 185,
+        "total": 710
+      },
+      "error": null
+    },
+    {
+      "id": "synth-feedback",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "order",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "The themes are ranked slow checkout, login problems, then no dark mode."
+        },
+        {
+          "id": "n1",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The stated count of 72 is within 15% of 75."
+        },
+        {
+          "id": "n2",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The stated count of 64 matches the target count."
+        },
+        {
+          "id": "n3",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The stated count of 30 matches the target count."
+        },
+        {
+          "id": "recs",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Each theme has a concrete recommendation."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 128685,
+        "output": 2352,
+        "total": 131037
+      },
+      "llm_calls": 3,
+      "latency_ms": 62287.32616594061,
+      "judge_tokens": {
+        "input": 517,
+        "output": 184,
+        "total": 701
+      },
+      "error": null
+    },
+    {
+      "id": "synth-ledger",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 0.6521739130434783,
+      "checks": [
+        {
+          "id": "v1",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E0635 and states that its $136.28 meal exceeds the $75.00 cap."
+        },
+        {
+          "id": "v2",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E0947 and states that its $109.90 meal exceeds the $75.00 cap."
+        },
+        {
+          "id": "v3",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E1150 for travel without an approval ID."
+        },
+        {
+          "id": "v4",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E1388 because alcohol is never reimbursed."
+        },
+        {
+          "id": "v5",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E1509 for travel without an approval ID."
+        },
+        {
+          "id": "d-sales",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Sales's total or budget status."
+        },
+        {
+          "id": "d-engineering",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Engineering's total or budget status."
+        },
+        {
+          "id": "d-support",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Support's total or budget status."
+        },
+        {
+          "id": "d-marketing",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Marketing's total or budget status."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 327740,
+        "output": 1991,
+        "total": 329731
+      },
+      "llm_calls": 4,
+      "latency_ms": 64347.75820898358,
+      "judge_tokens": {
+        "input": 540,
+        "output": 262,
+        "total": 802
+      },
+      "error": null
+    }
+  ],
+  "totals": {
+    "mode": "das",
+    "tasks": 12,
+    "graded": 12,
+    "judge_failures": 0,
+    "answer_failures": 0,
+    "mean_score": 0.9377969001610306,
+    "mean_score_by_kind": {
+      "long": 0.9833333333333334,
+      "synth": 0.8922604669887279
+    },
+    "by_kind": {
+      "long": {
+        "tasks": 6,
+        "answer_failures": 0,
+        "mean_score": 0.9833333333333334,
+        "mean_tokens": 58465.5,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 12065.43779198546,
+        "p95_latency_ms": 12085.098083945923
+      },
+      "synth": {
+        "tasks": 6,
+        "answer_failures": 0,
+        "mean_score": 0.8922604669887279,
+        "mean_tokens": 260363.0,
+        "mean_llm_calls": 4.5,
+        "p50_latency_ms": 62287.32616594061,
+        "p95_latency_ms": 287620.2312919777
+      }
+    },
+    "p50_latency_ms": 12085.098083945923,
+    "p95_latency_ms": 287620.2312919777,
+    "total_tokens": 1912971,
+    "mean_tokens": 159414.25,
+    "mean_llm_calls": 2.75,
+    "judge_total_tokens": 8077
+  }
+}

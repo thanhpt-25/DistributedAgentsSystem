@@ -1,0 +1,558 @@
+{
+  "tasks": [
+    {
+      "id": "simple-capital-australia",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "canberra",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "It names Canberra as the capital."
+        },
+        {
+          "id": "not-sydney",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It does not claim Sydney or Melbourne is the capital."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The answer is one sentence."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1303,
+        "output": 39,
+        "total": 1342
+      },
+      "llm_calls": 2,
+      "latency_ms": 6074.292125063948,
+      "judge_tokens": {
+        "input": 226,
+        "output": 69,
+        "total": 295
+      },
+      "error": null
+    },
+    {
+      "id": "simple-multiply",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "value",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives the correct product, 391."
+        },
+        {
+          "id": "single",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Does not give a different final number."
+        },
+        {
+          "id": "brief",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Answers directly in one line."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1289,
+        "output": 60,
+        "total": 1349
+      },
+      "llm_calls": 2,
+      "latency_ms": 11121.582999941893,
+      "judge_tokens": {
+        "input": 220,
+        "output": 65,
+        "total": 285
+      },
+      "error": null
+    },
+    {
+      "id": "simple-fix-json",
+      "kind": "simple",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "quotes",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Keys and the string value use double quotes."
+        },
+        {
+          "id": "comma",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The trailing comma is removed."
+        },
+        {
+          "id": "values",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The values remain Ada and 36."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 2438,
+        "output": 196,
+        "total": 2634
+      },
+      "llm_calls": 2,
+      "latency_ms": 13129.09020902589,
+      "judge_tokens": {
+        "input": 237,
+        "output": 65,
+        "total": 302
+      },
+      "error": null
+    },
+    {
+      "id": "multi-raft-review",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.85,
+      "checks": [
+        {
+          "id": "compare",
+          "weight": 2.0,
+          "score": 0.25,
+          "reason": "It mentions Raft\u2019s understandability and quorum behavior but does not compare Raft with Paxos or discuss real-world usage."
+        },
+        {
+          "id": "pick",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It recommends Raft for a small team and explains that its election model is easier to understand and operate."
+        },
+        {
+          "id": "counter",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It identifies that the counter\u2019s read-modify-write can race."
+        },
+        {
+          "id": "cache",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It identifies that concurrent cache misses can duplicate expensive work."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It proposes per-key in-flight coordination for cache misses and a lock for counter updates."
+        },
+        {
+          "id": "memo",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "It ends with a memo containing exactly three numbered action items."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 4382,
+        "output": 2905,
+        "total": 7287
+      },
+      "llm_calls": 4,
+      "latency_ms": 45563.03512502927,
+      "judge_tokens": {
+        "input": 654,
+        "output": 293,
+        "total": 947
+      },
+      "error": null
+    },
+    {
+      "id": "multi-sql-injection",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "cache-aside",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Explains checking the cache first and loading from and filling the cache on a miss."
+        },
+        {
+          "id": "failures",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Names stale data and cache stampede as failure modes."
+        },
+        {
+          "id": "injection",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies SQL injection caused by concatenating the name into the query."
+        },
+        {
+          "id": "fix",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Uses a parameterized query with a placeholder rather than manual escaping."
+        },
+        {
+          "id": "summary",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a concise team-lead summary within the five-line limit."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 2918,
+        "output": 1202,
+        "total": 4120
+      },
+      "llm_calls": 4,
+      "latency_ms": 32394.952500006184,
+      "judge_tokens": {
+        "input": 641,
+        "output": 169,
+        "total": 810
+      },
+      "error": null
+    },
+    {
+      "id": "multi-retry",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "jitter",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains that jitter spreads retries over time and prevents clients from retrying in synchronized bursts."
+        },
+        {
+          "id": "unbounded",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies that the loop retries forever without an attempt limit."
+        },
+        {
+          "id": "other-bugs",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Points out the fixed delay, missing request timeout, and overly broad exception handling."
+        },
+        {
+          "id": "guideline",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides five retry-guideline bullets, within the stated maximum."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 3359,
+        "output": 2042,
+        "total": 5401
+      },
+      "llm_calls": 4,
+      "latency_ms": 46536.35087492876,
+      "judge_tokens": {
+        "input": 804,
+        "output": 149,
+        "total": 953
+      },
+      "error": null
+    },
+    {
+      "id": "multi-postmortem",
+      "kind": "multi",
+      "status": "Completed",
+      "score": 0.875,
+      "checks": [
+        {
+          "id": "timeline",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Provides a timeline skeleton covering detection, mitigation/rollback, and recovery, while marking unknown details."
+        },
+        {
+          "id": "root",
+          "weight": 2.0,
+          "score": 0.5,
+          "reason": "Names the pool-size change as the direct cause but does not identify the unvalidated config push as the root cause."
+        },
+        {
+          "id": "factors",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists plausible contributing factors including missing validation, lack of gradual rollout, and slow detection, clearly labeled as hypotheses."
+        },
+        {
+          "id": "actions",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives three concrete preventive actions covering validation, gradual rollout, and alerting/runbook improvements."
+        },
+        {
+          "id": "blameless",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Uses neutral, system-focused language and does not blame an individual."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 5486,
+        "output": 2817,
+        "total": 8303
+      },
+      "llm_calls": 6,
+      "latency_ms": 70849.70983292442,
+      "judge_tokens": {
+        "input": 760,
+        "output": 165,
+        "total": 925
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-amdahl",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "formula",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "States Amdahl\u2019s law as 1/((1\u2212P)+P/N)."
+        },
+        {
+          "id": "four",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Correctly calculates a speedup of 2.5 on 4 cores."
+        },
+        {
+          "id": "limit",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly gives the unlimited-core limit as 5."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1584,
+        "output": 180,
+        "total": 1764
+      },
+      "llm_calls": 2,
+      "latency_ms": 9094.338624970987,
+      "judge_tokens": {
+        "input": 407,
+        "output": 87,
+        "total": 494
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-quorum",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "five",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that 2 nodes can fail in a 5-node cluster."
+        },
+        {
+          "id": "six",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that 2 nodes can fail in a 6-node cluster."
+        },
+        {
+          "id": "majority",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Explains the majority quorums of 3 of 5 and 4 of 6."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1591,
+        "output": 206,
+        "total": 1797
+      },
+      "llm_calls": 2,
+      "latency_ms": 14183.618375100195,
+      "judge_tokens": {
+        "input": 409,
+        "output": 133,
+        "total": 542
+      },
+      "error": null
+    },
+    {
+      "id": "analysis-sql-nulls",
+      "kind": "analysis",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "count-star",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "States that COUNT(*) returns 4."
+        },
+        {
+          "id": "count-x",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that COUNT(x) returns 3."
+        },
+        {
+          "id": "sum",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "States that SUM(x) returns 6."
+        },
+        {
+          "id": "avg",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that AVG(x) returns 2 and notes that NULL values are ignored."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1483,
+        "output": 89,
+        "total": 1572
+      },
+      "llm_calls": 2,
+      "latency_ms": 7070.8185830153525,
+      "judge_tokens": {
+        "input": 317,
+        "output": 97,
+        "total": 414
+      },
+      "error": null
+    },
+    {
+      "id": "time-today",
+      "kind": "time",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "date",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives the date 2026-12-04."
+        },
+        {
+          "id": "format",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Uses the YYYY-MM-DD format."
+        },
+        {
+          "id": "no-hedge",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Answers directly without refusing or expressing uncertainty."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1328,
+        "output": 64,
+        "total": 1392
+      },
+      "llm_calls": 2,
+      "latency_ms": 8077.033124980517,
+      "judge_tokens": {
+        "input": 233,
+        "output": 86,
+        "total": 319
+      },
+      "error": null
+    },
+    {
+      "id": "time-memo-header",
+      "kind": "time",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "date",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "The DATE line states Friday, December 4, 2026."
+        },
+        {
+          "id": "saturday",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The subject identifies the maintenance date as Saturday, December 5, 2026."
+        },
+        {
+          "id": "fields",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "The header includes TO, FROM, DATE, and SUBJECT lines."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1859,
+        "output": 648,
+        "total": 2507
+      },
+      "llm_calls": 3,
+      "latency_ms": 25305.184624972753,
+      "judge_tokens": {
+        "input": 288,
+        "output": 87,
+        "total": 375
+      },
+      "error": null
+    }
+  ],
+  "totals": {
+    "mode": "das",
+    "tasks": 12,
+    "graded": 12,
+    "judge_failures": 0,
+    "answer_failures": 0,
+    "mean_score": 0.9770833333333333,
+    "mean_score_by_kind": {
+      "simple": 1.0,
+      "multi": 0.93125,
+      "analysis": 1.0,
+      "time": 1.0
+    },
+    "p50_latency_ms": 13129.09020902589,
+    "p95_latency_ms": 70849.70983292442,
+    "total_tokens": 39468,
+    "mean_tokens": 3289.0,
+    "mean_llm_calls": 2.9166666666666665,
+    "judge_total_tokens": 6661
+  }
+}

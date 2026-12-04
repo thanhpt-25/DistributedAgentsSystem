@@ -1,0 +1,1558 @@
+{
+  "tasks": [
+    {
+      "id": "long-logs",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "version",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies release v8.20.8 and says Priya started it."
+        },
+        {
+          "id": "conns",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States max_connections was changed to 429."
+        },
+        {
+          "id": "batch",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies batch B7012 as closed with 305 invoices."
+        },
+        {
+          "id": "replica",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies db-replica-76 and gives the equivalent UTC timestamp."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 32846,
+        "output": 85,
+        "total": 32931
+      },
+      "llm_calls": 1,
+      "latency_ms": 2881.775791058317,
+      "judge_tokens": {
+        "input": 407,
+        "output": 127,
+        "total": 534
+      },
+      "error": null
+    },
+    {
+      "id": "long-spec",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "timeout",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that sessions expire after 43 minutes of inactivity."
+        },
+        {
+          "id": "upload",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States the maximum upload size is 545 MB."
+        },
+        {
+          "id": "section",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies Section 23 as the section stating the upload limit."
+        },
+        {
+          "id": "code",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Says E-4573 means the account quota is exhausted."
+        },
+        {
+          "id": "audit",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that audit logs are retained for 643 days."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 13158,
+        "output": 64,
+        "total": 13222
+      },
+      "llm_calls": 1,
+      "latency_ms": 2758.982624975033,
+      "judge_tokens": {
+        "input": 365,
+        "output": 122,
+        "total": 487
+      },
+      "error": null
+    },
+    {
+      "id": "long-code",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "retry",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly states RETRY_LIMIT is 4 and is set in pkg/io/mod_012.py."
+        },
+        {
+          "id": "legacy",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly names pkg/core/mod_049.py as importing legacy_auth."
+        },
+        {
+          "id": "fee",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly states compute_fee(200) returns 6.3."
+        },
+        {
+          "id": "timeout",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Correctly states TIMEOUT_SECONDS is 86."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 24560,
+        "output": 80,
+        "total": 24640
+      },
+      "llm_calls": 1,
+      "latency_ms": 3895.5346250440925,
+      "judge_tokens": {
+        "input": 377,
+        "output": 125,
+        "total": 502
+      },
+      "error": null
+    },
+    {
+      "id": "long-meetings",
+      "kind": "long",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "launch",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives 2027-05-11 as the current launch date."
+        },
+        {
+          "id": "meeting",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Says the date was last changed in meeting 15."
+        },
+        {
+          "id": "owner",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Identifies Chidi as the database migration owner."
+        },
+        {
+          "id": "budget",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives the approved pilot budget as $31,000."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 14562,
+        "output": 94,
+        "total": 14656
+      },
+      "llm_calls": 1,
+      "latency_ms": 9104.85604207497,
+      "judge_tokens": {
+        "input": 343,
+        "output": 102,
+        "total": 445
+      },
+      "error": null
+    },
+    {
+      "id": "long-changelog",
+      "kind": "long",
+      "status": "Completed",
+      "score": 0.7272727272727273,
+      "checks": [
+        {
+          "id": "csv",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "It says CSV export was added in 3.1.5, not 1.3.5."
+        },
+        {
+          "id": "xml",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It correctly says the legacy XML API was removed in 2.6.1."
+        },
+        {
+          "id": "cve",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It correctly says CVE-2026-39232 was fixed in 3.1.4."
+        },
+        {
+          "id": "page",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "It gives 117 as the current default page size."
+        }
+      ],
+      "string_failures": [
+        "include: 1.3.5"
+      ],
+      "tokens": {
+        "input": 16411,
+        "output": 137,
+        "total": 16548
+      },
+      "llm_calls": 1,
+      "latency_ms": 6768.46708310768,
+      "judge_tokens": {
+        "input": 389,
+        "output": 125,
+        "total": 514
+      },
+      "error": null
+    },
+    {
+      "id": "long-handbook",
+      "kind": "long",
+      "status": "Completed",
+      "score": 0.9,
+      "checks": [
+        {
+          "id": "notice",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States that the notice period is 54 days."
+        },
+        {
+          "id": "cap",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives the current annual training reimbursement cap as EUR 2,300."
+        },
+        {
+          "id": "stipend",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States the on-call stipend is EUR 287 per week."
+        }
+      ],
+      "string_failures": [
+        "include: 2300"
+      ],
+      "tokens": {
+        "input": 12073,
+        "output": 43,
+        "total": 12116
+      },
+      "llm_calls": 1,
+      "latency_ms": 3232.1391250006855,
+      "judge_tokens": {
+        "input": 313,
+        "output": 80,
+        "total": 393
+      },
+      "error": null
+    },
+    {
+      "id": "fanout-bugs",
+      "kind": "fanout",
+      "status": "Completed",
+      "score": 0.9583333333333334,
+      "checks": [
+        {
+          "id": "f1",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies the factor-of-10 error and gives the correct factor of 100."
+        },
+        {
+          "id": "f2",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies the extra 1 in the denominator and fixes it."
+        },
+        {
+          "id": "f3",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Correctly says safe_get has no bug."
+        },
+        {
+          "id": "f4",
+          "weight": 1.0,
+          "score": 0.5,
+          "reason": "Mentions the uppercase-vowel issue and fix, but primarily labels the function as having no bug."
+        },
+        {
+          "id": "f5",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies the off-by-one Fibonacci return and says to return a."
+        },
+        {
+          "id": "f6",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Correctly says reverse_words has no bug."
+        },
+        {
+          "id": "f7",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies that n is excluded and gives the corrected range."
+        },
+        {
+          "id": "f8",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Correctly says last_n has no bug."
+        },
+        {
+          "id": "f9",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies the missing 400-year rule and gives a correct fix."
+        },
+        {
+          "id": "f10",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies that seen is never updated and says to add each item to it."
+        },
+        {
+          "id": "f11",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies the incorrect upper-bound argument and gives the correct clamp expression."
+        },
+        {
+          "id": "f12",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Identifies the shared mutable default and gives the items=None fix."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 398,
+        "output": 628,
+        "total": 1026
+      },
+      "llm_calls": 1,
+      "latency_ms": 12645.206541987136,
+      "judge_tokens": {
+        "input": 922,
+        "output": 478,
+        "total": 1400
+      },
+      "error": null
+    },
+    {
+      "id": "fanout-docs",
+      "kind": "fanout",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "q1",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 394 staff."
+        },
+        {
+          "id": "q2",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 4,285 units per day."
+        },
+        {
+          "id": "q3",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Names Chidi."
+        },
+        {
+          "id": "q4",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 2021."
+        },
+        {
+          "id": "q5",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 27 staff."
+        },
+        {
+          "id": "q6",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 4,918 units per day."
+        },
+        {
+          "id": "q7",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Names Tamar."
+        },
+        {
+          "id": "q8",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 1999."
+        },
+        {
+          "id": "q9",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 102 staff."
+        },
+        {
+          "id": "q10",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 2,996 units per day."
+        },
+        {
+          "id": "q11",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Names Lars."
+        },
+        {
+          "id": "q12",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 2013."
+        },
+        {
+          "id": "q13",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 96 staff."
+        },
+        {
+          "id": "q14",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives 7,735 units per day."
+        },
+        {
+          "id": "q15",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Names Kemi."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 1063,
+        "output": 103,
+        "total": 1166
+      },
+      "llm_calls": 1,
+      "latency_ms": 3750.4652499919757,
+      "judge_tokens": {
+        "input": 662,
+        "output": 302,
+        "total": 964
+      },
+      "error": null
+    },
+    {
+      "id": "fanout-tests",
+      "kind": "fanout",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "slugify",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for slugify with the correct Hello, World! expectation."
+        },
+        {
+          "id": "flatten",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for flatten with a correct nested-list expectation."
+        },
+        {
+          "id": "rle",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for rle with a correct repeated-character expectation."
+        },
+        {
+          "id": "chunk",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for chunk with a correct slicing expectation."
+        },
+        {
+          "id": "gcd",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for gcd with correct positive-integer and negative/zero expectations."
+        },
+        {
+          "id": "median",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for median with correct odd- and even-length expectations."
+        },
+        {
+          "id": "roman",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for roman with a correct standard-number expectation."
+        },
+        {
+          "id": "is-palindrome",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for is_palindrome with a correct punctuation- and case-insensitive expectation."
+        },
+        {
+          "id": "word-count",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for word_count with a correct case-insensitive count expectation."
+        },
+        {
+          "id": "clamp",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Includes pytest tests for clamp with correct in-bounds and below-bounds expectations."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 499,
+        "output": 721,
+        "total": 1220
+      },
+      "llm_calls": 1,
+      "latency_ms": 14294.35433296021,
+      "judge_tokens": {
+        "input": 1128,
+        "output": 373,
+        "total": 1501
+      },
+      "error": null
+    },
+    {
+      "id": "fanout-tickets",
+      "kind": "fanout",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "t1",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 1 is classified as billing."
+        },
+        {
+          "id": "t2",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 2 is classified as billing."
+        },
+        {
+          "id": "t3",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 3 is classified as bug."
+        },
+        {
+          "id": "t4",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 4 is classified as billing."
+        },
+        {
+          "id": "t5",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 5 is classified as account."
+        },
+        {
+          "id": "t6",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 6 is classified as account."
+        },
+        {
+          "id": "t7",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 7 is classified as feature."
+        },
+        {
+          "id": "t8",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 8 is classified as bug."
+        },
+        {
+          "id": "t9",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 9 is classified as account."
+        },
+        {
+          "id": "t10",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 10 is classified as account."
+        },
+        {
+          "id": "t11",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 11 is classified as feature."
+        },
+        {
+          "id": "t12",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 12 is classified as bug."
+        },
+        {
+          "id": "t13",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 13 is classified as bug."
+        },
+        {
+          "id": "t14",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 14 is classified as feature."
+        },
+        {
+          "id": "t15",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 15 is classified as feature."
+        },
+        {
+          "id": "t16",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Ticket 16 is classified as billing."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 281,
+        "output": 148,
+        "total": 429
+      },
+      "llm_calls": 1,
+      "latency_ms": 6946.078207925893,
+      "judge_tokens": {
+        "input": 501,
+        "output": 349,
+        "total": 850
+      },
+      "error": null
+    },
+    {
+      "id": "fanout-invoices",
+      "kind": "fanout",
+      "status": "Completed",
+      "score": 0.9285714285714286,
+      "checks": [
+        {
+          "id": "i1",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 1 total as 1455.17."
+        },
+        {
+          "id": "i2",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 2 total as 1510.33."
+        },
+        {
+          "id": "i3",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 3 total as 5878.26."
+        },
+        {
+          "id": "i4",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 4 total as 928.36."
+        },
+        {
+          "id": "i5",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 5 total as 10140.92."
+        },
+        {
+          "id": "i6",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 6 total as 4085.07."
+        },
+        {
+          "id": "i7",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 7 total as 2261.56."
+        },
+        {
+          "id": "i8",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 8 total as 1394.04."
+        },
+        {
+          "id": "i9",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 9 total as 5504.45."
+        },
+        {
+          "id": "i10",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 10 total as 2570.08."
+        },
+        {
+          "id": "i11",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 11 total as 339.47."
+        },
+        {
+          "id": "i12",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 12 total as 3329.55."
+        },
+        {
+          "id": "i13",
+          "weight": 1.0,
+          "score": 0.0,
+          "reason": "Gives invoice 13 as 3328.43 instead of 3330.43."
+        },
+        {
+          "id": "i14",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Gives invoice 14 total as 784.29."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 797,
+        "output": 1264,
+        "total": 2061
+      },
+      "llm_calls": 1,
+      "latency_ms": 24396.613582968712,
+      "judge_tokens": {
+        "input": 676,
+        "output": 362,
+        "total": 1038
+      },
+      "error": null
+    },
+    {
+      "id": "fanout-units",
+      "kind": "fanout",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "u1",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 1 gives 1,275.405 km."
+        },
+        {
+          "id": "u2",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 2 gives 275.240 kg."
+        },
+        {
+          "id": "u3",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 3 gives 66.802 cm."
+        },
+        {
+          "id": "u4",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 4 gives 428.889\u00b0C."
+        },
+        {
+          "id": "u5",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 5 gives 3,009.781 L."
+        },
+        {
+          "id": "u6",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 6 gives 1,840.888 km."
+        },
+        {
+          "id": "u7",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 7 gives 544.924 km."
+        },
+        {
+          "id": "u8",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 8 gives 446.698 kg."
+        },
+        {
+          "id": "u9",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 9 gives 950.976 cm."
+        },
+        {
+          "id": "u10",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 10 gives \u22127.333\u00b0C."
+        },
+        {
+          "id": "u11",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 11 gives 2,969.277 L."
+        },
+        {
+          "id": "u12",
+          "weight": 1.0,
+          "score": 1.0,
+          "reason": "Item 12 gives 1,081.568 km."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 234,
+        "output": 769,
+        "total": 1003
+      },
+      "llm_calls": 1,
+      "latency_ms": 15111.743124900386,
+      "judge_tokens": {
+        "input": 604,
+        "output": 310,
+        "total": 914
+      },
+      "error": null
+    },
+    {
+      "id": "compute-csv",
+      "kind": "compute",
+      "status": "Completed",
+      "score": 0.0,
+      "checks": [
+        {
+          "id": "north",
+          "weight": 3.0,
+          "score": 0.0,
+          "reason": "The answer provides code but does not state the North revenue."
+        },
+        {
+          "id": "over",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "The answer provides code but does not state the row count."
+        },
+        {
+          "id": "median",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "The answer provides code but does not state the median price."
+        },
+        {
+          "id": "best",
+          "weight": 3.0,
+          "score": 0.0,
+          "reason": "The answer provides code but does not name the top product or give its revenue."
+        }
+      ],
+      "string_failures": [
+        "include: 110378.90",
+        "include: 26.19"
+      ],
+      "tokens": {
+        "input": 7072,
+        "output": 553,
+        "total": 7625
+      },
+      "llm_calls": 1,
+      "latency_ms": 11472.631250042468,
+      "judge_tokens": {
+        "input": 545,
+        "output": 157,
+        "total": 702
+      },
+      "error": null
+    },
+    {
+      "id": "compute-dates",
+      "kind": "compute",
+      "status": "Completed",
+      "score": 0.9230769230769231,
+      "checks": [
+        {
+          "id": "add",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives 2026-11-06."
+        },
+        {
+          "id": "weekday",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives Saturday."
+        },
+        {
+          "id": "business",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives 82 business days."
+        },
+        {
+          "id": "span",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives 12,167 days."
+        }
+      ],
+      "string_failures": [
+        "include: 12167"
+      ],
+      "tokens": {
+        "input": 183,
+        "output": 766,
+        "total": 949
+      },
+      "llm_calls": 1,
+      "latency_ms": 17344.83800001908,
+      "judge_tokens": {
+        "input": 353,
+        "output": 82,
+        "total": 435
+      },
+      "error": null
+    },
+    {
+      "id": "compute-sim",
+      "kind": "compute",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "lost",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives total lost demand as 38 units."
+        },
+        {
+          "id": "orders",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives 14 orders placed."
+        },
+        {
+          "id": "stock",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives end-of-day-60 stock as 59 units."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 393,
+        "output": 582,
+        "total": 975
+      },
+      "llm_calls": 1,
+      "latency_ms": 16413.884457899258,
+      "judge_tokens": {
+        "input": 385,
+        "output": 72,
+        "total": 457
+      },
+      "error": null
+    },
+    {
+      "id": "compute-loan",
+      "kind": "compute",
+      "status": "Completed",
+      "score": 0.8181818181818182,
+      "checks": [
+        {
+          "id": "payment",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives the monthly payment as $1,731.92."
+        },
+        {
+          "id": "interest",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives total interest as $51,830.40."
+        },
+        {
+          "id": "balance",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives the balance after 12 payments as $144,257.54."
+        }
+      ],
+      "string_failures": [
+        "include: 1731.92",
+        "include: 51830.40"
+      ],
+      "tokens": {
+        "input": 149,
+        "output": 581,
+        "total": 730
+      },
+      "llm_calls": 1,
+      "latency_ms": 12950.15091705136,
+      "judge_tokens": {
+        "input": 370,
+        "output": 83,
+        "total": 453
+      },
+      "error": null
+    },
+    {
+      "id": "compute-latency",
+      "kind": "compute",
+      "status": "Completed",
+      "score": 0.8181818181818182,
+      "checks": [
+        {
+          "id": "p50",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Gives p50 as 170 ms, not 158."
+        },
+        {
+          "id": "p95",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives p95 as 422 ms."
+        },
+        {
+          "id": "p99",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives p99 as 613 ms."
+        },
+        {
+          "id": "mean",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives mean as 186.09 ms."
+        },
+        {
+          "id": "above",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Gives 5 values above 500 ms."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 701,
+        "output": 1877,
+        "total": 2578
+      },
+      "llm_calls": 1,
+      "latency_ms": 37990.636833012104,
+      "judge_tokens": {
+        "input": 351,
+        "output": 118,
+        "total": 469
+      },
+      "error": null
+    },
+    {
+      "id": "compute-graph",
+      "kind": "compute",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "dist",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "Gives the total weight as 28."
+        },
+        {
+          "id": "path",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Gives the path A-P-R-T."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 290,
+        "output": 300,
+        "total": 590
+      },
+      "llm_calls": 1,
+      "latency_ms": 11321.916042012163,
+      "judge_tokens": {
+        "input": 262,
+        "output": 71,
+        "total": 333
+      },
+      "error": null
+    },
+    {
+      "id": "synth-incident",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 0.875,
+      "checks": [
+        {
+          "id": "trigger",
+          "weight": 4.0,
+          "score": 0.75,
+          "reason": "Identifies the pool-size reduction from 64 to 6 at 02:58:10 but does not name Gita."
+        },
+        {
+          "id": "cause",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Names connection-pool exhaustion and database-connection acquisition timeouts as the root cause."
+        },
+        {
+          "id": "herring",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "States v2.3.0 was not the cause and notes that rollback did not stop the errors."
+        },
+        {
+          "id": "timeline",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Includes the 03:07:30 alert, 03:26 pool restoration, and recovery at about 03:29."
+        },
+        {
+          "id": "fixes",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Provides three concrete fixes addressing config validation and review, pool monitoring and alerting, and pool-incident recovery."
+        }
+      ],
+      "string_failures": [
+        "include: pool_size"
+      ],
+      "tokens": {
+        "input": 53522,
+        "output": 639,
+        "total": 54161
+      },
+      "llm_calls": 1,
+      "latency_ms": 13136.498707928695,
+      "judge_tokens": {
+        "input": 1007,
+        "output": 245,
+        "total": 1252
+      },
+      "error": null
+    },
+    {
+      "id": "synth-review",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "v1",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-081 and quotes the SHA-1 password-hashing design statement."
+        },
+        {
+          "id": "v2",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-001 and quotes the 30-day audit-log retention statement."
+        },
+        {
+          "id": "v3",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-102 and quotes the single-region design statement."
+        },
+        {
+          "id": "v4",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Flags REQ-110 and quotes the 800 ms search-latency target."
+        },
+        {
+          "id": "precise",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists only the four violations specified by the rubric."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 13404,
+        "output": 352,
+        "total": 13756
+      },
+      "llm_calls": 1,
+      "latency_ms": 8408.006958081387,
+      "judge_tokens": {
+        "input": 573,
+        "output": 182,
+        "total": 755
+      },
+      "error": null
+    },
+    {
+      "id": "synth-actions",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "a1",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the billing database migration with Alice and the specified due date."
+        },
+        {
+          "id": "a2",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the security runbook with Dana and the specified due date."
+        },
+        {
+          "id": "a3",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the TLS certificate renewal with Dana and the specified due date."
+        },
+        {
+          "id": "a4",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the pricing page draft with Quinn and the specified due date."
+        },
+        {
+          "id": "a5",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the staging cluster setup with Rosa and the specified due date."
+        },
+        {
+          "id": "a7",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Lists the old buckets cleanup with Nikhil and the specified due date."
+        },
+        {
+          "id": "cancelled",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Does not include the cancelled support lead hiring item."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 14196,
+        "output": 239,
+        "total": 14435
+      },
+      "llm_calls": 1,
+      "latency_ms": 7606.524750008248,
+      "judge_tokens": {
+        "input": 500,
+        "output": 183,
+        "total": 683
+      },
+      "error": null
+    },
+    {
+      "id": "synth-audit",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "v1",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies SQL injection in app/models/mod_025.py and recommends a parameterized query."
+        },
+        {
+          "id": "v2",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies the hard-coded API key in app/models/mod_068.py and recommends a secret manager or protected environment configuration."
+        },
+        {
+          "id": "v3",
+          "weight": 3.0,
+          "score": 1.0,
+          "reason": "Identifies path traversal in app/jobs/mod_109.py and recommends resolving and checking containment within UPLOAD_DIR."
+        },
+        {
+          "id": "decoy",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Does not report the parameterized query in app/views/mod_047.py as SQL injection."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 23780,
+        "output": 215,
+        "total": 23995
+      },
+      "llm_calls": 1,
+      "latency_ms": 8162.474541924894,
+      "judge_tokens": {
+        "input": 530,
+        "output": 166,
+        "total": 696
+      },
+      "error": null
+    },
+    {
+      "id": "synth-feedback",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 1.0,
+      "checks": [
+        {
+          "id": "order",
+          "weight": 4.0,
+          "score": 1.0,
+          "reason": "The answer ranks slow checkout first, login problems second, and no dark mode third."
+        },
+        {
+          "id": "n1",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The stated count of 74 is within 15% of 75."
+        },
+        {
+          "id": "n2",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The stated count of 64 matches the target count."
+        },
+        {
+          "id": "n3",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "The stated count of 30 matches the target count."
+        },
+        {
+          "id": "recs",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Each theme has a concrete recommendation."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 17686,
+        "output": 964,
+        "total": 18650
+      },
+      "llm_calls": 1,
+      "latency_ms": 20761.499291984364,
+      "judge_tokens": {
+        "input": 422,
+        "output": 177,
+        "total": 599
+      },
+      "error": null
+    },
+    {
+      "id": "synth-ledger",
+      "kind": "synth",
+      "status": "Completed",
+      "score": 0.6521739130434783,
+      "checks": [
+        {
+          "id": "v1",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E0635 as a meal exceeding the $75 cap."
+        },
+        {
+          "id": "v2",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E0947 as a meal exceeding the $75 cap."
+        },
+        {
+          "id": "v3",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E1150 for travel without an approval ID."
+        },
+        {
+          "id": "v4",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E1388 for non-reimbursable alcohol."
+        },
+        {
+          "id": "v5",
+          "weight": 2.0,
+          "score": 1.0,
+          "reason": "Flags E1509 for travel without an approval ID."
+        },
+        {
+          "id": "d-sales",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Sales\u2019s required total or its budget status."
+        },
+        {
+          "id": "d-engineering",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Engineering\u2019s required total or its budget status."
+        },
+        {
+          "id": "d-support",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Support\u2019s required total or its budget status."
+        },
+        {
+          "id": "d-marketing",
+          "weight": 2.0,
+          "score": 0.0,
+          "reason": "Does not give Marketing\u2019s required total or its budget status."
+        }
+      ],
+      "string_failures": [],
+      "tokens": {
+        "input": 36999,
+        "output": 689,
+        "total": 37688
+      },
+      "llm_calls": 1,
+      "latency_ms": 16592.48362504877,
+      "judge_tokens": {
+        "input": 561,
+        "output": 227,
+        "total": 788
+      },
+      "error": null
+    }
+  ],
+  "totals": {
+    "mode": "single",
+    "tasks": 24,
+    "graded": 24,
+    "judge_failures": 0,
+    "answer_failures": 0,
+    "mean_score": 0.9000329984025637,
+    "mean_score_by_kind": {
+      "long": 0.9378787878787879,
+      "fanout": 0.9811507936507936,
+      "compute": 0.75990675990676,
+      "synth": 0.9211956521739131
+    },
+    "by_kind": {
+      "long": {
+        "tasks": 6,
+        "answer_failures": 0,
+        "mean_score": 0.9378787878787879,
+        "mean_tokens": 19018.833333333332,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 3232.1391250006855,
+        "p95_latency_ms": 9104.85604207497
+      },
+      "fanout": {
+        "tasks": 6,
+        "answer_failures": 0,
+        "mean_score": 0.9811507936507936,
+        "mean_tokens": 1150.8333333333333,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 12645.206541987136,
+        "p95_latency_ms": 24396.613582968712
+      },
+      "compute": {
+        "tasks": 6,
+        "answer_failures": 0,
+        "mean_score": 0.75990675990676,
+        "mean_tokens": 2241.1666666666665,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 12950.15091705136,
+        "p95_latency_ms": 37990.636833012104
+      },
+      "synth": {
+        "tasks": 6,
+        "answer_failures": 0,
+        "mean_score": 0.9211956521739131,
+        "mean_tokens": 27114.166666666668,
+        "mean_llm_calls": 1.0,
+        "p50_latency_ms": 8408.006958081387,
+        "p95_latency_ms": 20761.499291984364
+      }
+    },
+    "p50_latency_ms": 11321.916042012163,
+    "p95_latency_ms": 24396.613582968712,
+    "total_tokens": 297150,
+    "mean_tokens": 12381.25,
+    "mean_llm_calls": 1.0,
+    "judge_total_tokens": 17164
+  }
+}

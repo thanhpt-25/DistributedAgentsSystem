@@ -26,6 +26,7 @@ from das.registry.availability import (
     MISSED_INTERVALS,
     UNAVAILABLE,
     advertised_capabilities,
+    capability_descriptions,
     capable_routing_capabilities,
 )
 
@@ -52,6 +53,8 @@ class AgentInfo(DasModel):
     capabilities: frozenset[str] = frozenset()
     concurrency_limit: int | None = Field(default=None, ge=1, le=100)
     heartbeat_interval: float = Field(default=5, ge=1, le=60)
+    #: Capability cards (Phase 8 Req 8); stored only when there is at least one.
+    capability_descriptions: dict[str, str] = Field(default_factory=dict)
 
 
 class RegistrySnapshot(DasModel):
@@ -65,6 +68,9 @@ class RegistrySnapshot(DasModel):
 
     def advertised_capabilities(self) -> frozenset[str]:
         return advertised_capabilities(self.agents)
+
+    def capability_descriptions(self) -> dict[str, str]:
+        return capability_descriptions(self.agents)
 
     def capable_routing_capabilities(self, required: Iterable[str]) -> frozenset[str]:
         return capable_routing_capabilities(frozenset(required), self.agents)
@@ -82,7 +88,7 @@ end
 
 # KEYS: agent hash, agents zset
 # ARGV: agent_id, role, host, grpc_endpoint, capabilities_json, concurrency_limit,
-#       heartbeat_interval, now ('' = server TIME)
+#       heartbeat_interval, now ('' = server TIME), capability_descriptions_json ('' = none, Phase 8 Req 8)
 _REGISTER = (
     _NOW
     + """
@@ -92,6 +98,9 @@ redis.call('HSET', KEYS[1],
   'agent_id', ARGV[1], 'role', ARGV[2], 'host', ARGV[3], 'grpc_endpoint', ARGV[4],
   'capabilities', ARGV[5], 'concurrency_limit', ARGV[6], 'heartbeat_interval', ARGV[7],
   'status', 'Available', 'last_heartbeat', now, 'in_flight', '0')
+if ARGV[9] ~= nil and ARGV[9] ~= '' then
+  redis.call('HSET', KEYS[1], 'capability_descriptions', ARGV[9])
+end
 redis.call('ZADD', KEYS[2], now, ARGV[1])
 return now
 """
@@ -189,6 +198,7 @@ def _record_from_flat(flat: list[Any]) -> AgentRecord:
         last_heartbeat=float(fields["last_heartbeat"]),
         # v1 hashes have no in_flight field.
         in_flight=int(fields.get("in_flight") or 0),
+        capability_descriptions=json.loads(fields.get("capability_descriptions") or "{}"),
     )
 
 
@@ -238,6 +248,7 @@ class AgentRegistry:
             "" if info.concurrency_limit is None else str(info.concurrency_limit),
             repr(float(info.heartbeat_interval)),
             await self._now_arg(),
+            json.dumps(info.capability_descriptions, sort_keys=True) if info.capability_descriptions else "",
         ]
         now = await self._register(keys=[agent_key(info.agent_id), AGENTS_KEY], args=args)
         return float(_s(now))

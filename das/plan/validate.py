@@ -32,7 +32,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
-from das.models.plan import MAX_INSTRUCTION_LENGTH, JobPlan
+from das.models.plan import (
+    MAX_CHECK_LENGTH,
+    MAX_DONE_WHEN,
+    MAX_INSTRUCTION_LENGTH,
+    MAX_REQUIREMENT_LENGTH,
+    MAX_REQUIREMENTS,
+    JobPlan,
+)
 from das.plan.codec import (
     IssueKind,
     PlanSchemaError,
@@ -59,6 +66,10 @@ class CheckFailure(StrEnum):
     JOB_COUNT_OUT_OF_RANGE = "job_count_out_of_range"
     UNADVERTISED_CAPABILITY = "unadvertised_capability"
     INVALID_OUTPUT_SCHEMA = "invalid_output_schema"  # Phase 6 Req 1.1
+    FINAL_JOB = "final_job"  # Phase 8 Req 7: at most one final Job, and it is a sink
+    DONE_WHEN = "done_when"  # Phase 8 Req 9.4: 1 to 3 one-line checks of 1 to 200 characters
+    REQUIREMENTS = "requirements"  # Phase 8 Req 13.1: 1 to 8 one-line items; serves numbers them
+    TRIAGE = "triage"  # Phase 8 Req 10.3: a {"mode": "single"} reply that cannot be run
     # The checks of a replacement plan (Phase 6 Req 3.3), run by ``das.plan.replan``.
     KEEPS_SUCCEEDED = "keeps_succeeded"
     FRESH_JOB_IDS = "fresh_job_ids"
@@ -215,6 +226,9 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
         jid = job.get("job_id") if isinstance(job.get("job_id"), str) else None
         label = repr(jid) if jid is not None else "<unnamed>"
 
+        if "direct" in job:  # Phase 8 Req 17.1: only triage makes a direct Job; the plan schema has no such key
+            issues.append(CheckIssue(CheckFailure.SCHEMA, f"job {label}: unknown key 'direct'", jid))
+
         instruction = job.get("instruction")
         # Whitespace-only passes the schema (minLength 1) but is still blank; empty and
         # over-long strings are already reported by the schema mapping.
@@ -229,6 +243,10 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
             reason = check_schema(schema)
             if reason is not None:
                 issues.append(CheckIssue(CheckFailure.INVALID_OUTPUT_SCHEMA, f"job {label}: {reason}", jid))
+
+        reason = _done_when_problem(job.get("done_when"))
+        if reason is not None:
+            issues.append(CheckIssue(CheckFailure.DONE_WHEN, f"job {label}: done_when {reason}", jid))
 
         for cap in _str_list(job.get("capabilities")):
             if cap not in advertised:
@@ -257,6 +275,8 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
             elif jid is not None:
                 graph[jid].add(dep)
 
+    issues.extend(_final_issues(jobs))
+    issues.extend(_requirements_issues(obj.get("requirements"), jobs))
     cycle = _find_cycle(graph)
     if cycle is not None:
         issues.append(
@@ -266,6 +286,79 @@ def _structural_issues(obj: Any, advertised: frozenset[str], max_jobs: int) -> l
                 cycle[0],
             )
         )
+    return issues
+
+
+def _done_when_problem(value: Any) -> str | None:
+    """What is wrong with a Job's ``done_when`` (Phase 8 Req 9.4), or ``None``; absent and null are fine."""
+    if value is None or not isinstance(value, list):
+        return None  # null is "no checks"; another type is reported by the schema
+    if not 1 <= len(value) <= MAX_DONE_WHEN:
+        return f"has {len(value)} checks; give 1 to {MAX_DONE_WHEN} or omit it"
+    for check in value:
+        if not isinstance(check, str):
+            return None  # the schema reports it
+        text = check.strip()
+        if not text or len(text) > MAX_CHECK_LENGTH or "\n" in text or "\r" in text:
+            return f"checks must be one line of 1 to {MAX_CHECK_LENGTH} characters"
+    return None
+
+
+def _one_line_problem(items: list[Any], limit: int) -> bool:
+    return any(
+        isinstance(item, str) and (not item.strip() or len(item.strip()) > limit or "\n" in item.strip()
+                                   or "\r" in item.strip())
+        for item in items
+    )
+
+
+def _requirements_issues(value: Any, jobs: list[dict[str, Any]]) -> list[CheckIssue]:
+    """``requirements`` has 1 to 8 one-line items; each ``serves`` numbers them, uniquely (Phase 8 Req 13.1)."""
+    issues: list[CheckIssue] = []
+    count = len(value) if isinstance(value, list) else 0
+    if isinstance(value, list):
+        if not 1 <= count <= MAX_REQUIREMENTS:
+            issues.append(CheckIssue(CheckFailure.REQUIREMENTS,
+                                     f"requirements has {count} items; give 1 to {MAX_REQUIREMENTS} or omit it"))
+        elif _one_line_problem(value, MAX_REQUIREMENT_LENGTH):
+            issues.append(CheckIssue(CheckFailure.REQUIREMENTS,
+                                     f"requirements must be one line of 1 to {MAX_REQUIREMENT_LENGTH} characters"))
+    for job in jobs:
+        serves = job.get("serves")
+        if not isinstance(serves, list):
+            continue  # absent, null, or another type the schema reports
+        jid = job.get("job_id") if isinstance(job.get("job_id"), str) else None
+        numbers = [n for n in serves if isinstance(n, int) and not isinstance(n, bool)]
+        if not count:
+            reason = "serves needs the plan's requirements; omit it"
+        elif not serves or len(set(numbers)) != len(numbers) or any(not 1 <= n <= count for n in numbers):
+            reason = f"serves must list distinct requirement numbers from 1 to {count}"
+        else:
+            continue
+        issues.append(CheckIssue(CheckFailure.REQUIREMENTS, f"job {jid!r}: {reason}", jid))
+    return issues
+
+
+def _final_issues(jobs: list[dict[str, Any]]) -> list[CheckIssue]:
+    """At most one Job is ``final``, and no Job depends on it (Phase 8 Req 7)."""
+    finals = [j["job_id"] for j in jobs if j.get("final") is True and isinstance(j.get("job_id"), str)]
+    issues: list[CheckIssue] = []
+    if len(finals) > 1:
+        issues.append(
+            CheckIssue(CheckFailure.FINAL_JOB, f"jobs {sorted(finals)} are all final; mark at most one job final")
+        )
+    for final in finals:
+        dependents = sorted(
+            str(j.get("job_id")) for j in jobs if final in _str_list(j.get("depends_on")) and j.get("job_id") != final
+        )
+        if dependents:
+            issues.append(
+                CheckIssue(
+                    CheckFailure.FINAL_JOB,
+                    f"final job {final!r} has dependents {dependents}; the final job must be one no job depends on",
+                    final,
+                )
+            )
     return issues
 
 

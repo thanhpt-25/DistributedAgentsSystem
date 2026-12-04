@@ -96,7 +96,13 @@ class ToolLoop:
         self._observer = observer
 
     async def run(
-        self, system: str, turns: Sequence[Turn], specs: Sequence[ToolSpec], *, model: str | None = None
+        self,
+        system: str,
+        turns: Sequence[Turn],
+        specs: Sequence[ToolSpec],
+        *,
+        model: str | None = None,
+        max_output_tokens: int | None = None,
     ) -> LoopOutcome:
         """Complete until the model answers in text. ``specs`` are the tools offered, and the only ones run."""
         conversation: list[Turn] = list(turns)
@@ -107,7 +113,8 @@ class ToolLoop:
         while True:
             try:
                 reply = await self._provider.complete_with_tools(
-                    system, conversation, specs, operation="job", model=answered_by
+                    system, conversation, specs, operation="job", model=answered_by,
+                    max_output_tokens=max_output_tokens,
                 )
             except LLMCallFailed as failure:
                 if rounds == 0:

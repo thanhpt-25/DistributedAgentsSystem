@@ -148,6 +148,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     evaluate.add_argument("--log-level", default="info", choices=LOG_LEVELS, help="log level (logs go to stderr)")
 
+    from das.eval.answers_command import add_eval_answers_parser
+
+    add_eval_answers_parser(sub, LOG_LEVELS)  # Phase 8 Req 2
+
     from das.loadtest.command import add_parsers as add_loadtest_parsers
 
     add_loadtest_parsers(sub)  # loadtest and loadtest-compare (Phase 7 Req 4)
@@ -454,6 +458,7 @@ def _job_executor(
     tools: Any = None,
     tools_config: Any = None,
     tool_observer: Any = None,
+    handoff_bytes: int | None = None,
 ) -> Any:
     """The Worker's JobExecutor: the Capability_Models of ``llm.capability_models`` (Phase 6 Req 2.2), and the enabled
     tools with the ``tools`` section's limits and the metrics observer of their calls (Req 5.5, 5.12)."""
@@ -463,6 +468,8 @@ def _job_executor(
     limits: dict[str, Any] = {}
     if tools_config is not None:
         limits = {"max_tool_rounds": tools_config.max_rounds, "max_tool_result_bytes": tools_config.max_result_bytes}
+    if handoff_bytes is not None:  # Phase 8 Req 11.4; the executor's default otherwise
+        limits["handoff_bytes"] = handoff_bytes
     return JobExecutor(
         llm, agent_id, job_timeout=job_timeout, capability_models=models, tools=tools, tool_observer=tool_observer,
         **limits,
@@ -753,11 +760,13 @@ async def run_agent(
                 heartbeat_interval=limits.heartbeat_interval,
                 shutdown_timeout=limits.shutdown_timeout,
                 grpc_endpoint=f"{config.grpc.advertise_host}:{config.grpc.advertise_port}",
+                capability_descriptions=config.worker.capability_descriptions,
             )
             _attach_worker_llm_observability(llm, worker_metrics, tracer, price_table)
             executor = _job_executor(
                 llm, settings.agent_id, limits.job_timeout, config.llm,
                 tools=tool_registry, tools_config=config.tools, tool_observer=worker_metrics,
+                handoff_bytes=config.worker.handoff_bytes,
             )
             agent = Worker(
                 settings,
@@ -1053,7 +1062,7 @@ def main(
     """Run the CLI and return the process exit code.
 
     ``clock`` and ``http_transport`` are test seams for ``das drain`` / ``das undrain``; ``eval_llm`` is one for
-    ``das eval-plans``: an LLMProvider to use instead of building the configured one.
+    ``das eval-plans`` and ``das eval-answers``: an LLMProvider to use instead of building the configured one.
     """
     try:
         args = build_parser().parse_args(argv)
@@ -1066,6 +1075,10 @@ def main(
         from das.eval.command import eval_plans_main
 
         return eval_plans_main(args, environ, fail=_fail, llm=eval_llm)
+    if args.command == "eval-answers":
+        from das.eval.answers_command import eval_answers_main
+
+        return eval_answers_main(args, environ, fail=_fail, llm=eval_llm, clock=clock, transport=http_transport)
     if args.command == "loadtest":
         from das.loadtest.command import loadtest_main
 

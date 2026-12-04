@@ -103,12 +103,16 @@ class ClientRequestSpec:
     tenant: str | None = None
     tenant_max_active: int = 0
     priority: str | None = None
+    # Phase 8 (Req 9.7): the Request's review policy; None leaves the field off (the Manager's config applies).
+    review: str | None = None
 
     def __post_init__(self) -> None:
         if self.tenant is not None and not _TENANT_ID.fullmatch(self.tenant):
             raise ValueError(f"tenant is not a valid Tenant_ID: {self.tenant!r}")
         if self.priority not in (None, "normal", "high"):
             raise ValueError(f"priority must be normal or high, not {self.priority!r}")
+        if self.review not in (None, "off", "final", "all"):
+            raise ValueError(f"review must be off, final or all, not {self.review!r}")
         if self.tenant_max_active < 0:
             raise ValueError("tenant_max_active must be >= 0")
 
@@ -451,6 +455,8 @@ class StoredRequest:
     priority: Literal["normal", "high"] = "normal"
     # Phase 6 field (Req 3.4, 3.6): how often the plan was replaced; absent on a Request never replanned.
     replans: int = 0
+    # Phase 8 field (Req 9.7): the Request's review policy; None when absent (the Manager's config applies).
+    review: Literal["off", "final", "all"] | None = None
 
 
 def _s(value: Any) -> str:
@@ -711,6 +717,7 @@ class StateStore:
             client.tenant or "",  # ARGV[13]: stored on the Request; absent = the Default_Tenant
             int(client.tenant_max_active),  # ARGV[14]: Tenant_Quota, 0 = none
             "high" if client.priority == "high" else "",  # ARGV[15]: stored only when high
+            client.review or "",  # ARGV[16]: the review policy, stored only when given
         ]
         return await self._create(prompt, trace_context, extra)
 
@@ -975,12 +982,21 @@ class StateStore:
                 raise ValueError(f"result for request {result.request_id} applied to {rid}")
         result_fields = {keys.result_field(r.job_id, r.attempt) for r in batch.results}
         usage_pairs: list[list[str]] = []
+        removed = {t.member for t in batch.timers_remove}
         for rec in batch.usage:
-            if rec.operation != "job" or rec.job_id is None or rec.attempt is None:
-                raise ValueError("apply_transition usage must be job UsageRecords with job_id/attempt")
-            f = keys.result_field(rec.job_id, rec.attempt)
-            if f not in result_fields:
-                raise ValueError(f"usage for {f} has no Job_Result in the batch")
+            # An answer (Phase 8 Req 17.2) is the result of a direct Job: keyed and counted like a Job's usage.
+            if rec.operation not in ("job", "review", "answer") or rec.job_id is None or rec.attempt is None:
+                raise ValueError("apply_transition usage must be job, review or answer records with job_id/attempt")
+            if rec.operation == "review":
+                # Counted only when this batch removes the review marker (Phase 8 Req 9.12).
+                member = TimerKey("review", rec.job_id, rec.attempt).member
+                if member not in removed:
+                    raise ValueError(f"review usage for {member} does not remove its marker")
+                f = "timer:" + member
+            else:
+                f = keys.result_field(rec.job_id, rec.attempt)
+                if f not in result_fields:
+                    raise ValueError(f"usage for {f} has no Job_Result in the batch")
             usage_pairs.append([f, _usage_json(rec)])
         if batch.job_count is not None and batch.job_count < 0:
             raise ValueError("job_count must be non-negative")
@@ -1791,7 +1807,12 @@ class StateStore:
             tenant=req.get(keys.F_TENANT) or keys.DEFAULT_TENANT,
             priority="high" if req.get(keys.F_PRIORITY) == "high" else "normal",
             replans=_opt_int(req.get(keys.F_REPLANS)) or 0,
+            review=_review(req.get(keys.F_REVIEW)),
         )
+
+
+def _review(raw: Any) -> Literal["off", "final", "all"] | None:
+    return raw if raw in ("off", "final", "all") else None
 
 
 def _lease_from_hash(rid: str, raw: Mapping[Any, Any]) -> Lease | None:

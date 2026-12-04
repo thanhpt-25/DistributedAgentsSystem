@@ -75,6 +75,7 @@ from das.gateway.submit import (
     parse_budget,
     parse_idempotency_key,
     parse_priority,
+    parse_review,
 )
 from das.gateway.validation import validate_prompt
 from das.gateway.webhooks import webhook_senders
@@ -138,6 +139,15 @@ class SubmitBody(BaseModel):
             "`max_priority` is refused. `high` Jobs are dispatched ahead of `normal` ones, as a weighting."
         ),
         json_schema_extra={"type": "string", "enum": ["normal", "high"]},
+    )
+    #: Raw ``review`` value: parsed by ``parse_review`` so a bad one is a 400 naming it (Phase 8 Req 9.7).
+    review: Any = Field(
+        default=None,
+        description=(
+            "`off`, `final` or `all`: which Job results a reviewer checks before they are accepted. When absent, "
+            "the Manager's `review.policy` applies."
+        ),
+        json_schema_extra={"type": "string", "enum": ["off", "final", "all"]},
     )
 
 
@@ -425,6 +435,7 @@ def create_app(
                 client_budget = parse_budget(body.budget)
                 effective_budget = resolve_budget(client_budget, settings.default_budget)
                 priority = parse_priority(body.priority, settings)
+                review = parse_review(body.review)
             except InvalidRequest as exc:
                 span.fail("invalid_request")
                 return _error(status.HTTP_400_BAD_REQUEST, exc.to_body())
@@ -445,6 +456,7 @@ def create_app(
                 limits=limits_config,
                 events=events_config,
                 priority=priority,
+                review=review,
             )
             # Persisted in the same atomic write that creates the Request (Req 6.1); the same
             # script answers a replay or a quota rejection without writing (Req 4.2-4.5, 3.2).

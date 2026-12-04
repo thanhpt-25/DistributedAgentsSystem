@@ -37,7 +37,7 @@ configuration error, and the command is built in one place that has no parameter
 | --- | --- | --- |
 | No network | `--network none` | The program has no network interface but loopback. |
 | Read-only root | `--read-only` | The image cannot be modified. |
-| Bounded scratch | `--tmpfs /scratch:rw,noexec,nosuid,size=16m` | The only writable place; 16m, gone with the container, nothing in it can be executed, no set-uid files. |
+| Bounded scratch | `--tmpfs /scratch:rw,noexec,nosuid,size=16m,mode=1777` | The only writable place; 16m, gone with the container, nothing in it can be executed, no set-uid files. `mode=1777` because `--workdir /scratch` would otherwise leave it owned by root and unwritable to `nobody`. |
 | No capabilities | `--cap-drop ALL` | None of the kernel's root powers, even for a process that thinks it is root. |
 | No privilege gain | `--security-opt no-new-privileges` | `setuid` binaries and file capabilities do not raise privilege. |
 | Not root | `--user 65534:65534` | Runs as `nobody:nogroup`. |
@@ -53,6 +53,10 @@ namespace, no environment from the host (only `HOME=/scratch` and `PYTHONDONTWRI
 The code arrives on **stdin**, so it is never in a command line (where `ps` could show it), never in a file, and never on
 the host's disk. A wall-clock timeout kills the container by name, and then the container CLI process; output beyond the
 cap is read and discarded so the program is never blocked on a full pipe.
+
+A Job that has the request text (Phase 8 Req 19.6) gets it the same way: on stdin, in front of the code, with a few
+lines that write it to `/scratch/request.txt` (mode 0444) and then run the code unchanged. It is never mounted and never
+written on the host; the container command is the same as without it. The text is at most 4 MiB.
 
 The command is built by `build_command` in `das/sandbox/command.py` and tested for every flag, with a property test over
 arbitrary limits; the image, container name, container CLI and OCI runtime name are checked against fixed patterns so

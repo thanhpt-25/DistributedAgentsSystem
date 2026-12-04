@@ -21,10 +21,15 @@ grpc:
 
 worker:
   concurrency_limit: 1
+  # Capability cards for the Planner (Phase 8). A Worker advertises only the ones of its own Capabilities.
+  capability_descriptions:
+    research: Answers questions and explains or compares topics from the model's own knowledge (no web access).
+    summarize: Writes prose deliverables (summaries, memos, reports, recommendations) from the material it is given.
+    code-review: Reviews code for bugs, races and security issues, and gives corrected code.
 
 llm:
   temperature: 0.2
-  max_output_tokens: 1024
+  max_output_tokens: 4096
   timeout: 600
   retry_count: 0
 

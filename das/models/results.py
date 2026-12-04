@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from das.models.base import DasModel, WithOutputSchema
 from das.models.job import JobState
@@ -27,6 +27,13 @@ class TokenUsage(DasModel):
         )
 
 
+#: Error prefix of an attempt whose reply hit the output token limit (Phase 8 Req 6); the retry of such an attempt
+#: carries ``retry_after_truncation`` (Req 9.2).
+OUTPUT_TRUNCATED = "output_truncated"
+
+#: Characters of a Job_Result summary (Phase 8 Req 11.2).
+SUMMARY_LIMIT = 1_000
+
 JobResultStatus = Literal["Succeeded", "Failed", "TimedOut", "Cancelled"]
 
 
@@ -42,12 +49,22 @@ class JobResultPayload(DasModel):
     error: str | None = None
     usage: TokenUsage
     duration_ms: int = Field(ge=0)
+    #: Phase 8 Req 11.2: the Worker's short summary of ``content``, moved out of it; left out of the bytes when unset.
+    summary: str | None = Field(default=None, max_length=SUMMARY_LIMIT)
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_summary(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        if data.get("summary") is None:
+            data.pop("summary", None)
+        return data
 
 
 class JobDispatchPayload(WithOutputSchema):
     """Job dispatch sent by a Manager; ``dependency_results`` maps dep Job_ID to content.
 
-    ``output_schema`` (Phase 6 Req 1.3) is present only for a Structured_Job."""
+    ``output_schema`` (Phase 6 Req 1.3) is present only for a Structured_Job. The Job brief (Phase 8 Req 5: ``goal``,
+    ``plan_outline``, ``role``, ``now``) is optional, and every unset field is left out of the bytes."""
 
     request_id: str = Field(min_length=1)
     job_id: str = Field(min_length=1)
@@ -55,6 +72,34 @@ class JobDispatchPayload(WithOutputSchema):
     instruction: str = Field(min_length=1)
     required_capabilities: list[str] = Field(min_length=1)
     dependency_results: dict[str, str] = Field(default_factory=dict)
+    goal: str | None = None
+    plan_outline: dict[str, str] | None = None
+    role: str | None = None
+    now: str | None = None
+    #: Phase 8 Req 9.2: the previous attempt was cut off at the output limit; this one runs with twice the limit.
+    retry_after_truncation: bool = False
+    #: Phase 8 Req 9.6: the planned Job's acceptance criteria.
+    done_when: list[str] | None = None
+    #: Phase 8 Req 9.12: a reviewer sent the previous result back with this feedback.
+    review_feedback: str | None = None
+    #: Phase 8 Req 11.3: the summaries of the dependency results that have one.
+    dependency_summaries: dict[str, str] | None = None
+    #: Phase 8 Req 13.3: the requirements this Job must cover (all of them for the final Job).
+    requirements: list[str] | None = None
+    #: Phase 8 Req 19.2: the whole Request prompt when ``goal`` is cut, for the ``read_request`` tool.
+    request_text: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_output_schema(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Same name as the base serializer, which this replaces: it also leaves out the unset brief fields.
+        data: dict[str, Any] = handler(self)
+        for name in ("output_schema", "goal", "plan_outline", "role", "now", "done_when", "review_feedback",
+                     "dependency_summaries", "requirements", "request_text"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        if not data.get("retry_after_truncation"):
+            data.pop("retry_after_truncation", None)
+        return data
 
 
 class ControlPayload(DasModel):

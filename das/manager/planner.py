@@ -22,7 +22,7 @@ rejected (Phase 2 Req 9.1). The Manager persists them with the plan or the failu
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Protocol, Union
 
@@ -34,7 +34,9 @@ from das.models.plan import JobPlan
 from das.models.results import TokenUsage
 from das.models.usage import LLMOperation, UsageRecord
 from das.plan.codec import plan_json_schema_text
+from das.observability import get_logger
 from das.plan.replan import ReplanContext, job_definition, replan_issues
+from das.plan.triage import direct_plan, single_plan
 from das.plan.validate import (
     MAX_MAX_JOBS,
     MIN_MAX_JOBS,
@@ -43,6 +45,14 @@ from das.plan.validate import (
     validate_plan_text,
 )
 
+log = get_logger("das.manager.planner")
+
+#: Phase 8 Req 17.5: prompts shorter than this go straight to the direct answer when ``triage_fast`` is set.
+TRIAGE_FAST_CHARS: Final = 300
+#: Phase 8 Req 19.4: with ``triage_excerpt``, the first planning call for a prompt longer than ``TRIAGE_EXCERPT_MIN``
+#: shows its first and last ``TRIAGE_EXCERPT_CHARS`` characters only.
+TRIAGE_EXCERPT_CHARS: Final = 4_000
+TRIAGE_EXCERPT_MIN: Final = 12_000
 MIN_PLANNING_RETRIES: Final = 0
 MAX_PLANNING_RETRIES: Final = 5
 MIN_MAX_REPLANS: Final = 0
@@ -53,6 +63,18 @@ PLAN_REJECTED_CODE: Final = "PlanRejected"
 #: Characters of a Job result or error shown to the Planner when it replans (Phase 6 Req 3.3): enough to see what
 #: happened, bounded so a long result cannot fill the prompt.
 RESULT_EXCERPT_LIMIT: Final = 2048
+#: Phase 8 Req 9.5: the rule that asks for acceptance criteria.
+DONE_WHEN_RULE: Final = (
+    "- For each job whose result can be checked, add done_when: 1 to 3 short checks, one line each, that its result "
+    "must meet (for example \"names the root cause\" or \"gives the corrected code\"). Omit it for trivial jobs.\n"
+)
+#: Phase 8 Req 13.2: the requirements checklist.
+REQUIREMENTS_RULE: Final = (
+    "- Add requirements to the plan: 1 to 8 short items, one line each, that together cover every part of the request "
+    "(each question asked, each deliverable, each constraint such as a format, a length or a date). On each job that "
+    "is not final, add serves: the numbers (from 1) of the requirements its result helps with. The final job is given "
+    "the whole list.\n"
+)
 
 
 class CompletionClient(Protocol):
@@ -71,6 +93,14 @@ class PlannerConfig:
     planning_retries: int = 2
     #: How often the Manager may replace the Jobs that failed with a new plan (Phase 6 Req 3.1); 0 is off.
     max_replans: int = 0
+    #: Phase 8 Req 10: the Planner may answer a one-step request with ``{"mode": "single", "capability": ...}``.
+    triage: bool = True
+    #: Phase 8 Req 17.5: with ``triage``, a prompt shorter than :data:`TRIAGE_FAST_CHARS` skips the planning call and
+    #: is answered directly. Off here; the deployed default, ``planner.triage_fast``, is on (Req 19.7).
+    triage_fast: bool = False
+    #: Phase 8 Req 19.4: with ``triage``, the first planning call sees only the start and the end of a prompt longer
+    #: than :data:`TRIAGE_EXCERPT_MIN`. Off by default (Req 19.5).
+    triage_excerpt: bool = False
 
     def __post_init__(self) -> None:
         for name, value, lo, hi in (
@@ -166,9 +196,39 @@ SYSTEM_PROMPT: Final = (
 )
 
 
-def build_planning_prompt(prompt: str, capabilities: frozenset[str], max_jobs: int) -> str:
-    """The first planning message: request, advertised Capabilities, schema, and max_jobs."""
-    caps = "\n".join(f"- {c}" for c in sorted(capabilities))
+def _today_line(today: str | None) -> str:
+    """Today's date for the model (Phase 8 Req 5), or nothing when the caller has none."""
+    return f"Today's date (UTC): {today}\n\n" if today else ""
+
+
+def capability_lines(capabilities: frozenset[str], descriptions: Mapping[str, str] | None = None) -> str:
+    """One line per advertised Capability, with its description when a Worker gave one (Phase 8 Req 8)."""
+    known = descriptions or {}
+    return "\n".join(f"- {c}: {known[c]}" if known.get(c) else f"- {c}" for c in sorted(capabilities))
+
+
+TRIAGE_RULE: Final = (
+    "\nOne-step requests: when the request can be answered well in a single step (a factual question, a short "
+    "explanation, a calculation, a small rewrite or fix), do not plan. If it can be answered in one reply with no "
+    'tools and no code to run, reply instead with exactly {"mode": "direct"} and nothing else; the request is then '
+    "answered in one call. If it needs a worker capability (tools, running code), reply instead with exactly "
+    '{"mode": "single", "capability": "<one advertised capability>"}; that worker then gets the request as written '
+    "and its answer goes to the user. Plan jobs when the request has distinct parts, needs different capabilities, "
+    "or asks for a deliverable built from several pieces.\n"
+)
+
+
+def build_planning_prompt(
+    prompt: str,
+    capabilities: frozenset[str],
+    max_jobs: int,
+    today: str | None = None,
+    descriptions: Mapping[str, str] | None = None,
+    triage: bool = False,
+) -> str:
+    """The first planning message: request, advertised Capabilities (with their cards), schema, max_jobs, date, and
+    with ``triage`` the one-step rule (Phase 8 Req 10.1)."""
+    caps = capability_lines(capabilities, descriptions)
     return (
         "Decompose the request below into a Job_Plan.\n\n"
         "Rules:\n"
@@ -181,9 +241,17 @@ def build_planning_prompt(prompt: str, capabilities: frozenset[str], max_jobs: i
         "a job must not depend on itself and dependencies must not form a cycle.\n"
         "- Add output_schema only when the request explicitly requires machine-readable JSON matching a schema.\n"
         "- For prose, stories, reviews, summaries, or other ordinary text, omit "
-        "output_schema, even if a string schema could be written.\n\n"
+        "output_schema, even if a string schema could be written.\n"
+        "- When the request needs one synthesized deliverable (a memo, report, review or answer that combines the "
+        "other jobs' results), make the job that writes it depend on them and set \"final\": true on it. Its result "
+        "is delivered to the user as written, so its instruction must ask for the complete answer. Mark at most "
+        "one job final; no job may depend on it. Omit final when no single job writes the answer.\n"
+        f"{DONE_WHEN_RULE}"
+        f"{REQUIREMENTS_RULE}"
+        f"{TRIAGE_RULE if triage else ''}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"
+        f"{_today_line(today)}"
         f"Request:\n{prompt}"
     )
 
@@ -210,10 +278,15 @@ def _excerpt(text: str) -> str:
 
 
 def build_replan_prompt(
-    prompt: str, capabilities: frozenset[str], max_jobs: int, context: ReplanContext
+    prompt: str,
+    capabilities: frozenset[str],
+    max_jobs: int,
+    context: ReplanContext,
+    today: str | None = None,
+    descriptions: Mapping[str, str] | None = None,
 ) -> str:
     """The first replanning message (Phase 6 Req 3.3): the Request, what succeeded and what failed, and the rules."""
-    caps = "\n".join(f"- {c}" for c in sorted(capabilities))
+    caps = capability_lines(capabilities, descriptions)
     succeeded = "\n\n".join(
         f"{json.dumps(job_definition(s.job), ensure_ascii=False)}\nResult:\n{_excerpt(s.result)}"
         for s in context.succeeded
@@ -234,12 +307,28 @@ def build_replan_prompt(
         "job of this request, failed jobs included.\n"
         "- Include at least one new job. New jobs may depend on succeeded jobs and on each other.\n"
         f"- The whole plan, succeeded jobs included, must contain between 1 and {max_jobs} jobs.\n"
-        "- New jobs must require only capabilities from the advertised list below.\n\n"
+        "- New jobs must require only capabilities from the advertised list below.\n"
+        f"{DONE_WHEN_RULE}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Succeeded jobs (keep exactly), with their results:\n{succeeded}\n\n"
         f"Failed jobs (replace):\n{failed}\n\n"
         f"Job_Plan JSON schema:\n{plan_json_schema_text()}\n\n"
+        f"{_today_line(today)}"
         f"Request:\n{prompt}"
+    )
+
+
+def excerpt(prompt: str) -> str:
+    """The start and the end of a long prompt for the triage call (Req 19.4), with its total length; a prompt of at
+    most :data:`TRIAGE_EXCERPT_MIN` characters is returned whole."""
+    if len(prompt) <= TRIAGE_EXCERPT_MIN:
+        return prompt
+    omitted = len(prompt) - 2 * TRIAGE_EXCERPT_CHARS
+    return (
+        f"{prompt[:TRIAGE_EXCERPT_CHARS]}\n\n[... {omitted} characters omitted here. The request is {len(prompt)} "
+        f"characters long; only its first and last {TRIAGE_EXCERPT_CHARS} are shown to you. A direct answer and every "
+        f"job receive the whole request, so decide from what it asks, not from what is missing here ...]\n\n"
+        f"{prompt[-TRIAGE_EXCERPT_CHARS:]}"
     )
 
 
@@ -265,6 +354,8 @@ class Planner:
         cfg: PlannerConfig,
         *,
         on_attempt: AttemptHook = no_attempt_hook,
+        today: str | None = None,
+        descriptions: Mapping[str, str] | None = None,
     ) -> PlanOutcome:
         """Plan ``prompt`` against the advertised ``capabilities`` (Req 3.1-3.6, 3.10, 3.11).
 
@@ -276,8 +367,18 @@ class Planner:
         advertised = frozenset(capabilities)
         if not advertised:
             return NoCapabilities()
+        if cfg.triage and cfg.triage_fast and len(prompt) < TRIAGE_FAST_CHARS:  # Phase 8 Req 17.5
+            log.info("request_triaged", mode="direct", fast=True)
+            return PlanAccepted(direct_plan(advertised), 0, TokenUsage.zero())
+        shown = excerpt(prompt) if cfg.triage and cfg.triage_excerpt else prompt  # Phase 8 Req 19.4
         return await self._converse(
-            build_planning_prompt(prompt, advertised, cfg.max_jobs), advertised, advertised, cfg, on_attempt, None
+            build_planning_prompt(shown, advertised, cfg.max_jobs, today, descriptions, cfg.triage),
+            advertised,
+            advertised,
+            cfg,
+            on_attempt,
+            None,
+            (lambda text: single_plan(text, prompt, advertised)) if cfg.triage else None,
         )
 
     async def replan(
@@ -288,6 +389,8 @@ class Planner:
         cfg: PlannerConfig,
         *,
         on_attempt: AttemptHook = no_attempt_hook,
+        today: str | None = None,
+        descriptions: Mapping[str, str] | None = None,
     ) -> PlanOutcome:
         """Plan again after Jobs failed: keep every Succeeded Job exactly, replace the rest (Phase 6 Req 3.3).
 
@@ -300,7 +403,7 @@ class Planner:
         if not advertised:
             return NoCapabilities()
         return await self._converse(
-            build_replan_prompt(prompt, advertised, cfg.max_jobs, context),
+            build_replan_prompt(prompt, advertised, cfg.max_jobs, context, today, descriptions),
             advertised,
             advertised | context.kept_capabilities,
             cfg,
@@ -316,6 +419,7 @@ class Planner:
         cfg: PlannerConfig,
         on_attempt: AttemptHook,
         extra_issues: Callable[[JobPlan], list[CheckIssue]] | None,
+        single: Callable[[str], JobPlan | tuple[CheckIssue, ...] | None] | None = None,
     ) -> PlanOutcome:
         """The attempts: ask, validate (``allowed`` Capabilities, then ``extra_issues``), correct, up to the limit."""
         messages: list[ChatMessage] = [ChatMessage("user", first_message)]
@@ -331,9 +435,15 @@ class Planner:
                     return PlanLLMFailed(exc, tuple(usages))
                 usage = _add_usage(usage, reply.usage)
                 usages.append(usage_record(self._llm, "plan", reply))
+                triaged = single(reply.content) if single is not None else None  # Phase 8 Req 10.2, 10.3
+                if isinstance(triaged, JobPlan):
+                    job = triaged.jobs[0]
+                    log.info("request_triaged", mode="direct" if job.direct else "single",
+                             capability=job.capabilities[0])
+                    return PlanAccepted(triaged, attempt, usage, tuple(usages))
                 result = validate_plan_text(reply.content, allowed, cfg.max_jobs)
-                found = result.issues
-                if result.plan is not None and extra_issues is not None:
+                found = result.issues if triaged is None else triaged
+                if triaged is None and result.plan is not None and extra_issues is not None:
                     found = tuple(extra_issues(result.plan))
                 if not found:
                     assert result.plan is not None
@@ -350,6 +460,8 @@ class Planner:
 
 __all__ = [
     "NO_CAPABILITIES_MESSAGE",
+    "TRIAGE_EXCERPT_CHARS",
+    "TRIAGE_EXCERPT_MIN",
     "PLAN_REJECTED_CODE",
     "RESULT_EXCERPT_LIMIT",
     "SYSTEM_PROMPT",
@@ -361,7 +473,9 @@ __all__ = [
     "PlanRejected",
     "Planner",
     "PlannerConfig",
+    "excerpt",
     "build_correction_prompt",
+    "capability_lines",
     "build_planning_prompt",
     "build_replan_prompt",
     "llm_failure_message",

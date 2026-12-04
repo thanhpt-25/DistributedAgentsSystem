@@ -149,7 +149,8 @@ class BedrockAdapter:
         text = "".join(b["text"] for b in blocks if isinstance(b, dict) and "text" in b)
         u = resp.get("usage") or {}
         return make_completion(
-            text, u.get("inputTokens"), u.get("outputTokens"), u.get("totalTokens")
+            text, u.get("inputTokens"), u.get("outputTokens"), u.get("totalTokens"),
+            truncated=resp.get("stopReason") == "max_tokens",  # Phase 8 Req 6
         )
 
     async def complete_once(

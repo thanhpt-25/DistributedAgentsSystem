@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Final, Protocol
 
 from das.clock import Clock
 from das.errors import ConfigError, FieldError
-from das.sandbox.tool import CODE_EXECUTION, RUN_PYTHON, run_python_tool
+from das.sandbox.tool import CODE_EXECUTION, RUN_PYTHON, RUN_PYTHON_WITH_REQUEST, run_python_tool
 from das.tools.calculator import calculate
 from das.tools.http_fetch import HttpFetch
 from das.tools.types import ToolCall, ToolError, ToolSpec
@@ -68,6 +68,8 @@ class Tool:
     spec: ToolSpec
     run: Runner
     capability: str | None = None
+    #: Phase 8 Req 19.6: the same tool bound to one Job's request text, for a tool that can use it (``run_python``).
+    bind: Callable[[str], Tool] | None = None
 
 
 def _argument(arguments: dict[str, Any], name: str) -> Any:
@@ -82,6 +84,10 @@ class ToolRegistry:
     def __init__(self, tools: Iterable[Tool] = ()) -> None:
         self._tools = {t.spec.name: t for t in tools}
         self._by_capability = {t.capability or capability_for(name): name for name, t in self._tools.items()}
+
+    @property
+    def tools(self) -> tuple[Tool, ...]:
+        return tuple(self._tools.values())
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -140,7 +146,11 @@ def build_registry(config: ToolsConfig, clock: Clock, sandbox: SandboxRunner | N
 
             tools.append(Tool(_CURRENT_TIME, run_time))
     if sandbox is not None:
-        tools.append(Tool(RUN_PYTHON, run_python_tool(sandbox), capability=CODE_EXECUTION))
+
+        def bind_run_python(text: str, _sandbox: SandboxRunner = sandbox) -> Tool:
+            return Tool(RUN_PYTHON_WITH_REQUEST, run_python_tool(_sandbox, text), capability=CODE_EXECUTION)
+
+        tools.append(Tool(RUN_PYTHON, run_python_tool(sandbox), capability=CODE_EXECUTION, bind=bind_run_python))
     return ToolRegistry(tools)
 
 

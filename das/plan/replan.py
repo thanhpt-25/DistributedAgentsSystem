@@ -75,6 +75,10 @@ def job_definition(job: PlannedJob) -> dict[str, Any]:
     }
     if job.output_schema is not None:
         definition["output_schema"] = job.output_schema
+    if job.final:
+        definition["final"] = True
+    if job.done_when is not None:
+        definition["done_when"] = list(job.done_when)
     return definition
 
 

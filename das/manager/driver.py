@@ -99,13 +99,16 @@ from typing import Any, Final, Protocol
 from das.client.budget import ExceededKind, budget_status, budget_view
 from das.clock import Clock, SystemClock
 from das.codec import new_message
+from das.llm.base import Completion
 from das.manager.attempts import AttemptHook
+from das.manager.brief import FULL_GOAL_CHARS, job_brief, job_requirements, utc_date
 from das.manager.final_result import build_final_result
 from das.manager.lease import HeldLeases, LeaseKeeper
 from das.manager.machine import (
     BUDGET_UNENFORCEABLE,
     NO_SUCCESS_ERROR,
     TIMER_CAPABILITY_WAIT,
+    AnswerReady,
     CancelObserved,
     Effect,
     Event,
@@ -119,6 +122,9 @@ from das.manager.machine import (
     PublishFailed,
     ReplayRequested,
     RequestSnapshot,
+    ReviewVerdict,
+    RunAnswer,
+    RunReview,
     RunSummarizer,
     ScheduleTimer,
     SendCancel,
@@ -141,6 +147,8 @@ from das.manager.planner import (
     PlannerConfig,
     PlanRejected,
 )
+from das.manager.answerer import Answerer
+from das.manager.reviewer import ReviewContext, Reviewer
 from das.manager.routing import choose_routing_capability
 from das.manager.summarizer import SummarizationFailed, Summarizer
 from das.models import (
@@ -154,6 +162,7 @@ from das.models import (
     Lease,
     RequestStatus,
 )
+from das.models.results import TokenUsage
 from das.models.usage import UsageRecord
 from das.observability import bind_job, bind_request, get_logger
 from das.observability.metrics import ManagerMetrics, NoopRecorder
@@ -243,6 +252,12 @@ class DriverDeps:
     tracer: Tracer = dataclasses.field(default_factory=NoopTracer)
     #: Phase 4 Req 5.5-5.7: prices ``max_cost`` budgets; ``None`` makes them unenforceable.
     price_table: PriceTable | None = None
+    #: Phase 8 Req 9.9: runs ``RunReview`` effects; ``None`` answers every review with verdict ``error``.
+    reviewer: Reviewer | None = None
+    #: Phase 8 Req 17.2: runs ``RunAnswer`` effects; ``None`` fails every direct Job's answer call.
+    answerer: Answerer | None = None
+    #: Phase 8 Req 19.2: ``brief.full_goal_chars``, the prompt length a Job brief carries whole.
+    full_goal_chars: int = FULL_GOAL_CHARS
 
     def __post_init__(self) -> None:
         if self.tick_period <= 0:
@@ -511,7 +526,8 @@ class RequestDriver:
         outcome = await self._until_release(
             self.deps.planner.plan(
                 stored.prompt, capabilities, self.deps.planner_config,
-                on_attempt=self._attempt_span("manager.plan"),
+                on_attempt=self._attempt_span("manager.plan"), today=utc_date(self._clock.now()),
+                descriptions=snapshot.capability_descriptions(),
             )
         )
         self._discard_if_lost("planner")
@@ -857,6 +873,8 @@ class RequestDriver:
     async def _execute(self, effects: Sequence[Effect]) -> list[Event]:
         follow: list[Event] = []
         cancels: list[SendCancel] = []
+        reviews: dict[tuple[str, int], RunReview] = {}
+        answers: dict[tuple[str, int], RunAnswer] = {}
         if effects:
             await self._check_release()  # no new dispatch once a release is requested
         for effect in effects:
@@ -869,12 +887,56 @@ class RequestDriver:
                     cancels.append(effect)
                 case ScheduleTimer():
                     pass  # persisted timers drive wakeups (see _next_wait/_fire_timers)
+                case RunReview():
+                    reviews.setdefault((effect.job_id, effect.attempt), effect)  # one call per (job, attempt)
+                case RunAnswer():
+                    answers.setdefault((effect.job_id, effect.attempt), effect)
                 case RunSummarizer() | FinalizeFailed():
                     if self._finish is None:
                         self._finish = effect
         if cancels:
             await self._send_cancels(cancels)
+        if reviews:
+            follow.extend(await asyncio.gather(*(self._review(r) for r in reviews.values())))
+        if answers:
+            follow.extend(await asyncio.gather(*(self._answer(a) for a in answers.values())))
         return follow
+
+    async def _answer(self, effect: RunAnswer) -> AnswerReady:
+        """One answer call for a direct Job (Phase 8 Req 17.2, 17.3); a missing answerer is a failed call."""
+        answerer = self.deps.answerer
+        snap = self._snap
+        with bind_job(self.rid, effect.job_id):
+            if answerer is None or snap is None:
+                return AnswerReady(effect.job_id, effect.attempt, None, error="no answerer configured")
+            outcome = await answerer.answer(snap.prompt, utc_date(self._clock.now()), effect.feedback, effect.previous)
+            log.info("job_answered", attempt=effect.attempt, ok=outcome.content is not None)
+            return AnswerReady(effect.job_id, effect.attempt, outcome.content, outcome.usage, outcome.error)
+
+    def _review_context(self, job_id: str) -> ReviewContext | None:
+        """The Request, today's date and, for the final Job, its requirements (Phase 8 Req 13.4); built at call time
+        from the stored Request, like the Job brief."""
+        snap = self._snap
+        if snap is None or snap.plan is None:
+            return None
+        job = snap.plan.by_id().get(job_id)
+        requirements = job_requirements(snap.plan, job_id) if job is not None and job.final else None
+        return ReviewContext(snap.prompt, utc_date(self._clock.now()), requirements)
+
+    async def _review(self, effect: RunReview) -> ReviewVerdict:
+        """One review call (Phase 8 Req 9.9, 9.10); a missing reviewer or a failed call is verdict ``error``."""
+        reviewer = self.deps.reviewer
+        with bind_job(self.rid, effect.job_id):
+            if reviewer is None:
+                verdict = ReviewVerdict(effect.job_id, effect.attempt, "error", "no reviewer configured")
+            else:
+                outcome = await reviewer.review(effect.instruction, effect.done_when, effect.content,
+                                                self._review_context(effect.job_id))
+                verdict = ReviewVerdict(effect.job_id, effect.attempt, outcome.verdict, outcome.feedback,
+                                        outcome.usage)  # the reducer keys the usage to (job, attempt)
+            self.deps.metrics.review_verdict(verdict.verdict)
+            log.info("job_reviewed", attempt=effect.attempt, verdict=verdict.verdict)
+            return verdict
 
     async def _publish_dispatch(self, effect: PublishDispatch) -> Event:
         self._check_lease()  # Req 2.7: no dispatch after the Lease is lost
@@ -890,8 +952,15 @@ class RequestDriver:
             self._tracer.span("manager.dispatch", attributes=attrs) as span,
         ):
             # The envelope carries this Span's context, sampled or not (Req 6.4).
+            snap = self._snap
+            brief = (  # Phase 8 Req 5: built from the stored Request at every dispatch, never stored itself
+                job_brief(snap.prompt, snap.plan, effect.routing_cap, self._clock.now(), effect.job_id,
+                          self.deps.full_goal_chars)
+                if snap is not None and snap.plan is not None
+                else None
+            )
             message = new_message(
-                effect.to_payload(self.rid),
+                effect.to_payload(self.rid, brief),
                 correlation_id=self.rid,
                 trace_context=self._tracer.current_context(),
             )
@@ -1004,7 +1073,8 @@ class RequestDriver:
         outcome = await self._until_release(
             self.deps.planner.replan(
                 snap.prompt, registry.advertised_capabilities(), context, self.deps.planner_config,
-                on_attempt=self._attempt_span("manager.replan"),
+                on_attempt=self._attempt_span("manager.replan"), today=utc_date(self._clock.now()),
+                descriptions=registry.capability_descriptions(),
             )
         )
         self._discard_if_lost("planner")
@@ -1060,12 +1130,17 @@ class RequestDriver:
             return await self._write_final(final, RequestStatus.FAILED,
                                            final.error or NO_SUCCESS_ERROR,
                                            budget_kind=finish.budget_kind)
+        if finish.final_job is not None:  # Phase 8 Req 7: one writer; its result is the answer, no Summarizer call
+            log.info("summarizer_skipped", final_job=finish.final_job)
+            answer = Completion(content=finish.succeeded[finish.final_job], usage=TokenUsage.zero())
+            final = build_final_result(snap.plan, snap.jobs, snap.results, answer, None)
+            return await self._write_final(final, RequestStatus.COMPLETED, None)
         summarizer = self.deps.summarizer
         try:
             summary = await self._until_release(
                 summarizer.summarize(
                     finish.prompt, finish.succeeded,
-                    on_attempt=self._attempt_span("manager.summarize"),
+                    on_attempt=self._attempt_span("manager.summarize"), today=utc_date(self._clock.now()),
                 )
             )
         except SummarizationFailed as exc:

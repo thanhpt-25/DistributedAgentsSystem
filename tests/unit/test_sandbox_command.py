@@ -96,7 +96,7 @@ def test_the_root_file_system_is_read_only_with_one_bounded_scratch_directory() 
     tmpfs = value_of(argv, "--tmpfs")
     assert tmpfs.startswith("/scratch:") and f"size={SCRATCH_MEGABYTES}m" in tmpfs
     options = tmpfs.split(":", 1)[1].split(",")
-    assert {"rw", "noexec", "nosuid"} <= set(options)
+    assert {"rw", "noexec", "nosuid", "mode=1777"} <= set(options)  # writable by nobody despite --workdir
 
 
 def test_every_capability_is_dropped_and_new_privileges_are_refused() -> None:

@@ -9,7 +9,8 @@ from pydantic import Field
 from das.models.base import DasModel
 from das.models.results import TokenUsage
 
-LLMOperation = Literal["plan", "summarize", "job"]
+LLMOperation = Literal["plan", "summarize", "job", "review", "answer"]
+#: The operations every usage summary lists; ``review`` (Phase 8 Req 9.13) is listed only when a Request has one.
 LLM_OPERATIONS: tuple[LLMOperation, ...] = ("plan", "job", "summarize")
 
 
@@ -17,7 +18,7 @@ class UsageRecord(DasModel):
     """Token usage of exactly one LLM call (Req 9.1-9.3).
 
     ``usage`` is already normalized (non-negative, total filled in).
-    ``job_id`` / ``attempt`` are set only for operation ``job``.
+    ``job_id`` / ``attempt`` are set only for operations ``job`` and ``review`` (Phase 8 Req 9.13).
     """
 
     operation: LLMOperation

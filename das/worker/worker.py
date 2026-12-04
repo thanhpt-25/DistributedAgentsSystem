@@ -89,6 +89,7 @@ from das.observability.tracing import NoopTracer, SpanHandle, Tracer
 from das.registry.availability import AVAILABLE, DRAINING
 from das.registry.registry import AgentInfo, SettableStatus
 from das.transport.base import Delivery, Outcome, SubscribeOptions, Subscription, Transport
+from das.models.results import OUTPUT_TRUNCATED
 from das.worker.limiter import InFlightLimiter
 
 log = get_logger(__name__)
@@ -155,6 +156,8 @@ class WorkerSettings:
     registration_timeout: float = DEFAULT_REGISTRATION_TIMEOUT
     grpc_endpoint: str | None = None
     guard_pause: float = DEFAULT_GUARD_PAUSE
+    #: Capability cards (Phase 8 Req 8); only those of ``capabilities`` are advertised.
+    capability_descriptions: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.agent_id:
@@ -249,6 +252,7 @@ class Worker:
             capabilities=s.capabilities,
             concurrency_limit=s.concurrency_limit,
             heartbeat_interval=s.heartbeat_interval,
+            capability_descriptions={c: t for c, t in s.capability_descriptions.items() if c in s.capabilities},
         )
 
     @property
@@ -636,6 +640,8 @@ class Worker:
                     self._metrics.job_executed(
                         capability, result.status, self._clock.monotonic() - entry.started
                     )
+                    if result.error is not None and result.error.startswith(OUTPUT_TRUNCATED):
+                        self._metrics.job_truncated(capability)
                 trace_context = self._tracer.current_context()
             if await self._publish_result(result, request_id, trace_context):
                 self._unpublished.pop(key, None)

@@ -1,0 +1,19 @@
+# Override for deploy/docker-compose.yml: every Manager and Worker calls an OpenAI-compatible endpoint on the host.
+# The key is never in a file: export DAS__LLM__API_KEY in the shell, Compose interpolates it. Run from the repo root
+# (see README.md here):
+#   docker compose --project-directory deploy -p das-eval --env-file docs/benchmarks/eval-baseline/eval.env.example \
+#     -f deploy/docker-compose.yml -f docs/benchmarks/eval-baseline/docker-compose.eval.yml up -d --no-build
+x-eval-env: &eval-env
+  DAS__LLM__PROVIDER: openai
+  DAS__LLM__MODEL: ${EVAL_MODEL:?set EVAL_MODEL}
+  DAS__LLM__BASE_URL: ${EVAL_BASE_URL_CONTAINER:?set EVAL_BASE_URL_CONTAINER}
+  DAS__LLM__API_KEY: ${DAS__LLM__API_KEY:?export DAS__LLM__API_KEY}
+  DAS__LLM__TIMEOUT: "300"
+  DAS__LIMITS__JOB_TIMEOUT: "600"
+services:
+  manager:
+    environment: *eval-env
+  worker-research:
+    environment: *eval-env
+  worker-review:
+    environment: *eval-env

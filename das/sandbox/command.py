@@ -40,7 +40,8 @@ def build_command(
         cli, "run", "--rm", "-i", "--name", name,
         "--network", "none",
         "--read-only",
-        "--tmpfs", f"{SCRATCH}:rw,noexec,nosuid,size={SCRATCH_MEGABYTES}m",
+        # mode=1777: with --workdir on it, Docker would otherwise make the tmpfs root's 0755, unwritable to nobody
+        "--tmpfs", f"{SCRATCH}:rw,noexec,nosuid,size={SCRATCH_MEGABYTES}m,mode=1777",
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
         "--user", NOBODY,

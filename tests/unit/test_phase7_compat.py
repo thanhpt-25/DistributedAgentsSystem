@@ -7,7 +7,11 @@ computed (the codec, the models, the Lua scripts and key helpers, the planner, t
 and the Worker) are byte for byte what they were at the last Phase 6 commit. And the contract baseline, compared with
 its content at that commit, changed only by additions (``redis.url`` becoming optional in the schema is the one named
 exception), with ``codec_corpus.jsonl`` byte for byte the same, and exactly two new metrics. The git checks are skipped
-where the history is not there (a shallow clone)."""
+where the history is not there (a shallow clone).
+
+The code and contract checks compare the Phase 6 commit with the last commit before Phase 8, ``PHASE7_LAST_COMMIT``:
+Phase 8 changes these packages on purpose and has its own spec. The codec corpus is still compared with the working
+tree, since no phase may change the wire bytes."""
 
 from __future__ import annotations
 
@@ -25,12 +29,16 @@ from tests.unit.test_phase6_compat import ALLOWED_RELAXATIONS, BASELINE, ENV, ad
 
 ROOT = Path(__file__).resolve().parents[2]
 PHASE6_LAST_COMMIT = "510b82b"
+#: The last commit before Phase 8 (das-agent-collaboration) began.
+PHASE7_LAST_COMMIT = "b1d79dd"
 #: What defines Phase 6's messages, keys, scripts and behaviour: Phase 7 did not touch any of it.
 UNCHANGED = (
     "das/codec", "das/models", "das/state/lua", "das/state/keys.py", "das/plan", "das/ops", "das/client", "das/manager",
     "das/worker", "das/llm", "das/registry", "das/tenancy", "das/tools", "das/sandbox", "das/structured", "das/eval",
 )
 NEW_METRICS = {"das_redis_failovers_total", "das_redis_retries_total"}
+#: Changed after Phase 7 by the Ollama fixes (2be5d0e, b1d79dd), before Phase 8.
+ACCEPTED_LATER = frozenset({"das/manager/agent.py", "das/manager/planner.py"})
 
 
 def git(*args: str) -> subprocess.CompletedProcess[bytes] | None:
@@ -39,8 +47,8 @@ def git(*args: str) -> subprocess.CompletedProcess[bytes] | None:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=60)
 
 
-def git_show(path: str) -> bytes | None:
-    out = git("show", f"{PHASE6_LAST_COMMIT}:{path}")
+def git_show(path: str, commit: str = PHASE6_LAST_COMMIT) -> bytes | None:
+    out = git("show", f"{commit}:{path}")
     return out.stdout if out is not None and out.returncode == 0 else None
 
 
@@ -73,10 +81,10 @@ def test_a_standalone_redis_client_is_the_plain_one_not_a_sentinel_pool() -> Non
 
 
 def test_nothing_that_defines_phase_6s_messages_keys_scripts_or_logic_changed() -> None:
-    out = git("diff", "--name-only", PHASE6_LAST_COMMIT, "--", *UNCHANGED)
+    out = git("diff", "--name-only", PHASE6_LAST_COMMIT, PHASE7_LAST_COMMIT, "--", *UNCHANGED)
     if out is None or out.returncode != 0:
         pytest.skip(f"the history of {PHASE6_LAST_COMMIT} is not available")
-    changed = out.stdout.decode().split()
+    changed = [path for path in out.stdout.decode().split() if path not in ACCEPTED_LATER]
     assert changed == [], f"Phase 7 changed files that define Phase 6's behaviour: {changed}"
 
 
@@ -97,7 +105,10 @@ def old_contract() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def new_contract() -> dict[str, Any]:
-    return json.loads((ROOT / BASELINE / "contract.json").read_text(encoding="utf-8"))
+    raw = git_show(f"{BASELINE}/contract.json", PHASE7_LAST_COMMIT)
+    if raw is None:
+        pytest.skip(f"the history of {PHASE7_LAST_COMMIT} is not available")
+    return json.loads(raw)
 
 
 def test_the_contract_baseline_changed_only_by_additions_since_phase_6(

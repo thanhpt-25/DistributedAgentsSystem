@@ -19,7 +19,7 @@ grpc:
 
 llm:
   temperature: 0.2
-  max_output_tokens: 1024
+  max_output_tokens: 4096
   timeout: 600
   retry_count: 0
 
