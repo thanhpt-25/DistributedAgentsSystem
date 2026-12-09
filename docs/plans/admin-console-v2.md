@@ -1,6 +1,7 @@
 # Kế hoạch: DAS Console v2, UI admin để quản lý agents và communication
 
-Trạng thái: **bản nháp để Neo duyệt** (2026-12-09). Đây là tài liệu kế hoạch, chưa có code UI. Mọi nhận định về hiện
+Trạng thái: **bản nháp để Neo duyệt** (2026-12-09, cập nhật cùng ngày sau quyết định Q1 và Q2: UI **có điều khiển**
+đội agent, và cấu hình/tenant/key **chuyển sang Redis**). Đây là tài liệu kế hoạch, chưa có code UI. Mọi nhận định về hiện
 trạng đều dẫn file trong repo; chỗ nào là phỏng đoán thì ghi rõ "(giả định)".
 
 ## 1. Tóm tắt
@@ -17,8 +18,9 @@ trả lại bao nhiêu lần và vì sao, lúc nào replan, LLM call nào chậm
 | A | Communication view của một Request (DAG + swimlane + message inspector), chỉ từ API đã có | Không |
 | B | Agent detail, capability catalog, fleet live feed | Có (3 endpoint + 1 event stream toàn cục) |
 | C | Trace và debug: verdict của reviewer, handoff, liên kết Jaeger/log | Có (lưu verdict, trace_id, Loki) |
-| D | Audit log, cấu hình hiệu lực (read-only), quản lý tenant và key | Có, thay đổi lớn nhất |
-| E | Chất lượng: kết quả eval, xu hướng; hoàn thiện UX, a11y, hiệu năng | Có (ít) |
+| D | Config_Store trong Redis: cấu hình, tenant, key sửa được trên UI (có version, diff, rollback, audit) | Có, thay đổi lớn nhất về state |
+| E | Điều khiển đội agent: scale worker pool, đổi concurrency, restart, tạm dừng capability | Có (Fleet_Controller mới) |
+| F | Chất lượng: kết quả eval, xu hướng; hoàn thiện UX, a11y, hiệu năng | Có (ít) |
 
 Phase A làm được ngay và cho giá trị lớn nhất với chi phí thấp nhất, vì `GET /v1/requests/{id}?detail=true` đã trả về
 đủ `depends_on`, `worker_id`, `attempt`, `result` và `transitions` có thời điểm.
@@ -61,9 +63,10 @@ capabilities, dependencies), `job.transition`, `request.reopened`, `request.repl
 - Agent là **process** tự đăng ký vào Agent_Registry trong Redis (`das/registry/registry.py`, `das/models/agent.py`):
   `agent_id`, `role` (manager/worker), `host`, `capabilities`, `concurrency_limit`, `status`
   (Available/Unavailable/Draining), `last_heartbeat`, `in_flight`, `capability_descriptions` (capability card, Phase 8).
-- Agent **không được tạo qua API**: nó sinh ra khi chạy `das run --config <yaml>` (Compose, Helm). Vì vậy "quản lý
-  agent" trong UI nghĩa là: xem đội hình, sức khỏe, tải, capability; drain/undrain; xem cấu hình hiệu lực; chứ không
-  phải CRUD như một bảng dữ liệu. Scale và cấu hình vẫn đi qua Compose/Helm (xem câu hỏi mở Q1).
+- Agent **không được tạo qua API**: nó sinh ra khi chạy `das run --config <yaml>` (Compose, Helm). Helm chart đã có
+  khái niệm **worker pool**: mỗi phần tử `workers:` trong `deploy/helm/das/values.yaml` là một Deployment với bộ
+  capability riêng, có thể kèm KEDA (`templates/keda.yaml`). Theo quyết định Q1, v2 thêm **điều khiển** thật: scale
+  pool, đổi concurrency, restart, tạm dừng capability (mục 5.5). Pool là đơn vị điều khiển, không phải từng process.
 
 ### 2.4 "Communication" giữa các agent
 
@@ -103,10 +106,12 @@ Không có chat trực tiếp giữa agent. Giao tiếp là các thông điệp 
 4. Tenant admin tự phục vụ trong phạm vi tenant của mình mà không thấy dữ liệu tenant khác.
 
 **Trong phạm vi**: nâng cấp `console/`, các endpoint Gateway cần thiết, event stream toàn cục, lưu verdict và audit,
-tích hợp Jaeger/Prometheus/Loki ở mức deep-link hoặc proxy chỉ đọc.
+tích hợp Jaeger/Prometheus/Loki ở mức deep-link hoặc proxy chỉ đọc, **Config_Store trong Redis** (cấu hình, tenant,
+key) và **Fleet_Controller** điều khiển worker pool trên Kubernetes.
 
-**Ngoài phạm vi (v2)**: thay Grafana (vẫn dùng cho lịch sử metric dài hạn); IDE chỉnh prompt/plan; autoscaling từ UI;
-console multi-cluster; app mobile.
+**Ngoài phạm vi (v2)**: thay Grafana (vẫn dùng cho lịch sử metric dài hạn); IDE chỉnh prompt/plan; tự viết thuật toán
+autoscaling (dùng KEDA có sẵn, UI chỉ chỉnh min/max); lưu secret của LLM provider dạng rõ trong Redis; console
+multi-cluster; app mobile.
 
 ### Personas
 
@@ -132,6 +137,11 @@ lượng. Cột P là phase dự kiến.
 | AG-4 | Là operator, tôi xem capability catalog | Mỗi capability: mô tả (card), số worker Available, queue depth, Job/phút, p95, cảnh báo khi 0 worker | B |
 | AG-5 | Là operator, tôi xem cấu hình hiệu lực của một agent | YAML đã redact secret, hash cấu hình, phiên bản DAS; đánh dấu agent lệch cấu hình so với cùng role | D |
 | AG-6 | Là tenant admin, tôi chỉ thấy agent theo cách Phase 5 cho phép | Không lộ `agent_id`/host với tenant không phải default (giữ đúng Req 2.6 Phase 5) | B |
+| AG-7 | Là operator, tôi scale một worker pool | Đặt replicas (hoặc KEDA min/max); UI hiện desired vs actual đến khi khớp; giảm replicas thì drain trước, không giết Job đang chạy; có xác nhận và audit | E |
+| AG-8 | Là operator, tôi đổi concurrency của worker/pool mà không restart | Giá trị mới áp dụng ≤ 1 heartbeat; `in_flight` vượt giới hạn mới thì chỉ ngừng nhận Job, không hủy | E |
+| AG-9 | Là operator, tôi restart một agent hoặc rolling restart một pool | Drain → chờ `in_flight = 0` (có timeout) → process thoát → orchestrator khởi động lại; tiến trình hiện từng bước | E |
+| AG-10 | Là operator, tôi tạm dừng một capability | Manager ngừng dispatch Job mới của capability đó (Job chờ, không fail ngay); bỏ tạm dừng thì chạy tiếp; banner cảnh báo trên Overview | E |
+| AG-11 | Là operator, tôi tạo/sửa/xóa một worker pool | Chọn capability, model theo capability, concurrency, replicas; Fleet_Controller tạo Deployment từ template của chart; xóa pool thì drain hết trước | E |
 
 ### 4.2 Communication giữa agents (CM)
 
@@ -166,9 +176,12 @@ lượng. Cột P là phase dự kiến.
 
 | Mã | Story | Tiêu chí chấp nhận | P |
 |---|---|---|---|
-| CF-1 | Xem cấu hình hiệu lực mỗi role | Read-only, secret luôn là `***`, hiện nguồn của từng giá trị (env/file/default) | D |
-| CF-2 | Xem Price_Table, giới hạn client, review policy, model theo capability | Read-only, liên kết tới tài liệu | D |
-| CF-3 | Sửa tenant settings (quota, max_priority, default_budget) | Chỉ khi chọn Q2 = "lưu trong Redis"; có diff trước khi lưu, audit, rollback | D |
+| CF-1 | Xem cấu hình hiệu lực mỗi role/agent | Secret luôn là `***`; hiện nguồn của từng giá trị (env / Redis vN / file / default) | D |
+| CF-2 | Sửa cấu hình động (limits, review policy, brief, handoff, Price_Table, model theo capability, client limits) | Form sinh từ schema pydantic; validate ở Gateway bằng chính `validate_config`; diff trước khi lưu; lưu thành version mới; agent áp dụng ≤ 1 heartbeat; field cần restart được đánh dấu và gợi ý restart (AG-9) | D |
+| CF-3 | Sửa tenant settings (quota, max_priority, default_budget, rate limit) | Như CF-2, phạm vi một tenant; tenant admin chỉ xem, operator sửa (xem Q9) | D |
+| CF-4 | Xem lịch sử và rollback | Danh sách version (ai, lúc nào, ghi chú), diff giữa hai version, rollback = tạo version mới bằng nội dung cũ | D |
+| CF-5 | Hai người sửa cùng lúc không ghi đè nhau | Ghi kèm version đang xem (`If-Match`); lệch version trả 409 và UI hiện diff để gộp | D |
+| CF-6 | Xuất/nhập cấu hình | `das config export` ra YAML để backup/GitOps; `das config import` để seed Redis lần đầu từ YAML hiện có | D |
 
 ### 4.6 Quyền và audit (AC)
 
@@ -176,7 +189,7 @@ lượng. Cột P là phase dự kiến.
 |---|---|---|---|
 | AC-1 | Console chỉ hiện điều key được làm | Giữ cơ chế probe hiện có; nút bị ẩn chứ không disable khi thiếu quyền; 403 hiện thông báo rõ | A |
 | AC-2 | Xem audit log | Bảng audit (ai: fingerprint/tenant, làm gì, target, kết quả, lúc nào); lọc; tenant admin chỉ thấy tenant mình | D |
-| AC-3 | Quản lý tenant và key | Tạo/thu hồi/xoay key, gán scope; giá trị key chỉ hiện một lần lúc tạo | D (phụ thuộc Q2) |
+| AC-3 | Quản lý tenant và key | Tạo tenant; tạo/thu hồi/xoay key, gán scope; giá trị key chỉ hiện **một lần** lúc tạo, Redis chỉ lưu hash; thu hồi có hiệu lực ở mọi Gateway ≤ 5 s; xoay key cho phép hai key song song trong thời gian chồng lấn | D |
 | AC-4 | Đăng nhập SSO | OIDC qua oauth2-proxy trước nginx, map group → Operator/tenant; vẫn hỗ trợ API key | D |
 
 ### 4.7 Chất lượng (QL)
@@ -224,7 +237,54 @@ lượng. Cột P là phase dự kiến.
   lọc `request_id`/tenant. Không tự xây kho log trong Redis.
 - **Audit**: ngoài dòng log, `AuditMiddleware` ghi thêm vào Redis stream `das:audit` (+ twin theo tenant) có retention.
 
-### 5.4 Sơ đồ
+### 5.4 Config_Store trong Redis (quyết định Q2)
+
+Hiện tại `das/config/loader.py` đọc env > file > default, và key nằm trong `api_keys` / `admin_api_keys` (env hoặc
+`secrets_file`), tenant claim key qua fingerprint (`das/tenancy/directory.py`). Đề xuất:
+
+- **Thứ tự ưu tiên mới**: env > **Redis (version đang active)** > file > default. Env vẫn thắng để có lối thoát khẩn
+  cấp; UI hiển thị rõ khi một giá trị bị env ghi đè (sửa trên UI sẽ không có tác dụng).
+- **Bootstrap giữ ở env/file**: kết nối Redis, transport, role, cổng, và mọi secret của LLM provider. Trong Redis chỉ
+  lưu **tham chiếu** tên secret (`secret_ref`), không lưu giá trị. Admin key ban đầu (break-glass) vẫn ở env.
+- **Mô hình dữ liệu** (key mới, ghi qua Lua có kiểm tra version):
+  - `das:config:{scope}:v{n}`: tài liệu JSON đã validate; `scope` là `global`, `role:{manager|worker|gateway}`,
+    `pool:{name}`, `tenant:{t}`.
+  - `das:config:{scope}:active` → số version; `das:config:{scope}:history` (danh sách có người sửa, lúc nào, ghi chú).
+  - `das:tenants` (tập tenant) và `das:tenant:{t}:settings` trỏ tới version tenant.
+  - `das:keys:{hash}` → `{tenant, scopes, fingerprint, created_at, expires_at, revoked}`; hash là SHA-256 của key
+    (key sinh ngẫu nhiên ≥ 256 bit nên không cần salt chậm). Gateway tra hash của key nhận được; giữ fingerprint như
+    hiện tại cho log và index.
+- **Áp dụng nóng**: mỗi field trong schema được gắn nhãn `hot` hoặc `restart`. Agent theo dõi `active` (pub/sub + kiểm
+  tra lại mỗi heartbeat để không mất thông báo), nạp version mới, validate lại, áp dụng field `hot`; ghi
+  `config_version` đang chạy vào bản ghi registry, nên UI thấy agent nào còn chạy version cũ.
+- **An toàn**: ghi chỉ qua Gateway (operator), validate bằng `validate_config` trước khi commit; mỗi lần ghi là một
+  audit entry; rollback = version mới. Gateway cache key trong bộ nhớ có TTL ngắn + pub/sub để thu hồi nhanh.
+- **Di trú**: `das config import --from deploy/config/*.yaml` seed lần đầu; nếu Redis chưa có config thì hành vi giữ
+  nguyên như hôm nay (chỉ env/file), nên rollback phiên bản DAS không mất gì.
+
+### 5.5 Fleet_Controller (quyết định Q1)
+
+Điều khiển cần quyền với orchestrator. Không đưa quyền đó vào Gateway; thay vào đó thêm một thành phần riêng:
+
+- **Desired state trong Redis**: UI → Gateway ghi `das:fleet:pool:{name}` = `{replicas, keda_min, keda_max,
+  concurrency, capabilities, paused}` (có version, audit). Gateway không gọi Kubernetes.
+- **`das controller`** (role mới, 1 replica có leader lease giống Manager) đọc desired state và **reconcile**: patch
+  subresource `scale` của Deployment (hoặc ScaledObject của KEDA), tạo/xóa Deployment pool từ template của chart, rolling
+  restart bằng annotation. ServiceAccount của nó chỉ có quyền trong namespace của DAS, chỉ trên Deployment/ScaledObject
+  có label `app.kubernetes.io/part-of=das`.
+- **Điều khiển không cần orchestrator** đi thẳng qua registry/Redis, chạy được cả trên Compose: concurrency (worker
+  đọc giới hạn mới ở heartbeat), tạm dừng capability (Manager kiểm tra cờ `das:capability:{c}:paused` trước khi
+  dispatch), drain/undrain (đã có), restart mềm (cờ `restart_requested`: worker drain rồi thoát với exit code 0 để
+  orchestrator khởi động lại).
+- **Scale xuống an toàn**: controller drain đúng số worker sẽ bị bỏ (chọn worker `in_flight` thấp nhất), chờ
+  `in_flight = 0` hoặc timeout, rồi mới giảm replicas. Kubernetes không cho chọn pod bị xóa, nên dùng
+  `controller.kubernetes.io/pod-deletion-cost` trên pod đã drain.
+- **Compose**: chỉ các điều khiển không cần orchestrator. Scale qua Docker socket bị loại vì cấp quyền root trên host
+  (xem Q8).
+- **Trạng thái hiển thị**: controller ghi `observed` (replicas sẵn sàng, lỗi reconcile gần nhất) cạnh `desired`, UI
+  hiện "đang hội tụ" cho đến khi khớp.
+
+### 5.6 Sơ đồ
 
 ```text
 Trình duyệt (Console v2: React, CoreUI, React Flow)
@@ -232,8 +292,11 @@ Trình duyệt (Console v2: React, CoreUI, React Flow)
      ▼
 nginx (console image) ──/v1, /healthz──► Gateway (FastAPI)
                                           ├─ Redis: requests, jobs, events/{id}, events:global*, audit*, agent index*
+                                          │        config:{scope}*, keys:{hash}*, fleet:pool:{name}*
                                           ├─ Prometheus (proxy truy vấn đặt tên trước)*
                                           └─ Loki (proxy theo request_id)*
+Manager / Worker ── đọc config active*, cờ pause/restart/concurrency* từ Redis
+das controller* ── đọc fleet desired state ── Kubernetes API (scale, Deployment, KEDA)
 oauth2-proxy* (tùy chọn, trước nginx)      * = mới trong v2
 ```
 
@@ -256,9 +319,16 @@ Trạng thái: **có** = dùng được ngay; **một phần** = có dữ liệu
 | `GET /v1/admin/metrics?name=...` | Số liệu đặt tên trước từ Prometheus | thiếu | AG-2, AG-4, QL-2 | operator |
 | `GET /v1/admin/logs?request_id=&agent_id=` | Log từ Loki | thiếu | LG-1, LG-2 | admin / operator |
 | `GET /v1/admin/audit` | Audit truy vấn được | thiếu | AC-2 | admin / operator |
-| `GET /v1/admin/config/{role}` | Cấu hình hiệu lực đã redact (agent đăng snapshot lúc khởi động) | thiếu | AG-5, CF-1, CF-2 | operator |
-| `GET/PUT /v1/admin/tenants/{t}/settings` | Sửa tenant settings | thiếu (phụ thuộc Q2) | CF-3 | operator |
-| `POST/DELETE /v1/admin/keys` | Quản lý key | thiếu (phụ thuộc Q2) | AC-3 | operator |
+| `GET /v1/admin/config/{scope}` (`?version=`), `PUT` (với `If-Match`) | Đọc/ghi cấu hình theo scope, có version | thiếu | CF-1, CF-2, CF-5 | GET operator / admin (tenant mình); PUT operator |
+| `GET /v1/admin/config/{scope}/history`, `POST .../rollback` | Lịch sử, diff, rollback | thiếu | CF-4 | operator |
+| `GET /v1/admin/config/schema` | JSON Schema + nhãn `hot`/`restart` để sinh form | thiếu | CF-2 | operator |
+| `GET /v1/admin/agents/{id}/config` | Cấu hình hiệu lực + nguồn từng giá trị + `config_version` đang chạy | thiếu | AG-5, CF-1 | operator |
+| `GET/POST /v1/admin/tenants`, `GET/PUT /v1/admin/tenants/{t}/settings` | Tenant và settings | thiếu | CF-3, AC-3 | operator (admin đọc tenant mình) |
+| `GET/POST /v1/admin/keys`, `POST /v1/admin/keys/{fp}/revoke`, `POST .../rotate` | Quản lý key | thiếu | AC-3 | operator; admin trong tenant mình (xem Q9) |
+| `GET/POST /v1/admin/pools`, `GET/PUT/DELETE /v1/admin/pools/{name}` | Worker pool: desired + observed | thiếu | AG-7, AG-11 | operator |
+| `POST /v1/admin/pools/{name}/restart`, `POST /v1/admin/agents/{id}/restart` | Restart mềm / rolling | thiếu | AG-9 | operator |
+| `PUT /v1/admin/agents/{id}/concurrency` | Đổi concurrency nóng | thiếu | AG-8 | operator |
+| `POST /v1/admin/capabilities/{c}/pause`, `/resume` | Tạm dừng capability | thiếu | AG-10 | operator |
 | `GET /v1/admin/eval-runs` | Kết quả eval | thiếu (hiện là file trong `docs/benchmarks/`) | QL-1 | read |
 
 Mỗi endpoint mới phải: có dòng trong `ROUTE_SCOPES`, tuân `can_see` (tenant khác trả như không tồn tại), bị rate limit
@@ -278,12 +348,13 @@ Requests ─► Request detail ─┬─ Summary (hiện có)
                             └─ Trace ↗ Jaeger        [C]
 Live feed                                            [B]
 Agents ─► Agent detail (Overview, Jobs, Config, Logs) [B, D]
-Capabilities                                         [B]
+Worker pools ─► Pool detail (scale, restart, config)  [E]
+Capabilities (kèm pause/resume)                      [B, E]
 Dead letters (hiện có)
 Usage & cost (hiện có)
 Quality (eval runs, reviewer stats)                  [E]
 Admin ─┬─ Audit log                                  [D]
-       ├─ Configuration                              [D]
+       ├─ Configuration (scope, form, diff, history) [D]
        └─ Tenants & keys                             [D]
 ```
 
@@ -350,7 +421,33 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 7.7 Admin: Audit log
+### 7.7 Worker pools
+
+```text
+┌ Worker pools                                                         [+ Tạo pool] ┐
+│ Pool       Capabilities        Desired  Ready  KEDA      Concurrency  Trạng thái  │
+│ research   research, analysis  4        4      2–8       4            ● Ổn định   │
+│ writing    writing             3 → 1    2      —         2            ◐ Đang drain 1 worker (Job còn 1) │
+│ code       code                2        2      —         1            ⏸ capability code tạm dừng │
+│ [Scale] [Rolling restart] [Sửa] [Tạm dừng capability]                                  │
+└──────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 7.8 Admin: Configuration
+
+```text
+┌ Scope: [role:worker ▾]   Active v17 (Neo, 09:12, "tăng handoff_bytes")   [Lịch sử] ┐
+│ limits.max_attempts      [ 3 ]        hot                                         │
+│ worker.handoff_bytes     [ 8192 ]     hot      (v16: 6144)                         │
+│ llm.model                [ gemma… ]   restart  ⚠ bị env ghi đè: DAS__LLM__MODEL     │
+│ llm.api_key              secret_ref: llm-key   (giá trị không bao giờ hiển thị)     │
+├───────────────────────────────────────────────────────────────────────────────────┤
+│ Diff so với v17: 1 thay đổi        Ghi chú: [__________]   [Hủy] [Lưu thành v18]  │
+│ Agent đang chạy: v17 ×9, v16 ×1 (w-7, chờ restart)                                │
+└───────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 7.9 Admin: Audit log
 
 ```text
 ┌ Lọc: tenant [▾] action [▾] kết quả [2xx/4xx/5xx] thời gian [24h▾] ┐
@@ -387,18 +484,36 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Thoát phase: wire-format baseline vẫn byte-identical cho dispatch không có field mới; không secret nào xuất hiện trong
   log/payload trả về (test redaction).
 
-### Phase D: Cấu hình, audit, quyền (≈ 3–5 tuần, tùy Q2)
+### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 
-- Audit vào Redis stream + `GET /v1/admin/audit`; snapshot cấu hình đã redact + `GET /v1/admin/config/{role}`;
-  oauth2-proxy tùy chọn. Nếu Q2 chọn Redis: tenant settings và key qua API, có diff, audit và rollback.
-- Thoát phase: mọi thao tác ghi đều có audit truy vấn được; review bảo mật (secret, CSRF với cookie SSO, phân quyền).
+- Spec mới `.kiro/specs/das-config-store/` (requirements, design với contract Lua, tasks) trước khi code, vì đây là
+  thay đổi state lớn nhất từ Phase 5.
+- D1: audit vào Redis stream + `GET /v1/admin/audit` (cần trước mọi thao tác ghi mới).
+- D2: Config_Store (key, Lua, version, pub/sub), loader thêm tầng Redis, nhãn `hot`/`restart` trên schema, agent áp
+  dụng nóng, `das config import/export`, endpoint config + schema + history.
+- D3: tenant và key trong Redis, Gateway tra hash, thu hồi nhanh, xoay key; giữ tương thích với key trong env.
+- D4: UI Configuration (form từ schema, diff, history, rollback), Tenants & keys, Audit; oauth2-proxy tùy chọn.
+- Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
+  hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
+  key và tenant; review bảo mật.
 
-### Phase E: Chất lượng và hoàn thiện (≈ 2 tuần)
+### Phase E: Điều khiển đội agent (≈ 4–5 tuần)
+
+- E1 (không cần Kubernetes, chạy cả Compose): concurrency nóng, tạm dừng capability, restart mềm; UI tương ứng.
+- E2: role `das controller` (leader lease, reconcile loop thuần + adapter Kubernetes), RBAC tối thiểu trong Helm chart,
+  pool CRUD, scale có drain trước, rolling restart, hiển thị desired/observed.
+- Thoát phase: kind suite (`tests/integration/k8s/`) có kịch bản scale lên/xuống trong khi Request đang chạy mà không
+  Job nào bị mất hay vào DLQ; controller mất leader thì replica khác tiếp quản; controller tắt thì hệ thống vẫn chạy
+  bình thường (chỉ không điều khiển được).
+
+### Phase F: Chất lượng và hoàn thiện (≈ 2 tuần)
 
 - Trang Quality (eval runs, reviewer stats), so sánh hai Request, a11y (WCAG 2.2 AA cho các trang chính), tối ưu hiệu
   năng, Helm chart cho console (hiện chưa có).
 
-Tổng ước lượng: khoảng 13–15 tuần-người. Có thể dừng sau A hoặc B mà vẫn có giá trị riêng.
+Tổng ước lượng: khoảng 22–25 tuần-người (tăng từ 13–15 vì Q1 và Q2). Thứ tự đề xuất: A → B → D → E → C → F, vì điều
+khiển (E) cần audit và Config_Store (D) làm nền, còn C phụ thuộc Phase 8 P2 ổn định. Có thể dừng sau A hoặc B mà vẫn
+có giá trị riêng.
 
 ## 9. Yêu cầu phi chức năng
 
@@ -421,19 +536,30 @@ Tổng ước lượng: khoảng 13–15 tuần-người. Có thể dừng sau A
 | Stream toàn cục làm tăng tải Redis | Chậm đường ghi chính | `MAXLEN` nhỏ, ghi trong cùng Lua (không thêm round-trip), đo bằng `das loadtest` trước/sau |
 | Lộ dữ liệu giữa tenant qua feed/log/metric | Sự cố bảo mật | Twin key theo tenant, test biến thể hỏng trong tenancy e2e, truy vấn Prometheus đặt tên trước |
 | Kết quả LLM chứa nội dung độc hại (XSS) | Chiếm phiên | Không render HTML, CSP hiện có, test cấm `dangerouslySetInnerHTML` |
-| Quản lý key/cấu hình qua UI mâu thuẫn với GitOps (Helm/YAML) | Hai nguồn sự thật | Quyết định Q2 trước Phase D; mặc định chỉ đọc |
+| Cấu hình trong Redis mâu thuẫn với YAML/Helm (hai nguồn sự thật) | Người sửa file không thấy tác dụng | Thứ tự ưu tiên rõ (env > Redis > file), UI và `das config show` hiện nguồn từng giá trị, `das config export` cho GitOps |
+| Một cấu hình sai được áp dụng nóng cho cả fleet | Sự cố toàn hệ thống | Validate bằng schema trước commit, agent validate lại và từ chối version lỗi (giữ version cũ, báo lên registry), rollback một click |
+| Redis trở thành nơi chứa key | Lộ Redis là lộ quyền truy cập | Chỉ lưu hash; secret LLM không bao giờ vào Redis; khuyến nghị Redis ACL + TLS |
+| Fleet_Controller có quyền Kubernetes | Bị chiếm thì phá cluster | Role riêng, RBAC chỉ namespace và label DAS, chỉ scale/patch Deployment và ScaledObject; Gateway không có quyền này |
+| Scale xuống giết worker đang chạy Job | Job retry, tốn tiền, có thể vào DLQ | Drain trước, pod-deletion-cost, timeout rồi mới giảm; Job vẫn an toàn nhờ at-least-once hiện có |
+| UI đổi replicas trong khi KEDA cũng đổi | Hai bộ điều khiển giành nhau | Pool có KEDA thì UI chỉ chỉnh min/max, không chỉnh replicas |
 | Đồ thị lớn khó đọc | UX kém | Gộp node theo wave, thu gọn Job đã xong, mini-map |
 | Phase 8 (P2/P3) còn thay đổi mô hình collaboration | UI phải sửa lại | Làm Phase C sau khi P2 ổn định; UI dựa trên event/field có version |
 
 ## 11. Câu hỏi mở cho Neo
 
-1. **Q1. Phạm vi "quản lý agent"**: chỉ quan sát + drain (như hiện tại), hay muốn UI điều khiển scale/khởi động agent
-   (cần tích hợp Kubernetes API hoặc Compose, phức tạp hơn nhiều)? Đề xuất: chỉ quan sát + drain trong v2.
-2. **Q2. Nguồn sự thật cho tenant, key, cấu hình**: giữ trong YAML/env (UI chỉ đọc) hay chuyển tenant settings và key
-   vào Redis để sửa qua UI? Đề xuất: chỉ đọc trong v2, quyết lại sau Phase C.
+1. ~~Q1. Phạm vi "quản lý agent"~~ **Đã quyết (2026-12-09): có điều khiển.** Thiết kế ở mục 5.5, Phase E.
+2. ~~Q2. Nguồn sự thật cho tenant, key, cấu hình~~ **Đã quyết (2026-12-09): chuyển sang Redis.** Thiết kế ở mục 5.4,
+   Phase D.
 3. **Q3. Đăng nhập**: API key là đủ, hay cần SSO (Google/GitHub/OIDC công ty)?
 4. **Q4. Logs**: chấp nhận thêm Loki vào observability stack không?
 5. **Q5. Người dùng chính**: chủ yếu là bạn (debug collaboration) hay sẽ có team vận hành/khách hàng tenant? Câu trả lời
    đổi thứ tự ưu tiên giữa Phase B (vận hành) và Phase C (debug).
 6. **Q6. Ngôn ngữ UI**: giữ tiếng Anh như hiện tại, hay thêm tiếng Việt (i18n)?
 7. **Q7. Thứ tự với Phase 8**: làm Phase A song song với P2/P3 của Phase 8, hay đợi Phase 8 ổn định?
+8. **Q8. Orchestrator cần hỗ trợ khi scale**: chỉ Kubernetes (Helm chart hiện có), hay cả Docker Compose? Đề xuất: scale
+   chỉ trên Kubernetes; Compose có concurrency, pause, restart mềm nhưng không scale (Docker socket = root trên host).
+9. **Q9. Tenant admin tự quản lý key và settings của tenant mình**, hay chỉ operator mới được sửa? Đề xuất: tenant
+   admin tạo/thu hồi key trong tenant mình (không vượt scope của chính họ); settings (quota, budget) chỉ operator sửa.
+10. **Q10. Thứ tự ưu tiên env > Redis > file** có ổn không? Phương án khác là Redis > env, khi đó env không còn là lối
+    thoát khẩn cấp.
+11. **Q11. Lưu bao nhiêu version cấu hình** (đề xuất 100 mỗi scope) và audit giữ bao lâu (đề xuất 90 ngày)?
