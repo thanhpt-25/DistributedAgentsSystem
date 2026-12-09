@@ -6,7 +6,9 @@
 #   (code-worker.yaml): the container runtime's socket is never mounted into a container
 #   (docs/security/code-execution.md);
 # - EVAL_TRIAGE_FAST=false turns planner.triage_fast off (Req 17.5); EVAL_TRIAGE_EXCERPT=true turns
-#   planner.triage_excerpt on (Req 19.4). Unset, both follow the product defaults (Req 19.7).
+#   planner.triage_excerpt on (Req 19.4). Unset, both follow the product defaults (Req 19.7);
+# - EVAL_MAX_REPLANS=1 lets a Request replan once after a Job fails, the Worker escalation of Req 20.1 (default 0,
+#   as in the earlier runs).
 services:
   gateway:
     environment:
@@ -16,6 +18,7 @@ services:
       DAS__LIMITS__MAX_PROMPT_LENGTH: "400000"
       DAS__PLANNER__TRIAGE_FAST: ${EVAL_TRIAGE_FAST:-true}
       DAS__PLANNER__TRIAGE_EXCERPT: ${EVAL_TRIAGE_EXCERPT:-false}
+      DAS__LIMITS__MAX_REPLANS: ${EVAL_MAX_REPLANS:-0}
   worker-research:
     environment:
       DAS__TOOLS__ENABLED: calculator

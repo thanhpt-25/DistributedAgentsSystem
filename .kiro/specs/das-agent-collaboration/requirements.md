@@ -340,6 +340,22 @@ all of it, and I do not want to pay for reading it twice just to route the reque
    compute, synth and long tasks of the hard set SHALL be rerun with review `final` on the same endpoint, model and
    judge, and the results added to `docs/benchmarks/eval-hard/` and the README.
 
-## Outline of P3 (only if the numbers justify it)
+## Requirement 20 (P3): what the numbers justify
 
-- **Requirement 20 (P3):** wave checkpoints, Worker escalation, MCP tool servers, plan stability (F9).
+The P3 outline was wave checkpoints, Worker escalation, MCP tool servers and plan stability (F9). After Req 19 the hard
+set scores 0.945 in DAS_Mode against 0.900 for one completion (`docs/benchmarks/eval-hard/`). One failure is left that
+P3 addresses: `compute-loan`, triaged as one Job on the calculator, ended `tool_rounds_exceeded` in all three attempts
+while a Code_Worker was idle. Nothing in the runs points at wave checkpoints, MCP tool servers or plan stability, so
+they are not specified.
+
+**User Story:** As a user, I want a Job that ran out of tool rounds to be redone where it can finish, not repeated.
+
+#### Acceptance Criteria
+
+1. WHEN the Manager replans (Phase 6 Req 3.2) and a failed Job's last error is `tool_rounds_exceeded`, THE replan
+   prompt SHALL say that the Job needed more tool calls than a Job is allowed, and SHALL tell the Planner to give its
+   work to a Job that requires `code-execution` when that Capability is advertised, and to split it into smaller Jobs
+   otherwise. Without such a failure the replan prompt SHALL be unchanged. `limits.max_replans` keeps its default 0.
+2. THE hard set's eval stack SHALL accept `EVAL_MAX_REPLANS` (default 0) for `limits.max_replans`, and the `compute`
+   tasks SHALL be rerun with it at 1 on the same endpoint, model and judge, the result added to
+   `docs/benchmarks/eval-hard/`.
