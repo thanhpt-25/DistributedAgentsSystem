@@ -27,6 +27,7 @@ Request snapshot gains ``token_usage``, ``estimated_cost`` and ``replay_history`
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import heapq
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -61,6 +62,9 @@ from das.gateway.events import register_events_route
 from das.gateway.fleet import Prometheus, register_agent_detail_route, register_fleet_admin_routes
 from das.gateway.audit_log import register_audit_route
 from das.gateway.config_routes import register_config_routes
+from das.gateway.keyring import Keyring
+from das.gateway.tenant_routes import register_tenant_routes
+from das.tenancy.directory import StaticKeyDirectory
 from das.gateway.live import register_live_route
 from das.gateway.http_metrics import HttpMetricsMiddleware, route_templates
 from das.gateway.limits import rate_limit
@@ -368,16 +372,28 @@ def create_app(
     webhook_config = webhook if webhook is not None else WebhookConfig()
     senders_secrets = webhook_secrets if webhook_secrets is not None else {}
 
+    # Console v2 Phase D3: configured keys first, then Managed_Keys in Redis, cached 5 s (das-config-store Req 8.3).
+    keyring = Keyring(StaticKeyDirectory(api_keys, admin_api_keys, tenants), tenants, store, bounded=_bounded,
+                      clock=clock)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        async with webhook_senders(
-            store=store,
-            secrets=senders_secrets,
-            config=webhook_config,
-            clock=clock,
-            metrics=lambda: metrics,
-        ):
-            yield
+        stop = asyncio.Event()
+        watcher = asyncio.create_task(keyring.run(stop), name="das-keyring")
+        try:
+            async with webhook_senders(
+                store=store,
+                secrets=senders_secrets,
+                config=webhook_config,
+                clock=clock,
+                metrics=lambda: metrics,
+            ):
+                yield
+        finally:
+            stop.set()
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await watcher
 
     app = FastAPI(
         title="das-gateway", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
@@ -422,7 +438,7 @@ def create_app(
     v1 = APIRouter(
         prefix="/v1",
         dependencies=[
-            Depends(api_key_auth(api_keys, admin_api_keys, limits_live, tenants=tenants)),
+            Depends(api_key_auth(api_keys, admin_api_keys, limits_live, tenants=tenants, keyring=keyring)),
             Depends(authorize_route(metrics=lambda: metrics)),  # after authentication, before the rate limit (Req 2.3)
             Depends(enforce_rate),
         ],
@@ -595,7 +611,7 @@ def create_app(
     # Admin_API (Req 11): router-level Admin_API_Key auth plus Audit_Entry middleware.
     admin = create_admin_router(
         api_keys, admin_api_keys, client_limits=limits_live, rate_limit=enforce_rate, tenants=tenants,
-        metrics=lambda: metrics,
+        metrics=lambda: metrics, keyring=keyring,
     )
     register_dlq_routes(
         admin,
@@ -612,7 +628,8 @@ def create_app(
         bounded=_bounded,
     )
     register_admin_usage_route(  # Phase 5 Req 6.4: Operators only, one tenant or all of them
-        admin, store=store, bounded=_bounded, price_table=price_table, tenants=[t.id for t in tenants]
+        admin, store=store, bounded=_bounded, price_table=price_table, tenants=[t.id for t in tenants],
+        runtime_tenants=lambda: store.tenant_ids(),  # Console v2 Phase D3: tenants created at run time too
     )
     # Console v2 Phase B: agent Jobs, capability catalog, named Prometheus queries (Operators), Live feed (admin).
     register_fleet_admin_routes(
@@ -630,6 +647,10 @@ def create_app(
     )
     register_audit_route(admin, store=store, bounded=_bounded)  # Console v2 Phase D1: the Audit log
     register_config_routes(admin, store=store, bounded=_bounded)  # Console v2 Phase D2: the Config_Store
+    register_tenant_routes(  # Console v2 Phase D3: tenants and Managed_Keys
+        admin, store=store, bounded=_bounded, keyring=keyring, api_keys=api_keys, admin_keys=admin_api_keys,
+        clock=clock,
+    )
 
     async def audit_sink(entry: Mapping[str, Any]) -> None:
         await store.append_audit(entry, retention_days=audit_retention_days)

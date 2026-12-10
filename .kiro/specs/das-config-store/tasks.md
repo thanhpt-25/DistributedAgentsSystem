@@ -20,4 +20,12 @@ Each task cites the requirements it implements. A test is written first and seen
   - [x] 2.5 `das config export` / `import` (Req 5.6)
   - [x] 2.6 D2b: apply `hot` fields to a running agent within one heartbeat, report the running version (Req 5.3)
 - [ ] 3. D3: tenants and keys (Req 7 to 9)
+  - [x] 3.1 `tenant_create.lua`, `key_put.lua` (create and rotate), `key_revoke.lua`, keys, `StateStore` methods
+    (Req 7.1, 8.1)
+  - [x] 3.2 Pure core `das/tenancy/managed.py`: `new_key`, `key_digest`, `KeyRecord`, `may_issue`, `parse_scopes`
+    (Req 8.2, 8.4)
+  - [x] 3.3 Gateway `Keyring`: configured keys first, then Redis, 5 s cache dropped on `das:keys:changed` and
+    `das:config:changed`; run-time tenant settings from `tenant:{t}` (Req 7.1, 8.3, 8.5)
+  - [x] 3.4 Tenants and keys routes, route scopes, docs (Req 7.2, 8.4)
+  - [ ] 3.5 D3b: the Phase exit e2e and the tenancy e2e broken variants (Req 9)
 - [ ] 4. D4: console Configuration and Tenants & keys pages (Req 10)

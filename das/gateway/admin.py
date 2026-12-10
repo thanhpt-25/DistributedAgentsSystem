@@ -46,6 +46,7 @@ from das.gateway.audit import ADMIN_PREFIX, AuditMiddleware, AuditSink
 from das.gateway.auth import admin_key_auth, can_administer
 from das.gateway.authz import authorize_route
 from das.gateway.cursor_key import CursorKeyProvider
+from das.gateway.keyring import Keyring
 from das.gateway.listing import ALL_TENANTS
 from das.models.dlq import (
     DEAD_LETTER_ID_PATTERN,
@@ -104,6 +105,7 @@ def create_admin_router(
     rate_limit: Callable[..., Awaitable[None]] | None = None,
     tenants: Sequence[TenantConfig] = (),
     metrics: Callable[[], GatewayMetrics] | None = None,
+    keyring: Keyring | None = None,
 ) -> APIRouter:
     """``/v1/admin`` router guarded by :func:`admin_key_auth`, then by ``rate_limit`` (Phase 4 Req 2.5).
 
@@ -114,7 +116,7 @@ def create_admin_router(
     # report need the Operator role (Req 5.6).
     admin_keys = list(admin_api_keys)
     dependencies = [
-        Depends(admin_key_auth(api_keys, admin_keys, client_limits, tenants=tenants)),
+        Depends(admin_key_auth(api_keys, admin_keys, client_limits, tenants=tenants, keyring=keyring)),
         Depends(authorize_route(admin_disabled=not can_administer(admin_keys, tenants), metrics=metrics)),
     ]
     if rate_limit is not None:

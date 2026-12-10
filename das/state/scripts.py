@@ -34,6 +34,9 @@ SCRIPT_NAMES: Final = (
     "stream_acquire",
     "append_audit",
     "config_put",
+    "key_put",
+    "key_revoke",
+    "tenant_create",
 )
 
 

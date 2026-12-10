@@ -510,7 +510,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   (fail-open), endpoint config/schema/history/rollback và cấu hình hiệu lực của từng agent, `das config import/export`.
   Đã merge (#15).
 - Trạng thái D2b (branch `feat/phase-d2b-hot-config`): `ConfigWatcher` (pub/sub + kiểm tra mỗi heartbeat) áp dụng field
-  `hot` cho agent đang chạy; field `restart` được liệt kê trong `pending_restart` của báo cáo cấu hình.
+  `hot` cho agent đang chạy; field `restart` được liệt kê trong `pending_restart` của báo cáo cấu hình. Đã merge (#16).
+- Trạng thái D3a (branch `feat/phase-d3-tenants-keys`): tenant tạo lúc chạy (`das:tenants`, settings ở scope
+  `tenant:{t}`), Managed_Key `das_` + 256 bit (Redis chỉ giữ SHA-256), `Keyring` trên Gateway (khóa cấu hình trước,
+  rồi Redis, cache 5 s, xóa cache khi có `das:keys:changed`/`das:config:changed`), endpoint tenants/keys
+  (revoke, rotate), `may_issue` cho tenant admin. D3b: e2e Docker của Req 9 và biến thể hỏng trong tenancy e2e.
 - Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
   hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
   key và tenant; review bảo mật.

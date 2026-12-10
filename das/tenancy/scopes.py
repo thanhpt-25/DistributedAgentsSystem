@@ -94,6 +94,16 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("GET", "/v1/admin/config/{scope}/history"): OPERATOR,
     ("POST", "/v1/admin/config/{scope}/rollback"): OPERATOR,
     ("GET", "/v1/admin/agents/{agent_id}/config"): OPERATOR,
+    # Console v2 Phase D3 tenants and keys (das-config-store Req 7.2, 8.4): a tenant admin reads its own tenant and
+    # manages its own keys within its Scopes; creating tenants and changing their settings is for Operators.
+    ("GET", "/v1/admin/tenants"): Scope.ADMIN,
+    ("POST", "/v1/admin/tenants"): OPERATOR,
+    ("GET", "/v1/admin/tenants/{tenant}/settings"): Scope.ADMIN,
+    ("PUT", "/v1/admin/tenants/{tenant}/settings"): OPERATOR,
+    ("GET", "/v1/admin/keys"): Scope.ADMIN,
+    ("POST", "/v1/admin/keys"): Scope.ADMIN,
+    ("POST", "/v1/admin/keys/{fingerprint}/revoke"): Scope.ADMIN,
+    ("POST", "/v1/admin/keys/{fingerprint}/rotate"): Scope.ADMIN,
     # operator: the platform
     ("POST", "/v1/admin/agents/{agent_id}/drain"): OPERATOR,
     ("POST", "/v1/admin/agents/{agent_id}/undrain"): OPERATOR,

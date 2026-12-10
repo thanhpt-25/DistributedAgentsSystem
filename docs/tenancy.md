@@ -37,8 +37,8 @@ A key is named by its fingerprint, never by its value (`printf %s "$KEY" | shasu
 |---|---|
 | `submit` | `POST /v1/requests` and `POST /v1/requests/{id}/cancel` |
 | `read` | `GET /v1/requests` (the listing), `GET /v1/requests/{id}`, `GET /v1/requests/{id}/events`, `GET /v1/agents`, `GET /v1/agents/{id}` (the default tenant only, like agent ids in the list), `GET /v1/usage`, `GET /v1/openapi.json` |
-| `admin` | the dead-letter routes of the key's own tenant: `GET /v1/admin/dlq`, `GET /v1/admin/dlq/{id}`, `POST /v1/admin/dlq/{id}/replay`, `POST /v1/admin/dlq/{id}/discard`; the Live feed of its tenant, `GET /v1/admin/events`; and its tenant's Audit log, `GET /v1/admin/audit` |
-| Operator | an Admin_API_Key: every Scope on every tenant, and the platform routes `POST /v1/admin/agents/{id}/drain`, `POST /v1/admin/agents/{id}/undrain`, `GET /v1/admin/usage`, `GET /v1/admin/agents/{id}/jobs`, `GET /v1/admin/capabilities`, `GET /v1/admin/metrics`, and the Config_Store routes `GET /v1/admin/config/schema`, `GET /v1/admin/config/{id}`, `PUT /v1/admin/config/{id}`, `GET /v1/admin/config/{id}/history`, `POST /v1/admin/config/{id}/rollback` and `GET /v1/admin/agents/{id}/config` |
+| `admin` | the dead-letter routes of the key's own tenant: `GET /v1/admin/dlq`, `GET /v1/admin/dlq/{id}`, `POST /v1/admin/dlq/{id}/replay`, `POST /v1/admin/dlq/{id}/discard`; the Live feed of its tenant, `GET /v1/admin/events`; its tenant's Audit log, `GET /v1/admin/audit`; its own tenant, `GET /v1/admin/tenants` and `GET /v1/admin/tenants/{id}/settings`; and its tenant's keys, `GET /v1/admin/keys`, `POST /v1/admin/keys`, `POST /v1/admin/keys/{id}/revoke`, `POST /v1/admin/keys/{id}/rotate`, never with a Scope the caller lacks |
+| Operator | an Admin_API_Key: every Scope on every tenant, and the platform routes `POST /v1/admin/agents/{id}/drain`, `POST /v1/admin/agents/{id}/undrain`, `GET /v1/admin/usage`, `GET /v1/admin/agents/{id}/jobs`, `GET /v1/admin/capabilities`, `GET /v1/admin/metrics`, and the Config_Store routes `GET /v1/admin/config/schema`, `GET /v1/admin/config/{id}`, `PUT /v1/admin/config/{id}`, `GET /v1/admin/config/{id}/history`, `POST /v1/admin/config/{id}/rollback` and `GET /v1/admin/agents/{id}/config`, and creating tenants and changing their settings, `POST /v1/admin/tenants` and `PUT /v1/admin/tenants/{id}/settings` |
 
 A call without the Scope its route needs answers `403 {"error": "forbidden", "scope": "submit"}`, naming the Scope (or `operator`). The check comes before anything is read or written and before the rate limit, so a refused call costs no token and creates nothing. `GET /healthz` needs no key. When nothing in the configuration can administer (no Admin_API_Key and no key with `admin`), the admin routes keep answering `403 {"error": "admin_disabled"}` as before.
 
@@ -70,6 +70,40 @@ Every Audit_Entry of an admin call carries the caller's `tenant` and whether it 
 ### Rotating a key
 
 Add the new key to `DAS__API_KEYS` and its fingerprint to the tenant, redeploy the Gateways, move the clients to the new key, then remove the old key and its fingerprint. Both keys work during the overlap. Idempotency records are per key, so the new key starts with none: a retry sent with the new key after the move is a new submit.
+
+### Tenants and keys created at run time
+
+An Operator can add tenants, and an Operator or a tenant admin can issue keys, without editing the configuration or
+redeploying (Console v2 Phase D3). They are kept in Redis; the configured `tenants`, `api_keys` and `admin_api_keys`
+keep working exactly as before and are checked first.
+
+```bash
+# A tenant, with the settings of the table above except id and keys (optional)
+curl -s -X POST $GW/v1/admin/tenants -H "X-API-Key: $ADMIN_KEY" \
+  -d '{"id": "acme", "document": {"max_priority": "high", "settings": {"rate": 5}}}'
+# Its settings: read them for the version, then replace them
+curl -s $GW/v1/admin/tenants/acme/settings -H "X-API-Key: $ADMIN_KEY"
+curl -s -X PUT $GW/v1/admin/tenants/acme/settings -H "X-API-Key: $ADMIN_KEY" -H 'If-Match: "1"' \
+  -d '{"document": {"max_active_requests": 20}}'
+# A key: the response is the only time the key is shown
+curl -s -X POST $GW/v1/admin/keys -H "X-API-Key: $ADMIN_KEY" \
+  -d '{"tenant": "acme", "scopes": ["submit", "read"], "expires_in_days": 90}'
+curl -s "$GW/v1/admin/keys?tenant=acme" -H "X-API-Key: $ADMIN_KEY"
+curl -s -X POST $GW/v1/admin/keys/1a2b3c4d/rotate -H "X-API-Key: $ADMIN_KEY"   # new key, old one revoked
+curl -s -X POST $GW/v1/admin/keys/1a2b3c4d/revoke -H "X-API-Key: $ADMIN_KEY"
+```
+
+- A key is `das_` followed by 256 random bits. Redis keeps only its SHA-256 and its record (tenant, Scopes, creation,
+  expiry, revocation and who did each, by fingerprint), never the key itself.
+- A tenant admin (Scope `admin`) issues, rotates and revokes keys of its own tenant only, and never with a Scope it
+  does not hold. It can read its own tenant's settings but not change them. Revoking the key used for the call works.
+- Every Gateway caches a key's record for at most 5 seconds and drops its cache on each change, so a revoked key is
+  refused everywhere within 5 seconds.
+- A configured tenant wins over a run-time tenant of the same id, and its settings are changed in the configuration
+  (`PUT` answers `409 tenant_not_managed`). A configured key is listed with `"source": "config"` but cannot be revoked
+  or rotated through the API (`409 key_not_managed`).
+- Rotating revokes the old key at once; to keep an overlap, issue a second key, move the clients, then revoke the old
+  one. Every change is in the Audit log.
 
 ## Priority
 

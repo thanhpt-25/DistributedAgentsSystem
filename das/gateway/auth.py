@@ -20,7 +20,7 @@ Audit_Entry (Req 11.8; Phase 5 Req 2.7).
 from __future__ import annotations
 
 import hmac
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from typing import Any, Final
 
 from fastapi import HTTPException, Request, Security, status
@@ -30,6 +30,7 @@ from pydantic import SecretStr
 from das.client.settings import resolve_settings
 from das.config.live import Live, live
 from das.config.schema import ClientLimitsConfig, TenantConfig
+from das.gateway.keyring import Keyring
 from das.tenancy.directory import KeyDirectory, StaticKeyDirectory
 from das.tenancy.scopes import Principal, Scope
 
@@ -79,7 +80,7 @@ def _identify(
     request: Request,
     principal: Principal,
     client_limits: ClientLimitsConfig,
-    tenants: Mapping[str, TenantConfig],
+    tenant: TenantConfig | None,
 ) -> None:
     """Record who the caller is, once per call: the Principal, and the Client_Settings that go with it.
 
@@ -92,18 +93,41 @@ def _identify(
     context["tenant"] = principal.tenant  # Phase 5 Req 2.7
     context["operator"] = principal.operator
     request.state.principal = principal
-    layer = tenants.get(principal.tenant)
-    request.state.client_settings = resolve_settings(principal.fingerprint, client_limits, layer)
+    request.state.client_settings = resolve_settings(principal.fingerprint, client_limits, tenant)
 
 
-def _directory(
+def _keyring(
     keys: Iterable[SecretStr | str],
     admin_keys: Iterable[SecretStr | str],
     tenants: Sequence[TenantConfig],
     directory: KeyDirectory | None,
-) -> KeyDirectory:
-    """The injected directory, or the one that reads the configured keys and tenants (Phase 5 Req 12.3)."""
-    return directory if directory is not None else StaticKeyDirectory(keys, admin_keys, tenants)
+    keyring: Keyring | None,
+) -> Keyring:
+    """The injected Keyring (configured keys, then Managed_Keys in Redis, das-config-store Req 8.3), else one over the
+    injected directory or the configured keys and tenants alone (Phase 5 Req 12.3)."""
+    if keyring is not None:
+        return keyring
+    static = directory if directory is not None else StaticKeyDirectory(keys, admin_keys, tenants)
+    return Keyring(static, tenants)
+
+
+def _authenticator(
+    keyring: Keyring, client_limits: ClientLimitsConfig | Live[ClientLimitsConfig] | None
+) -> Callable[..., Awaitable[None]]:
+    # A Live is read on every call: a hot change of client_limits applies to the next call (das-config-store Req 5.3).
+    limits = live(client_limits if client_limits is not None else ClientLimitsConfig())
+
+    async def require_key(
+        request: Request,
+        api_key: str | None = Security(_header_scheme),
+    ) -> None:
+        identity = await keyring.identify(api_key)
+        if identity is None:
+            raise _reject(status.HTTP_401_UNAUTHORIZED, UNAUTHORIZED_BODY)
+        principal, tenant = identity
+        _identify(request, principal, limits.get(), tenant)
+
+    return require_key
 
 
 def api_key_auth(
@@ -113,6 +137,7 @@ def api_key_auth(
     *,
     tenants: Sequence[TenantConfig] = (),
     directory: KeyDirectory | None = None,
+    keyring: Keyring | None = None,
 ) -> Callable[..., Awaitable[None]]:
     """Dependency for the ``/v1`` router: any known key, one Principal, the same 401 for every other.
 
@@ -121,21 +146,7 @@ def api_key_auth(
     with Scopes submit and read, as in Phase 4 (Req 1.5). Empty configured keys are ignored; with no usable keys every
     call is rejected. ``directory`` replaces the static one (Req 12.3).
     """
-    keyring = _directory(keys, admin_keys, tenants, directory)
-    # A Live is read on every call: a hot change of client_limits applies to the next call (das-config-store Req 5.3).
-    limits = live(client_limits if client_limits is not None else ClientLimitsConfig())
-    by_id = {t.id: t for t in tenants}
-
-    async def require_api_key(
-        request: Request,
-        api_key: str | None = Security(_header_scheme),
-    ) -> None:
-        principal = keyring.resolve(api_key)
-        if principal is None:
-            raise _reject(status.HTTP_401_UNAUTHORIZED, UNAUTHORIZED_BODY)
-        _identify(request, principal, limits.get(), by_id)
-
-    return require_api_key
+    return _authenticator(_keyring(keys, admin_keys, tenants, directory, keyring), client_limits)
 
 
 def audit_context(request: Request) -> dict[str, Any]:
@@ -154,6 +165,7 @@ def admin_key_auth(
     *,
     tenants: Sequence[TenantConfig] = (),
     directory: KeyDirectory | None = None,
+    keyring: Keyring | None = None,
 ) -> Callable[..., Awaitable[None]]:
     """Dependency for the ``/v1/admin`` router (Req 11.2-11.5): authentication only.
 
@@ -162,21 +174,7 @@ def admin_key_auth(
     11.8). What the key may do is decided next by :func:`das.gateway.authz.authorize_route` against the route table:
     the dead-letter routes need Scope ``admin`` (and show a tenant only its own records), the rest the Operator role.
     """
-    keyring = _directory(keys, admin_keys, tenants, directory)
-    # A Live is read on every call: a hot change of client_limits applies to the next call (das-config-store Req 5.3).
-    limits = live(client_limits if client_limits is not None else ClientLimitsConfig())
-    by_id = {t.id: t for t in tenants}
-
-    async def require_admin_key(
-        request: Request,
-        api_key: str | None = Security(_header_scheme),
-    ) -> None:
-        principal = keyring.resolve(api_key)
-        if principal is None:
-            raise _reject(status.HTTP_401_UNAUTHORIZED, UNAUTHORIZED_BODY)
-        _identify(request, principal, limits.get(), by_id)
-
-    return require_admin_key
+    return _authenticator(_keyring(keys, admin_keys, tenants, directory, keyring), client_limits)
 
 
 def can_administer(

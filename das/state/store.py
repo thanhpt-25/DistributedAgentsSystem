@@ -773,6 +773,81 @@ class StateStore:
         raw = await self._r.get(keys.agent_config(agent_id))
         return None if raw is None else dict(json.loads(_s(raw)))
 
+    # ------------------------------------------------------------------ tenants and keys (Console v2 Phase D3)
+
+    async def tenant_create(self, tenant: str) -> bool:
+        """Add a run-time tenant (das-config-store Req 7.1). ``False`` when it already exists."""
+        reply = await self._run("tenant_create", [keys.TENANTS], [tenant, keys.KEYS_CHANGED])
+        return _s(reply[0]) == "OK"
+
+    async def tenant_ids(self) -> list[str]:
+        """Every run-time tenant, sorted."""
+        return sorted(_s(t) for t in await self._r.smembers(keys.TENANTS))
+
+    async def tenant_exists(self, tenant: str) -> bool:
+        return bool(await self._r.sismember(keys.TENANTS, tenant))
+
+    async def key_put(
+        self,
+        *,
+        digest: str,
+        fingerprint: str,
+        tenant: str,
+        scopes: Sequence[str],
+        lifetime_ms: int,
+        created_by: str,
+        require_tenant: bool,
+        rotate_digest: str | None = None,
+    ) -> tuple[str, str | None, str | None]:
+        """Store a Managed_Key's record (never its value, das-config-store Req 8.1), revoking ``rotate_digest`` in the
+        same step. Returns ``("OK", created_at, expires_at)`` or ``(code, None, None)`` for ``FINGERPRINT_TAKEN``,
+        ``NO_TENANT``, ``NOT_FOUND`` or ``KEY_REVOKED``."""
+        keys_ = [keys.managed_key(digest), keys.KEY_FINGERPRINTS, keys.tenant_keys(tenant), keys.TENANTS]
+        if rotate_digest is not None:
+            keys_.append(keys.managed_key(rotate_digest))
+        reply = await self._run(
+            "key_put",
+            keys_,
+            [digest, fingerprint, tenant, ",".join(sorted(scopes)), int(lifetime_ms), created_by,
+             "1" if require_tenant else "0", keys.KEYS_CHANGED],
+        )
+        code = _s(reply[0])
+        if code != "OK":
+            return code, None, None
+        return code, _s(reply[1]), (_s(reply[2]) or None)
+
+    async def key_revoke(self, digest: str, fingerprint: str, by: str) -> str | None:
+        """Revoke a Managed_Key; the revocation time (the first one when it was already revoked), ``None`` when it
+        does not exist."""
+        reply = await self._run("key_revoke", [keys.managed_key(digest)], [by, keys.KEYS_CHANGED, fingerprint])
+        return _s(reply[1]) if _s(reply[0]) == "OK" else None
+
+    async def key_record(self, digest: str) -> dict[str, str] | None:
+        """The fields of the record named by ``digest``, or ``None``."""
+        fields = await self._r.hgetall(keys.managed_key(digest))
+        return {_s(k): _s(v) for k, v in fields.items()} or None
+
+    async def key_digest_of(self, fingerprint: str) -> str | None:
+        """The digest of the Managed_Key with ``fingerprint``, or ``None``."""
+        raw = await self._r.hget(keys.KEY_FINGERPRINTS, fingerprint)
+        return None if raw is None else _s(raw)
+
+    async def key_records(self, tenant: str | None) -> list[dict[str, str]]:
+        """The records of one tenant's Managed_Keys, or of every Managed_Key when ``tenant`` is ``None``."""
+        if tenant is None:
+            digests = [_s(d) for d in (await self._r.hgetall(keys.KEY_FINGERPRINTS)).values()]
+        else:
+            fingerprints = sorted(_s(f) for f in await self._r.smembers(keys.tenant_keys(tenant)))
+            digests = [_s(d) for d in (await self._r.hmget(keys.KEY_FINGERPRINTS, fingerprints) if fingerprints
+                                       else []) if d is not None]
+        if not digests:
+            return []
+        async with self._r.pipeline(transaction=False) as pipe:
+            for digest in digests:
+                pipe.hgetall(keys.managed_key(digest))
+            rows = await pipe.execute()
+        return [{_s(k): _s(v) for k, v in row.items()} for row in rows if row]
+
     async def claimable_request_ids(self, limit: int = 100) -> list[str]:
         """Pending Requests plus Requests whose lease expiry has passed (for ClaimLoop)."""
         now = await self.server_time()

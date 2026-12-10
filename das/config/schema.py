@@ -710,6 +710,35 @@ class TenantConfig(_Section):
         return self
 
 
+class TenantDocument(_Section):
+    """The settings of a tenant created at run time, kept in the ``tenant:{t}`` Config_Scope (das-config-store Req 7.1).
+
+    :class:`TenantConfig` without ``id`` and ``keys``: a run-time tenant's keys live in Redis, not in its document.
+    """
+
+    settings: TenantSettings = Field(default_factory=TenantSettings)
+    max_active_requests: ActiveRequests = 0
+    default_priority: PriorityClass = "normal"
+    max_priority: PriorityClass = "normal"
+
+    @model_validator(mode="after")
+    def _default_priority_within_maximum(self) -> TenantDocument:
+        if _PRIORITY_RANK[self.default_priority] > _PRIORITY_RANK[self.max_priority]:
+            raise ValueError("default_priority must not be above max_priority")
+        return self
+
+    def as_tenant(self, tenant_id: str) -> TenantConfig:
+        """The :class:`TenantConfig` this document describes, with no configured keys (they are in Redis)."""
+        return TenantConfig.model_construct(
+            id=tenant_id,
+            keys=[],
+            settings=self.settings,
+            max_active_requests=self.max_active_requests,
+            default_priority=self.default_priority,
+            max_priority=self.max_priority,
+        )
+
+
 class UsageConfig(_Section):
     """``usage`` (Phase 5 Req 6.6): how long each per-day Usage_Rollup lives."""
 
@@ -1558,6 +1587,7 @@ __all__ = [
     "RedisConfig",
     "RetentionConfig",
     "TenantConfig",
+    "TenantDocument",
     "TenantKeyConfig",
     "TenantSettings",
     "TracingConfig",
