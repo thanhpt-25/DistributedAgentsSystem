@@ -24,10 +24,26 @@ Sign in with an API key. The console probes what the key may do and shows only t
 |---|---|---|
 | Overview | health, fleet, queue pressure, dead letters, 7-day failure rate, tokens and cost | `/healthz`, `/v1/agents`, `/v1/requests`, `/v1/admin/dlq`, `/v1/(admin/)usage` |
 | Requests | filter by status and time, page through, submit a request (priority, budget, idempotency key) | `/v1/requests` |
-| Request detail | Jobs, transitions, tokens, cost, budget, webhook, final result, replay history, cancel, live event tail | `/v1/requests/{id}`, `/cancel`, `/events` (SSE) |
+| Request detail | Jobs, transitions, tokens, cost, budget, webhook, final result, replay history, cancel, live event tail; why a failed request failed; how its agents worked together (tabs below) | `/v1/requests/{id}?detail=true`, `/cancel`, `/events` (SSE) |
 | Agents | registry, worker capability coverage, drain and undrain | `/v1/agents`, `/v1/admin/agents/{id}/(un)drain` |
 | Dead letters | inspect, replay, discard | `/v1/admin/dlq` |
 | Usage & cost | per-day charts, per-tenant and per-model tables, CSV export | `/v1/usage`, `/v1/admin/usage` |
+
+### How the agents worked together (Request detail tabs)
+
+Built in the browser from `GET /v1/requests/{id}?detail=true` alone (`src/lib/flow.ts`, pure and unit-tested); the
+Request's event stream refreshes it, so a running Request updates live. The tab and the selected Job live in the URL
+(`#/requests/<id>?tab=flow&job=j2`), and the three views load lazily (`src/pages/request/`).
+
+| Tab | Shows |
+|---|---|
+| Flow | the plan as a graph from `depends_on`, coloured by Job state, with capability, Worker and attempt; Jobs added by a replan are marked, and Jobs a replan replaced are drawn apart, faded |
+| Timeline | one lane for the Manager (plan, replans, how the Request ended) and one per Worker; a bar per attempt from `transitions[].at`, lighter while it waits for a Worker; zoom, and scroll to pan |
+| Messages | the Manager's instruction to each Worker and the answer that came back, in time order |
+
+The inspector beside each tab shows the selected Job: instruction, result, tokens, duration, error, every attempt,
+and the Jobs it reads from and that read it. What the Gateway does not return yet is not shown: the brief, handoff
+details and reviewer verdicts (plan Phase C), and the answers of earlier attempts (only the current one is kept).
 
 ## How it is built
 
@@ -51,9 +67,9 @@ Sign in with an API key. The console probes what the key may do and shows only t
 src/api/      client (fetch, ApiError), events (SSE over fetch), hooks (React Query), types
 src/auth/     sign-in, capability probe, tenant scope
 src/layout/   CoreUI shell: sidebar, header, colour-mode switch
-src/pages/    one file per page
+src/pages/    one file per page; request/ holds the lazily loaded Flow, Timeline and Messages views
 src/ui/       providers (theme, toasts, confirm), badges, stat cards, tables, chart card
-src/lib/      pure helpers (formatting, usage maths), unit-tested
+src/lib/      pure helpers (formatting, usage maths, the request flow model), unit-tested
 ```
 
 ## Checks
@@ -64,13 +80,14 @@ npm test                # Vitest: the pure logic, and every page in jsdom agains
 npm run test:coverage   # the same, with a coverage floor (statements and lines 85%, functions 80%, branches 70%)
 npm run build           # typecheck + production bundle in dist/
 npm run e2e:install     # once: the Chromium that Playwright drives
-npm run e2e             # ten browser flows against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
+npm run e2e             # twelve browser flows against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
 uv run pytest tests/unit/test_console_static.py   # API paths exist in ROUTE_SCOPES, pins, Dockerfile, nginx
 ```
 
 The component tests (`src/**/*.test.tsx`) render a page inside the app's real providers and answer `fetch` from a table of
 routes (`src/test/gateway.tsx`); an unlisted call answers 404. The browser tests (`e2e/`) cover the critical flows end to end:
-sign-in, the live feed, submit, cancel, drain, replay, a read-only key, a Gateway outage during a reload, and the colour mode.
+sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, a read-only key, a Gateway
+outage during a reload, and the colour mode.
 
 Not covered, because the Gateway has no endpoint for it: audit entries (they are log lines), Redis or RabbitMQ internals, and
 editing configuration. Use the observability stack (Grafana, Prometheus, Jaeger; linked in the sidebar) for metric history.

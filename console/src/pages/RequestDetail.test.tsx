@@ -94,4 +94,69 @@ describe('Request detail', () => {
     renderDetail({ 'GET /v1/requests/r-1': () => json({ error: 'not_found' }, 404) })
     expect(await screen.findByRole('alert')).toHaveTextContent('was not found')
   })
+  it('draws the plan graph and opens a Job in the inspector', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': view() })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: 'Flow' }))
+    const graph = await screen.findByRole('group', { name: 'Plan graph' })
+    await user.click(within(graph).getByRole('button', { name: /Job j2, Dispatched, writing, worker w2/ }))
+    expect(within(graph).getByRole('button', { name: /Job j2/ })).toHaveAttribute('aria-pressed', 'true')
+    const inspector = screen.getByText('Instruction (Manager → Worker)').closest('.inspector') as HTMLElement
+    expect(within(inspector).getByText('Write it up')).toBeInTheDocument()
+    expect(within(inspector).getByText('No result yet.')).toBeInTheDocument()
+    // follow the dependency to the Job it reads from
+    await user.click(within(inspector).getByRole('button', { name: 'j1' }))
+    expect(await within(inspector).findByText('Three sources found')).toBeInTheDocument()
+  })
+
+  it('shows each attempt on its worker lane in the timeline', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': view() })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: 'Timeline' }))
+    const tl = await screen.findByRole('group', { name: 'Timeline by agent' })
+    expect(within(tl).getByText('Manager')).toBeInTheDocument()
+    expect(within(tl).getByText('w1')).toBeInTheDocument()
+    expect(within(tl).getByRole('button', { name: /Job j1 attempt 1 on w1: Succeeded/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('2×')
+  })
+
+  it('lists the messages between the manager and its workers', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': view() })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: 'Messages' }))
+    const list = await screen.findByRole('list', { name: 'Messages between agents' })
+    expect(within(list).getByText('Manager → w1')).toBeInTheDocument()
+    expect(within(list).getByText('w1 → Manager')).toBeInTheDocument()
+    expect(within(list).getByText('Three sources found')).toBeInTheDocument()
+  })
+
+  it('keeps the tab and the selected job in the URL', async () => {
+    const calls = stubGateway({ ...OPERATOR, 'GET /v1/requests/r-1/events': () => sse(running), 'GET /v1/requests/r-1': view() })
+    renderPage(<Routes><Route path="/requests/:id" element={<RequestDetail />} /></Routes>, { path: '/requests/r-1?tab=messages&job=j1' })
+    expect(await screen.findByRole('list', { name: 'Messages between agents' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('button', { name: 'Copy result' })).toBeInTheDocument()
+    expect(calls.length).toBeGreaterThan(0)
+  })
+
+  it('explains why a failed request failed', async () => {
+    renderDetail({
+      'GET /v1/requests/r-1': view({
+        status: 'Failed',
+        jobs: [
+          { job_id: 'j1', state: 'Failed', instruction: 'Find', capabilities: ['research'], depends_on: [], attempt: 3, worker_id: 'w1', reason: 'retries_exhausted', result: null },
+          { job_id: 'j2', state: 'Skipped', instruction: 'Write', capabilities: ['writing'], depends_on: ['j1'], attempt: 0, worker_id: null, reason: null, result: null },
+        ],
+        transitions: [{ job_id: 'j1', from_state: 'Dispatched', to_state: 'Failed', attempt: 3, worker_id: 'w1', at: '2026-11-15T10:00:05Z', dead_letter_id: 'd'.repeat(32) }],
+      }),
+    })
+    const box = await screen.findByLabelText('Root cause')
+    expect(box).toHaveTextContent('Why this request failed')
+    expect(box).toHaveTextContent('ended Failed after attempt 3 on w1: retries_exhausted')
+    expect(box).toHaveTextContent('Skipped because a Job they depend on failed: j2.')
+    const user = userEvent.setup()
+    await user.click(within(box).getByRole('button', { name: 'j1' }))
+    expect(await screen.findByRole('group', { name: 'Plan graph' })).toBeInTheDocument()
+  })
 })

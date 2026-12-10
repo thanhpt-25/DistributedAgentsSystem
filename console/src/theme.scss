@@ -144,3 +144,96 @@ pre.block {
 }
 
 .job-panel > summary { cursor: pointer; }
+
+// ---- Request communication view (Flow, Timeline, Messages; plan Phase A)
+
+.flow-scroll { overflow: auto; max-height: 70vh; }
+.flow-svg, .tl-svg { display: block; font-family: var(--cui-font-monospace); }
+
+// One colour per Job state, shared by the graph, the timeline and the legend.
+.st-Succeeded { --st: var(--cui-success); }
+.st-Failed { --st: var(--cui-danger); }
+.st-TimedOut { --st: var(--cui-warning); }
+.st-Dispatched, .st-Ready { --st: var(--cui-info); }
+.st-Waiting { --st: var(--cui-warning); }
+.st-Skipped, .st-Cancelled { --st: var(--cui-secondary); }
+
+.flow-node {
+  cursor: pointer;
+  outline: none;
+
+  rect { fill: var(--cui-body-bg); stroke: var(--st, var(--cui-border-color)); stroke-width: 1.5; }
+  .flow-id { font-size: 12px; font-weight: 600; fill: var(--cui-body-color); }
+  .flow-state { font-size: 11px; fill: var(--st, var(--cui-secondary-color)); }
+  .flow-meta { font-size: 10.5px; fill: var(--cui-secondary-color); }
+
+  &:hover rect, &:focus-visible rect { stroke-width: 2.5; }
+  &.selected rect { stroke-width: 3; fill: var(--das-sunken); }
+  &.replaced { opacity: 0.55; rect { stroke-dasharray: 4 3; } }
+  &.flow-final { cursor: default; rect { stroke: var(--cui-primary); stroke-dasharray: 2 2; } }
+}
+
+.flow-edge { fill: none; stroke: var(--cui-secondary-color); stroke-width: 1.3; opacity: 0.6; &.hot { stroke: var(--cui-primary); stroke-width: 2.2; opacity: 1; } }
+.flow-arrowhead { fill: var(--cui-secondary-color); }
+
+.flow-legend {
+  span { display: inline-flex; align-items: center; gap: 0.35rem; }
+  i { display: inline-block; width: 0.7rem; height: 0.7rem; border: 2px solid var(--st, var(--cui-border-color)); border-radius: 3px; }
+}
+
+.tl-grid { stroke: var(--cui-border-color); stroke-dasharray: 2 4; }
+.tl-tick { font-size: 10px; fill: var(--cui-secondary-color); }
+.tl-lane { font-size: 11px; fill: var(--cui-body-color); }
+.tl-band { fill: var(--das-sunken); opacity: 0.6; }
+
+.tl-marker {
+  line { stroke: var(--cui-info); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.7; }
+  rect { fill: var(--cui-info); }
+  text { font-size: 10px; fill: var(--cui-secondary-color); }
+  &.tone-success { line { stroke: var(--cui-success); } rect { fill: var(--cui-success); } }
+  &.tone-danger { line { stroke: var(--cui-danger); } rect { fill: var(--cui-danger); } }
+  &.tone-secondary { line { stroke: var(--cui-secondary); } rect { fill: var(--cui-secondary); } }
+}
+
+.tl-bar {
+  cursor: pointer;
+  outline: none;
+
+  rect { fill: var(--st, var(--cui-secondary)); opacity: 0.85; }
+  rect.tl-wait { opacity: 0.3; }
+  text { font-size: 10.5px; fill: var(--cui-white, #fff); pointer-events: none; }
+  &:hover rect, &:focus-visible rect { opacity: 1; }
+  &.selected rect:not(.tl-wait) { stroke: var(--cui-body-color); stroke-width: 2; opacity: 1; }
+}
+
+.msg-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.msg {
+  max-width: 88%;
+  &.msg-out { justify-self: start; }
+  &.msg-in { justify-self: end; }
+
+  .msg-button {
+    width: 100%;
+    text-align: start;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--cui-border-color);
+    border-radius: var(--cui-border-radius-lg);
+    background: var(--cui-body-bg);
+    color: inherit;
+  }
+  &.msg-in .msg-button { background: var(--das-sunken); }
+  &.selected .msg-button { border-color: var(--cui-primary); box-shadow: 0 0 0 1px var(--cui-primary); }
+  .msg-text { font: 0.8rem/1.5 var(--cui-font-monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
+.inspector-sticky { position: sticky; top: 5rem; }
+.inspector pre.block { max-height: 18rem; }

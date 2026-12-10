@@ -38,6 +38,33 @@ test('shows a request with its result, and follows it live until it finishes', a
   await expect(page.getByText('ended')).toBeVisible() // the stream stops by itself once the request is finished
 })
 
+test('shows how the agents worked together: plan graph, timeline and inspector', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.goto('/#/requests/r-done')
+  await page.getByRole('tab', { name: 'Flow' }).click()
+  const graph = page.getByRole('group', { name: 'Plan graph' })
+  await expect(graph.getByText('Final answer')).toBeVisible()
+  await graph.getByRole('button', { name: /Job j2, Succeeded/ }).click()
+  await expect(page).toHaveURL(/tab=flow&job=j2|job=j2&tab=flow/)
+  await expect(page.locator('.inspector').getByText('Write it up')).toBeVisible()
+  await expect(page.locator('.inspector').getByText('Worker answer j2')).toBeVisible()
+  await page.getByRole('tab', { name: 'Timeline' }).click()
+  const timeline = page.getByRole('group', { name: 'Timeline by agent' })
+  await expect(timeline.getByRole('button', { name: /Job j1 attempt 1 on w1: Succeeded/ })).toBeVisible()
+  await expect(timeline.getByText('completed')).toBeVisible()
+})
+
+test('reads the messages of a running request and keeps the tab across a reload', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.goto('/#/requests/r-run?tab=messages')
+  const list = page.getByRole('list', { name: 'Messages between agents' })
+  await expect(list.getByText('Manager → w1')).toBeVisible()
+  await expect(list.getByText('Search the sources')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('list', { name: 'Messages between agents' })).toBeVisible()
+})
+
 test('submits a request and opens it', async ({ page }) => {
   await signIn(page, OPERATOR)
   await page.getByRole('link', { name: 'Requests', exact: true }).click() // not "All requests" on the Overview

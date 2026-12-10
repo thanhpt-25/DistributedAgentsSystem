@@ -44,12 +44,33 @@ const jobView = (job_id, instruction, depends_on, state, answered) => ({
     : null,
 })
 
+/** The transition log as the Gateway keeps it: state changes only, each with the attempt the Job had after it. */
+function transitionsOf(r) {
+  const t0 = Date.parse(r.created_at)
+  const at = (s) => new Date(t0 + s * 1000).toISOString()
+  const log = [
+    { job_id: 'j1', from_state: null, to_state: 'Waiting', attempt: 0, at: at(0) },
+    { job_id: 'j2', from_state: null, to_state: 'Waiting', attempt: 0, at: at(0) },
+    { job_id: 'j1', from_state: 'Waiting', to_state: 'Ready', attempt: 1, at: at(1) },
+    { job_id: 'j1', from_state: 'Ready', to_state: 'Dispatched', attempt: 1, worker_id: 'w1', at: at(2) },
+  ]
+  if (r.status !== 'Completed') return log
+  return [
+    ...log,
+    { job_id: 'j1', from_state: 'Dispatched', to_state: 'Succeeded', attempt: 1, worker_id: 'w1', at: at(8) },
+    { job_id: 'j2', from_state: 'Waiting', to_state: 'Ready', attempt: 1, at: at(8) },
+    { job_id: 'j2', from_state: 'Ready', to_state: 'Dispatched', attempt: 1, worker_id: 'w1', at: at(9) },
+    { job_id: 'j2', from_state: 'Dispatched', to_state: 'Succeeded', attempt: 1, worker_id: 'w1', at: at(20) },
+    { scope: 'request', from_status: 'Running', to_status: 'Completed', at: at(24) },
+  ]
+}
+
 function requestView(r) {
   const done = r.status === 'Completed'
   return {
     request_id: r.request_id, status: r.status, priority: 'normal', replans: 0,
     jobs: [jobView('j1', 'Search the sources', [], done ? 'Succeeded' : 'Dispatched', done), jobView('j2', 'Write it up', ['j1'], done ? 'Succeeded' : 'Waiting', done)],
-    transitions: [{ job_id: 'j1', from_state: null, to_state: 'Ready', attempt: 0, at: r.created_at }],
+    transitions: transitionsOf(r),
     token_usage: { input_tokens: 100, output_tokens: 50, total_tokens: 150 }, estimated_cost: null,
     replay_history: [], budget: null, webhook: null,
     ...(done ? { final_result: { summary: 'Answer from the stub.', jobs: [], failures: [] } } : {}),

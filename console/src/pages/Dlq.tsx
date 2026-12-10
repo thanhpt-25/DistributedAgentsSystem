@@ -20,7 +20,12 @@ export function DlqActions({ record }: { record: DeadLetter }) {
   const onReplay = async () => {
     const ok = await confirm({
       title: 'Replay this job?',
-      body: `Job ${record.job_id ?? '?'} of request ${shortId(record.request_id)} is re-dispatched with a new attempt. A Failed request becomes Pending again.`,
+      body: [
+        `Job ${record.job_id ?? '?'} of request ${shortId(record.request_id)} is re-dispatched with a new attempt`,
+        record.attempt ? ` (it failed at attempt ${record.attempt}${record.capabilities?.length ? `, needs ${record.capabilities.join(', ')}` : ''})` : '',
+        '. A Failed request becomes Pending again.',
+        record.last_error ? ` Last error: ${record.last_error.length > 200 ? `${record.last_error.slice(0, 200)}…` : record.last_error}` : '',
+      ].join(''),
       confirmLabel: 'Replay',
     })
     if (ok) replay.mutate(record.dead_letter_id)
