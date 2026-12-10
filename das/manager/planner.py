@@ -26,6 +26,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Protocol, Union
 
+from das.config.schema import CODE_EXECUTION
 from das.llm.base import ChatMessage, Completion
 from das.llm.errors import LLMCallFailed
 from das.manager.attempts import AttemptHook, no_attempt_hook
@@ -277,6 +278,27 @@ def _excerpt(text: str) -> str:
     return text if len(text) <= RESULT_EXCERPT_LIMIT else text[:RESULT_EXCERPT_LIMIT] + "\n[truncated]"
 
 
+#: ``error`` of a Job whose tool loop ran out of rounds (Worker ``executor``); retrying the same Job rarely helps.
+TOOL_ROUNDS_EXCEEDED: Final = "tool_rounds_exceeded"
+
+
+def escalation_rule(capabilities: frozenset[str], context: ReplanContext) -> str:
+    """Req 20.1, Worker escalation: tell the Planner what a ``tool_rounds_exceeded`` failure means and where to send
+    the work instead; empty when no failed Job ran out of tool rounds."""
+    if not any((f.error or "").startswith(TOOL_ROUNDS_EXCEEDED) for f in context.failed):
+        return ""
+    if CODE_EXECUTION in capabilities:
+        return (
+            f"- A job that failed with {TOOL_ROUNDS_EXCEEDED} needed more tool calls than a job is allowed. Give its "
+            f"work to a job that requires {CODE_EXECUTION}, which computes it in one program, instead of "
+            "repeating it.\n"
+        )
+    return (
+        f"- A job that failed with {TOOL_ROUNDS_EXCEEDED} needed more tool calls than a job is allowed. Split its "
+        "work into smaller jobs instead of repeating it.\n"
+    )
+
+
 def build_replan_prompt(
     prompt: str,
     capabilities: frozenset[str],
@@ -308,7 +330,8 @@ def build_replan_prompt(
         "- Include at least one new job. New jobs may depend on succeeded jobs and on each other.\n"
         f"- The whole plan, succeeded jobs included, must contain between 1 and {max_jobs} jobs.\n"
         "- New jobs must require only capabilities from the advertised list below.\n"
-        f"{DONE_WHEN_RULE}\n"
+        f"{DONE_WHEN_RULE}"
+        f"{escalation_rule(capabilities, context)}\n"
         f"Advertised capabilities:\n{caps}\n\n"
         f"Succeeded jobs (keep exactly), with their results:\n{succeeded}\n\n"
         f"Failed jobs (replace):\n{failed}\n\n"
@@ -464,6 +487,7 @@ __all__ = [
     "TRIAGE_EXCERPT_MIN",
     "PLAN_REJECTED_CODE",
     "RESULT_EXCERPT_LIMIT",
+    "TOOL_ROUNDS_EXCEEDED",
     "SYSTEM_PROMPT",
     "CompletionClient",
     "NoCapabilities",
@@ -478,5 +502,6 @@ __all__ = [
     "capability_lines",
     "build_planning_prompt",
     "build_replan_prompt",
+    "escalation_rule",
     "llm_failure_message",
 ]

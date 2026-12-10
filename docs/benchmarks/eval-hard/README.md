@@ -160,6 +160,19 @@ Score · tokens per task · LLM calls (lower bound) · p50 / p95.
   or raise the round limit.
 - No judge failures; one answer failure (`compute-loan`).
 
+## Worker escalation (Req 20), not yet rerun
+
+The replan prompt now says what `tool_rounds_exceeded` means and sends that work to a `code-execution` Job when one is
+advertised (`escalation_rule` in `das/manager/planner.py`). Replanning stays off by default; the stack turns it on
+with `EVAL_MAX_REPLANS=1`. The `compute` rerun that should show `compute-loan` recover is still to be made:
+
+```bash
+EVAL_MAX_REPLANS=1 "${COMPOSE[@]}" up -d manager   # COMPOSE and run() as in Reproduce below
+grep '"kind": "compute"' tests/eval/hard.jsonl > /tmp/compute.jsonl
+run --dataset /tmp/compute.jsonl --mode das --gateway http://127.0.0.1:18081 --poll-interval 2 --timeout 1800 \
+  --review final > $H/das-escalation-compute.json
+```
+
 ## Caveats
 
 - One run per configuration; the judge is the answering model and was not spot-checked by hand.

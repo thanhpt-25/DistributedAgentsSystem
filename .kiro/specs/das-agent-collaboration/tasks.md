@@ -55,4 +55,9 @@ order is visible; they are planned in detail after task 4.
   - [x] 9.5 Reruns, the README and the `triage_fast` recommendation (Req 19.5)
   - [x] 9.6 `run_python` reads the request as `/scratch/request.txt` (Req 19.6)
   - [x] 9.7 Defaults: `triage_fast` on, `triage_excerpt` off; rerun compute, synth and long (Req 19.7)
-- [ ] 10. P3 adaptive orchestration, only if the numbers justify it (Req 20)
+- [-] 10. P3 adaptive orchestration, only if the numbers justify it (Req 20)
+  - [x] 10.1 Decision: only Worker escalation is justified (Req 20)
+  - [x] 10.2 The replan prompt's `tool_rounds_exceeded` rule, `escalation_rule` (Req 20.1)
+  - [x] 10.3 `EVAL_MAX_REPLANS` in `docker-compose.hard.yml` (Req 20.2)
+  - [x] 10.4 Checkpoint: ruff, mypy, lint-imports, the unit, property and contract suites
+  - [ ] 10.5 Rerun the `compute` tasks with `EVAL_MAX_REPLANS=1`, `docs/benchmarks/eval-hard/` (Req 20.2)
