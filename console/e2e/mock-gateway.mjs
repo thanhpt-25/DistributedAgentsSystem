@@ -17,8 +17,8 @@ function freshState() {
   return {
     agents: [
       { agent_id: 'manager-1', role: 'manager', host: 'm1', capabilities: [], status: 'Available', in_flight: 1 },
-      { agent_id: 'worker-research', role: 'worker', host: 'w1', capabilities: ['research'], status: 'Available', in_flight: 2 },
-      { agent_id: 'worker-review', role: 'worker', host: 'w2', capabilities: ['review'], status: 'Available', in_flight: 0 },
+      { agent_id: 'worker-research', role: 'worker', host: 'w1', capabilities: ['research'], status: 'Available', in_flight: 2, concurrency_limit: 4 },
+      { agent_id: 'worker-review', role: 'worker', host: 'w2', capabilities: ['review'], status: 'Available', in_flight: 0, concurrency_limit: 2 },
       { agent_id: 'worker-old', role: 'worker', host: 'w3', capabilities: ['review'], status: 'Unavailable', in_flight: 0 },
     ],
     requests: [
@@ -113,6 +113,37 @@ function streamEvents(req, res, request) {
   req.on('close', () => clearInterval(keepalive))
 }
 
+/** The Live feed: a short backlog, then the connection stays open with keepalives (a real feed never ends). */
+function streamLive(req, res) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+  const frame = (id, type, data, capabilities = null) =>
+    res.write(`event: ${type}\nid: ${id}\ndata: ${JSON.stringify({ event_id: id, request_id: 'r-run', tenant: 'default', type, capabilities, data })}\n\n`)
+  frame('1-0', 'request.created', { status: 'Pending' })
+  frame('2-0', 'job.transition', { job_id: 'j1', from: 'Ready', to: 'Dispatched', attempt: 1, worker_id: null, at: ago(1) }, ['research'])
+  const keepalive = setInterval(() => res.write(': keepalive\n\n'), 5000)
+  req.on('close', () => clearInterval(keepalive))
+}
+
+const capabilityCatalog = () => {
+  const caps = [...new Set(state.agents.filter((a) => a.role === 'worker').flatMap((a) => a.capabilities))].sort()
+  return caps.map((capability) => {
+    const workers = state.agents.filter((a) => a.role === 'worker' && a.capabilities.includes(capability))
+    const up = workers.filter((a) => a.status === 'Available')
+    const count = (s) => workers.filter((a) => a.status === s).length
+    return {
+      capability, description: capability === 'research' ? 'Find and read sources' : null,
+      workers: { Available: count('Available'), Draining: count('Draining'), Unavailable: count('Unavailable') },
+      in_flight: up.reduce((n, a) => n + a.in_flight, 0), concurrency: up.reduce((n, a) => n + (a.concurrency_limit ?? 0), 0), queue_depth: null,
+    }
+  })
+}
+
+const agentJobs = (id) => ({
+  agent_id: id, indexed: 1,
+  stats: { '1h': { jobs: 1, failed: 0, error_rate: 0, p95_ms: 40 }, '24h': { jobs: 1, failed: 0, error_rate: 0, p95_ms: 40 } },
+  jobs: [{ request_id: 'r-done', tenant: 'default', job_id: 'j1', attempt: 1, status: 'Succeeded', duration_ms: 40, total_tokens: 15, capabilities: ['research'], error: null, at: ago(29) }],
+})
+
 async function api(req, res, url) {
   const role = ROLES[req.headers['x-api-key']]
   if (!role) return send(res, 401, { error: 'unauthorized' })
@@ -124,6 +155,14 @@ async function api(req, res, url) {
 
   if (req.method === 'GET') {
     if (path === '/v1/agents') return send(res, 200, state.agents.map(agentView))
+    if ((m = match(/^\/v1\/agents\/([^/]+)$/))) {
+      const found = state.agents.find((a) => a.agent_id === m[1])
+      return found ? send(res, 200, { ...agentView(found), capability_descriptions: { research: 'Find and read sources' } }) : send(res, 404, { error: 'not_found' })
+    }
+    if ((m = match(/^\/v1\/admin\/agents\/([^/]+)\/jobs$/))) return send(res, 200, agentJobs(m[1]))
+    if (path === '/v1/admin/capabilities') return send(res, 200, { capabilities: capabilityCatalog() })
+    if (path === '/v1/admin/metrics') return send(res, 503, { error: 'metrics_unavailable' })
+    if (path === '/v1/admin/events') return streamLive(req, res)
     if (path === '/v1/requests') {
       const wanted = q.get('status')?.split(',')
       const items = state.requests.filter((r) => !wanted || wanted.includes(r.status)).map(listItem)

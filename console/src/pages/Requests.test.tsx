@@ -13,6 +13,14 @@ const renderRequests = () => renderPage(<><Requests /><LocationProbe /></>, { pa
 const table = async () => within(await screen.findByRole('table'))
 
 describe('Requests', () => {
+  it('opens a request typed by id', async () => {
+    stubGateway({ ...OPERATOR })
+    renderRequests()
+    await userEvent.type(screen.getByLabelText('Request id'), '  7f3c-abc ')
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+    expect(screen.getByTestId('location')).toHaveTextContent('/requests/7f3c-abc')
+  })
+
   it('lists requests and opens one when its row is clicked', async () => {
     stubGateway({ ...OPERATOR, 'GET /v1/requests': { items: [item('r-1', 'Completed')] } })
     renderRequests()

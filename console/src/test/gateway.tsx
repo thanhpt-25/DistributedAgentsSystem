@@ -72,6 +72,8 @@ export const OPERATOR: Record<string, Route> = {
   'GET /v1/requests': { items: [] },
   'GET /v1/admin/usage': { tenants: [emptyUsage('default'), emptyUsage('acme')] },
   'GET /v1/admin/dlq': { items: [] },
+  'GET /v1/admin/capabilities': { capabilities: [] },
+  'GET /v1/admin/events': () => sse([]),
   'GET /healthz': { overall: 'healthy' },
 }
 
@@ -79,11 +81,14 @@ export const OPERATOR: Record<string, Route> = {
 export const TENANT_ADMIN: Record<string, Route> = {
   ...OPERATOR,
   'GET /v1/admin/usage': forbidden('operator'),
+  'GET /v1/admin/capabilities': forbidden('operator'),
   'GET /v1/usage': emptyUsage('acme'),
 }
 
 /** A read-only key: every admin route answers 403. */
-export const READ_ONLY: Record<string, Route> = { ...TENANT_ADMIN, 'GET /v1/admin/dlq': forbidden('admin') }
+export const READ_ONLY: Record<string, Route> = {
+  ...TENANT_ADMIN, 'GET /v1/admin/dlq': forbidden('admin'), 'GET /v1/admin/events': forbidden('admin'),
+}
 
 /** Shows where the MemoryRouter is, so a test can assert on navigation and on filters kept in the URL. */
 export function LocationProbe() {

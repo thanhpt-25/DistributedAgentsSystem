@@ -77,6 +77,7 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("GET", "/v1/requests/{request_id}"): Scope.READ,
     ("GET", "/v1/requests/{request_id}/events"): Scope.READ,
     ("GET", "/v1/agents"): Scope.READ,
+    ("GET", "/v1/agents/{agent_id}"): Scope.READ,  # Console v2 Phase B; hidden like the list (Req 2.6)
     ("GET", "/v1/usage"): Scope.READ,
     ("GET", "/v1/openapi.json"): Scope.READ,
     # admin: the caller's own tenant (records of no tenant and of other tenants are not visible, Req 5)
@@ -84,10 +85,15 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("GET", "/v1/admin/dlq/{dead_letter_id}"): Scope.ADMIN,
     ("POST", "/v1/admin/dlq/{dead_letter_id}/replay"): Scope.ADMIN,
     ("POST", "/v1/admin/dlq/{dead_letter_id}/discard"): Scope.ADMIN,
+    ("GET", "/v1/admin/events"): Scope.ADMIN,  # Console v2 Phase B Live feed: own tenant; an Operator any or all
     # operator: the platform
     ("POST", "/v1/admin/agents/{agent_id}/drain"): OPERATOR,
     ("POST", "/v1/admin/agents/{agent_id}/undrain"): OPERATOR,
     ("GET", "/v1/admin/usage"): OPERATOR,
+    # operator: Console v2 Phase B (agents and fleet)
+    ("GET", "/v1/admin/agents/{agent_id}/jobs"): OPERATOR,
+    ("GET", "/v1/admin/capabilities"): OPERATOR,
+    ("GET", "/v1/admin/metrics"): OPERATOR,
     # public
     ("GET", "/healthz"): PUBLIC,
 }

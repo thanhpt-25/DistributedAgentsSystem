@@ -475,6 +475,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Frontend: Agent detail, Capabilities, Live feed, tìm kiếm Request, Overview bổ sung.
 - Thoát phase: e2e Compose có stream toàn cục chạy qua 2 Gateway; tenant admin không thấy event tenant khác (test tenancy
   e2e có biến thể hỏng tương ứng); `test_console_static.py` xanh.
+- Trạng thái (2026-12-10, branch `feat/console-phase-b-fleet`): đã làm mọi endpoint trên trừ lọc mới của
+  `GET /v1/requests` (chỉ có ô mở Request theo id; lọc theo capability/worker/lỗi cần index mới, để sau). Stream toàn
+  cục do `append_event` trong `_common.lua` ghi; index Job theo agent `das:agentjobs:{id}` ghi trong `apply_transition`
+  khi lưu Job_Result. Còn thiếu so với tiêu chí thoát: e2e Compose 2 Gateway và biến thể hỏng trong tenancy e2e (đã có
+  unit test cách ly tenant qua Gateway thật + fakeredis).
 
 ### Phase C: Trace và debug (≈ 3 tuần)
 

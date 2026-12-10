@@ -660,6 +660,7 @@ async def run_agent(
     ops: HealthServer
     if role == "gateway":
         from das.gateway.app import create_app
+        from das.gateway.fleet import Prometheus
         from das.health.server import evaluate_health
 
         checks = _health_checks(redis, transports, None)
@@ -695,6 +696,7 @@ async def run_agent(
             webhook=config.webhook,
             webhook_secrets=config.webhook_secrets,
             tenants=config.tenants,
+            prometheus=Prometheus(config.gateway.prometheus_url),
         )
         # lifespan on: the Webhook_Sender workers start and stop with the Gateway's server.
         server = HealthServer(app, config.http_port, lifespan="on")

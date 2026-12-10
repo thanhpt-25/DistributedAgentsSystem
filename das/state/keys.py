@@ -261,6 +261,25 @@ def tenant_usage(tenant: str, day: str) -> str:
     return f"{PREFIX}:tenant:{tenant}:usage:{day}"
 
 
+#: Global_Event_Stream (Console v2 Phase B, Live feed): every Request's Events, appended by ``append_event`` in
+#: ``_common.lua`` beside the Request's own stream, with ``request_id`` and ``tenant`` fields.
+EVENTS_GLOBAL: Final = f"{PREFIX}:events:global"
+
+
+def events_global() -> str:
+    return EVENTS_GLOBAL
+
+
+def tenant_events(tenant: str) -> str:
+    """Twin of :data:`EVENTS_GLOBAL` for one tenant (Console v2 Phase B)."""
+    return f"{PREFIX}:tenant:{tenant}:events"
+
+
+def agent_jobs(agent_id: str) -> str:
+    """Job_Results a Worker produced, newest last (zset by ms; Console v2 Phase B, Agent detail)."""
+    return f"{PREFIX}:agentjobs:{agent_id}"
+
+
 def tenant_twin(global_key: str, tenant: str) -> str:
     """The tenant's twin of a global Request or DLQ index key; ``ValueError`` for a key that has none.
 

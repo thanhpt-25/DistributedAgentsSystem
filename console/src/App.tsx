@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError } from './api/client'
 import { AuthProvider, useAuth } from './auth/AuthContext'
@@ -15,6 +15,13 @@ import Usage from './pages/Usage'
 import { ConfirmProvider, FullPageSpinner, ThemeProvider, ToastProvider } from './ui/Providers'
 
 const MAX_RETRIES = 2
+
+// Phase B pages load on first visit, so the Overview's bundle does not carry them.
+const AgentDetail = lazy(() => import('./pages/AgentDetail'))
+const Capabilities = lazy(() => import('./pages/Capabilities'))
+const LiveFeed = lazy(() => import('./pages/LiveFeed'))
+
+const Page = ({ children }: { children: ReactNode }) => <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,6 +46,11 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   return caps.admin ? children : <Navigate to="/" replace />
 }
 
+function RequireOperator({ children }: { children: ReactNode }) {
+  const { caps } = useAuth()
+  return caps.operator ? children : <Navigate to="/" replace />
+}
+
 /** `client` lets a test start from an empty query cache; the app itself uses the shared one. */
 export default function App({ client = queryClient }: { client?: QueryClient }) {
   return (
@@ -54,6 +66,9 @@ export default function App({ client = queryClient }: { client?: QueryClient }) 
                     <Route path="requests" element={<Requests />} />
                     <Route path="requests/:id" element={<RequestDetail />} />
                     <Route path="agents" element={<Agents />} />
+                    <Route path="agents/:id" element={<Page><AgentDetail /></Page>} />
+                    <Route path="capabilities" element={<RequireOperator><Page><Capabilities /></Page></RequireOperator>} />
+                    <Route path="live" element={<RequireAdmin><Page><LiveFeed /></Page></RequireAdmin>} />
                     <Route path="dlq" element={<RequireAdmin><Dlq /></RequireAdmin>} />
                     <Route path="dlq/:id" element={<RequireAdmin><DlqDetail /></RequireAdmin>} />
                     <Route path="usage" element={<Usage />} />

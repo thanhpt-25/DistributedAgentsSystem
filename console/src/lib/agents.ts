@@ -40,3 +40,18 @@ export function filterAgents(agents: readonly Agent[], { role, status, q }: Agen
       (!needle || [a.agent_id, a.host, ...a.capabilities].some((s) => s?.toLowerCase().includes(needle))),
   )
 }
+
+/** A heartbeat older than this is late: three missed beats of the default 5 s interval (AG-1). */
+export const STALE_MS = 15_000
+
+export function isStale(a: Pick<Agent, 'last_heartbeat' | 'status'>, now: number = Date.now()): boolean {
+  if (a.status === 'Unavailable') return true
+  const t = Date.parse(a.last_heartbeat)
+  return Number.isFinite(t) && now - t > STALE_MS
+}
+
+/** In-flight work as a share of the concurrency limit, 0-100; null when the agent has no limit. */
+export function loadPct(a: Pick<Agent, 'in_flight' | 'concurrency_limit'>): number | null {
+  if (!a.concurrency_limit) return null
+  return Math.min(100, Math.round((a.in_flight / a.concurrency_limit) * 100))
+}

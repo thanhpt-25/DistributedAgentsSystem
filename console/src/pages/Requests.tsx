@@ -81,6 +81,17 @@ function RequestTable({ rows, onOpen }: { rows: RequestListItem[]; onOpen: (id: 
   )
 }
 
+/** Jump straight to one Request by its id (plan section 4.3, search by id). */
+function OpenById({ onOpen }: { onOpen: (id: string) => void }) {
+  const [id, setId] = useState('')
+  return (
+    <form className="d-flex gap-2 me-2" role="search" onSubmit={(e) => { e.preventDefault(); if (id.trim()) onOpen(id.trim()) }}>
+      <CFormInput size="sm" aria-label="Request id" placeholder="Open request by id" value={id} onChange={(e) => setId(e.target.value)} />
+      <CButton size="sm" type="submit" color="secondary" variant="outline" disabled={!id.trim()}>Open</CButton>
+    </form>
+  )
+}
+
 export default function Requests() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -98,6 +109,7 @@ export default function Requests() {
         title="Requests"
         actions={
           <>
+            <OpenById onOpen={open} />
             <CFormSwitch label="Auto-refresh" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="me-2" />
             <CButton color="primary" onClick={() => setSubmitOpen(true)}>New request</CButton>
           </>

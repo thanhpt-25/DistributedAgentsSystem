@@ -654,6 +654,48 @@ class StateStore:
         entries = await self._r.xrange(keys.events(rid), "-", "+", count=1)
         return _s(entries[0][0]) if entries else None
 
+    async def read_stream(
+        self,
+        stream: str,
+        after: str,
+        *,
+        block_ms: int | None = None,
+        count: int = 100,
+        client: Any = None,
+    ) -> list[tuple[str, dict[str, str]]]:
+        """Entries of any stream after ``after``, oldest first: the Global_Event_Stream and its tenant twins
+        (Console v2 Phase B). Same contract as :meth:`read_events`."""
+        reply = await (client or self._r).xread({stream: after}, count=count, block=block_ms)
+        if not reply:
+            return []
+        return [
+            (_s(event_id), {_s(k): _s(v) for k, v in fields.items()})
+            for event_id, fields in reply[0][1]
+        ]
+
+    async def last_stream_id(self, stream: str) -> str | None:
+        """ID of the newest entry of ``stream``, or ``None`` when it is empty."""
+        entries = await self._r.xrevrange(stream, "+", "-", count=1)
+        return _s(entries[0][0]) if entries else None
+
+    async def first_stream_id(self, stream: str) -> str | None:
+        """ID of the oldest retained entry of ``stream``, or ``None`` when it is empty."""
+        entries = await self._r.xrange(stream, "-", "+", count=1)
+        return _s(entries[0][0]) if entries else None
+
+    async def recent_stream(self, stream: str, count: int) -> list[tuple[str, dict[str, str]]]:
+        """The newest ``count`` entries of ``stream``, oldest first (the Live feed's backlog)."""
+        entries = await self._r.xrevrange(stream, "+", "-", count=count)
+        return [
+            (_s(event_id), {_s(k): _s(v) for k, v in fields.items()})
+            for event_id, fields in reversed(entries)
+        ]
+
+    async def agent_jobs(self, agent_id: str, limit: int) -> list[str]:
+        """The newest ``limit`` entries of the agent's Job index (JSON text), newest first (Console v2 Phase B)."""
+        raw = await self._r.zrevrange(keys.agent_jobs(agent_id), 0, max(0, limit - 1))
+        return [_s(v) for v in raw]
+
     async def claimable_request_ids(self, limit: int = 100) -> list[str]:
         """Pending Requests plus Requests whose lease expiry has passed (for ClaimLoop)."""
         now = await self.server_time()

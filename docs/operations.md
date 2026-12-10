@@ -93,13 +93,38 @@ curl -s -X POST $GW/v1/admin/dlq/DEAD_LETTER_ID/discard -H "X-API-Key: $ADMIN_KE
 curl -s -X POST $GW/v1/admin/agents/AGENT_ID/drain -H "X-API-Key: $ADMIN_KEY" \
   -H 'Content-Type: application/json' -d '{"release_leases": false}'
 curl -s -X POST $GW/v1/admin/agents/AGENT_ID/undrain -H "X-API-Key: $ADMIN_KEY"
+
+# One agent with its capability cards (any key that may see agent ids: an Operator or the default tenant)
+curl -s $GW/v1/agents/AGENT_ID -H "X-API-Key: $ADMIN_KEY"
+
+# Operator: the agent's newest Job results (never their content) and 1 h / 24 h statistics;
+# limit 1-200 (default 50). Statistics cover the newest 500 results kept per agent (7 days).
+curl -s "$GW/v1/admin/agents/AGENT_ID/jobs?limit=50" -H "X-API-Key: $ADMIN_KEY"
+
+# Operator: every advertised Capability with its card, workers by status, load and queue depth
+curl -s $GW/v1/admin/capabilities -H "X-API-Key: $ADMIN_KEY"
+
+# Operator: a named Prometheus query (needs gateway.prometheus_url): queue_depth,
+# capability_jobs_per_minute, capability_p95_seconds, capability_error_ratio
+curl -s "$GW/v1/admin/metrics?name=capability_p95_seconds" -H "X-API-Key: $ADMIN_KEY"
+
+# Live feed (SSE): every Request's events. An Operator reads all tenants, or one with tenant=;
+# a key with the admin Scope reads its own tenant. backlog 0-500 (default 100) newest events first.
+curl -N "$GW/v1/admin/events?backlog=20" -H "X-API-Key: $ADMIN_KEY"
 ```
+
+The Live feed reads `das:events:global` (and its per-tenant twins `das:tenant:{t}:events`), which the same Lua scripts
+that write a Request's own event stream append to, each trimmed to about 10,000 events. A frame's data is
+`{event_id, request_id, tenant, type, capabilities, data}`; `capabilities` is set on `job.transition`. Like the
+per-Request stream it never carries a prompt, an instruction or a result, takes a `max_streams` slot of the key and a
+slot of the replica's `events.max_connections`, resumes after `Last-Event-ID` while that event is still kept, and sends
+`: keepalive` comments while idle. It does not end on its own.
 
 Admin errors:
 
 | Status | Body | Meaning |
 |---|---|---|
-| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor |
+| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name`; a Live feed `tenant` from a key that is not an Operator, or a `backlog` outside 0-500 |
 | 400 | `invalid_request` (with `parameter`) | Drain body is not a JSON object, or `release_leases` is not a boolean |
 | 404 | `not_found` | Unknown dead letter or agent ID |
 | 409 | replay rule code (with `current_state`) | Replay refused: `record_not_pending`, `not_replayable`, `request_gone`, `request_state`, `job_state`, `stale_attempt`, or `lease_held` |
@@ -108,6 +133,7 @@ Admin errors:
 | 409 | `agent_state` (with `status`) | Drain/undrain on an Unavailable agent or on a Gateway |
 | 504 | `agent_timeout` | The agent did not confirm within 5 s. Nothing was changed or resent |
 | 503 | `service_unavailable` | Redis or the control transport is unavailable |
+| 503 | `metrics_unavailable` | `GET /v1/admin/metrics`: `gateway.prometheus_url` is not set, or Prometheus did not answer within 3 s |
 
 ## Draining agents (CLI)
 

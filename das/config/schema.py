@@ -737,6 +737,15 @@ class WebhookConfig(_Section):
 class GatewayConfig(_Section):
     # Credential: env or secrets file only (D10).
     cursor_secret: SecretStr | None = None
+    #: Console v2 Phase B: base URL of the Prometheus HTTP API (e.g. ``http://prometheus:9090``) behind the
+    #: named queries of ``GET /v1/admin/metrics`` and the queue depths of ``GET /v1/admin/capabilities``.
+    #: Unset: those report ``metrics_unavailable`` / ``queue_depth: null``.
+    prometheus_url: str | None = None
+
+    @field_validator("prometheus_url")
+    @classmethod
+    def _prometheus_url(cls, v: str | None) -> str | None:
+        return None if v is None else _check_scheme(v, ("http", "https"))
 
 
 def _default_host() -> str:

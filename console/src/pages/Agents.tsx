@@ -1,26 +1,27 @@
 // Agents: the registry as the Gateway sees it, worker capability coverage, and Operator drain/undrain.
 import { CButton, CCol, CFormCheck, CFormInput, CFormSelect, CModal, CModalBody, CModalFooter, CModalHeader, CModalTitle, CRow, CSpinner } from '@coreui/react'
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAgentControl, useAgents } from '../api/hooks'
 import type { Agent, AgentStatus } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { num } from '../lib/format'
-import { coverageLevel, filterAgents, workerCoverage, type AgentFilter } from '../lib/agents'
+import { coverageLevel, filterAgents, isStale, workerCoverage, type AgentFilter } from '../lib/agents'
 import DataTable from '../ui/DataTable'
-import { CopyId, ErrorAlert, Field, FilterCard, PageHeader, RelTime, Section, StatCard, StatusBadge } from '../ui/parts'
+import Load from '../ui/Load'
+import { ErrorAlert, Field, FilterCard, PageHeader, RelTime, Section, StatCard, StatusBadge } from '../ui/parts'
 
 const STATUSES: AgentStatus[] = ['Available', 'Draining', 'Unavailable']
 
 type Command = 'drain' | 'undrain'
 type NamedAgent = Agent & { agent_id: string }
 
-interface Control {
+export interface Control {
   agent: NamedAgent
   command: Command
 }
 
-function ControlModal({ control, onClose }: { control: Control; onClose: () => void }) {
+export function ControlModal({ control, onClose }: { control: Control; onClose: () => void }) {
   const mutation = useAgentControl()
   const [release, setRelease] = useState(false)
   const drain = control.command === 'drain'
@@ -124,13 +125,13 @@ function RegistryTable({ rows, operator, onControl }: RegistryProps) {
       rowKey={(a) => a.agent_id ?? `${a.role}-${a.host}-${a.capabilities.join()}`}
       empty="No agents match."
       columns={[
-        { header: 'Agent', cell: (a) => (a.agent_id ? <CopyId id={a.agent_id} label={a.agent_id} /> : <span className="text-body-secondary">hidden</span>) },
+        { header: 'Agent', cell: (a) => (a.agent_id ? <Link className="mono" to={`/agents/${encodeURIComponent(a.agent_id)}`}>{a.agent_id}</Link> : <span className="text-body-secondary">hidden</span>) },
         { header: 'Role', cell: (a) => a.role },
         { header: 'Host', cell: (a) => <span className="mono">{a.host ?? '–'}</span> },
         { header: 'Status', cell: (a) => <><StatusBadge status={a.status} />{a.drained && <> <StatusBadge status="drained" tone="secondary" /></>}</> },
         { header: 'Capabilities', cell: (a) => (a.capabilities.length ? a.capabilities.join(', ') : '–') },
-        { header: 'In flight', numeric: true, cell: (a) => num(a.in_flight) },
-        { header: 'Heartbeat', cell: (a) => <RelTime iso={a.last_heartbeat} /> },
+        { header: 'Load', cell: (a) => <Load inFlight={a.in_flight} limit={a.concurrency_limit} /> },
+        { header: 'Heartbeat', cell: (a) => <span className={isStale(a) ? 'text-danger' : undefined}><RelTime iso={a.last_heartbeat} /></span> },
         ...(operator ? [{ header: '', cell: (a: Agent) => <AgentAction agent={a} onControl={onControl} /> }] : []),
       ]}
     />

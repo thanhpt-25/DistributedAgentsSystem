@@ -227,12 +227,79 @@ local function fmt_double(x)
   return string.format('%.17g', x)
 end
 
+-- Console v2 Phase B (Live feed, CM-5): every Event is also appended to the Global_Event_Stream
+-- das:events:global and to its tenant twin das:tenant:{t}:events, with the Request id and tenant (and,
+-- for a job.transition, the Job's capabilities) beside type and data, so one stream serves every Request.
+-- Both are trimmed approximately to GLOBAL_EVENTS_MAX_LEN. Mirrors das.state.keys.events_global and
+-- tenant_events; built inside the script like key_prefix (single Redis primary only).
+local GLOBAL_EVENTS_MAX_LEN = 10000
+
+local function request_id_of(req_key)
+  local i = string.find(req_key, ':req:', 1, true)
+  return string.sub(req_key, i + 5)
+end
+
+local function append_global_event(req_key, event_type, data_json, capabilities)
+  local prefix = key_prefix(req_key)
+  local t = tenant_of(req_key)
+  local fields = { 'type', event_type, 'data', data_json, 'request_id', request_id_of(req_key), 'tenant', t }
+  if capabilities and capabilities ~= '' then
+    fields[#fields + 1] = 'capabilities'
+    fields[#fields + 1] = capabilities
+  end
+  redis.call('XADD', prefix .. ':events:global', 'MAXLEN', '~', GLOBAL_EVENTS_MAX_LEN, '*', unpack(fields))
+  redis.call('XADD', prefix .. ':tenant:' .. t .. ':events', 'MAXLEN', '~', GLOBAL_EVENTS_MAX_LEN, '*',
+    unpack(fields))
+end
+
 -- Append one Event to the Request's Event_Stream (Phase 4 Req 6.1, 6.5), capped at
 -- the stored events_max_len (1000 when absent). data_json is stored verbatim.
--- Returns the new stream ID.
-local function append_event(req_key, event_type, data_json)
+-- Also appended to the Global_Event_Stream (above); capabilities is optional (comma-joined).
+-- Returns the new stream ID of the Request's own stream.
+local function append_event(req_key, event_type, data_json, capabilities)
   local n = tonumber(redis.call('HGET', req_key, 'events_max_len')) or 1000
-  return redis.call('XADD', events_key(req_key), 'MAXLEN', n, '*', 'type', event_type, 'data', data_json)
+  local id = redis.call('XADD', events_key(req_key), 'MAXLEN', n, '*', 'type', event_type, 'data', data_json)
+  append_global_event(req_key, event_type, data_json, capabilities)
+  return id
+end
+
+-- Console v2 Phase B (Agent detail, AG-2): index a newly stored Job_Result under the Worker that produced
+-- it, in das:agentjobs:{worker_id} (zset scored by ms, newest AGENT_JOBS_MAX_LEN kept, expiring
+-- AGENT_JOBS_TTL seconds after the last write). The member is a small JSON summary without the content.
+-- A result that cannot be decoded, or has no worker_id, is not indexed: the write it follows stands.
+local AGENT_JOBS_MAX_LEN = 500
+local AGENT_JOBS_TTL = 7 * 86400
+
+local function agent_job_index(req_key, jobs_key, rid, result_json, ms)
+  local ok, r = pcall(cjson.decode, result_json)
+  if not ok or type(r) ~= 'table' or type(r.worker_id) ~= 'string' or r.worker_id == '' then return end
+  local caps = cjson.null
+  local job_json = redis.call('HGET', jobs_key, tostring(r.job_id))
+  if job_json then
+    local jok, rec = pcall(cjson.decode, job_json)
+    if jok and type(rec) == 'table' and type(rec.job) == 'table' and type(rec.job.capabilities) == 'table' then
+      caps = rec.job.capabilities
+    end
+  end
+  local usage = type(r.usage) == 'table' and r.usage or {}
+  local err = cjson.null
+  if type(r.error) == 'string' then err = string.sub(r.error, 1, 200) end
+  local entry = cjson.encode({
+    request_id = rid,
+    tenant = tenant_of(req_key),
+    job_id = r.job_id,
+    attempt = r.attempt,
+    status = r.status,
+    duration_ms = r.duration_ms,
+    total_tokens = tonumber(usage.total_tokens) or 0,
+    capabilities = caps,
+    error = err,
+    at = ms,
+  })
+  local key = key_prefix(req_key) .. ':agentjobs:' .. r.worker_id
+  redis.call('ZADD', key, ms, entry)
+  redis.call('ZREMRANGEBYRANK', key, 0, -(AGENT_JOBS_MAX_LEN + 1))
+  redis.call('EXPIRE', key, AGENT_JOBS_TTL)
 end
 
 -- Active_Set membership of a Request (Phase 4 Req 3.3-3.7): add or remove rid in
@@ -348,6 +415,10 @@ local function put_job(jobs_key, transitions_key, job_id, new_json, at_iso, tag,
       entry.dead_letter_id = tag
     end
     redis.call('RPUSH', transitions_key, cjson.encode(entry))
+    local caps = ''
+    if type(new_rec.job) == 'table' and type(new_rec.job.capabilities) == 'table' then
+      caps = table.concat(new_rec.job.capabilities, ',')
+    end
     -- Same shape as das.client.events.transition_event_data(entry).
     append_event(req_key, 'job.transition', cjson.encode({
       job_id = entry.job_id,
@@ -356,7 +427,7 @@ local function put_job(jobs_key, transitions_key, job_id, new_json, at_iso, tag,
       attempt = entry.attempt,
       worker_id = entry.worker_id,
       at = entry.at,
-    }))
+    }), caps)
     return 1
   end
   return 0

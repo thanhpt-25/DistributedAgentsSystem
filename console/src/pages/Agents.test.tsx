@@ -14,6 +14,16 @@ const renderAgents = () => renderPage(<Agents />, { path: '/agents' })
 const rowOf = async (id: string) => within((await screen.findByText(id)).closest('tr') as HTMLElement)
 
 describe('Agents', () => {
+  it('links each agent to its page, shows its load and marks a late heartbeat', async () => {
+    stubGateway({ ...OPERATOR, 'GET /v1/agents': [agent({ agent_id: 'w9', in_flight: 3, concurrency_limit: 4, last_heartbeat: '2000-01-01T00:00:00Z' })] })
+    renderAgents()
+    const link = await screen.findByRole('link', { name: 'w9' })
+    expect(link).toHaveAttribute('href', '/agents/w9')
+    const row = within(link.closest('tr') as HTMLElement)
+    expect(row.getByText('3/4')).toBeInTheDocument()
+    expect(row.getByRole('time').parentElement).toHaveClass('text-danger')
+  })
+
   it('narrows the registry with the search box', async () => {
     stubGateway({ ...OPERATOR, 'GET /v1/agents': fleet })
     renderAgents()
