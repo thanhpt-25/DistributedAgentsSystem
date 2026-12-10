@@ -136,7 +136,7 @@ async def test_error_bodies_share_one_documented_shape(schema):
 
 # --------------------------------------------------------------------------- Phase 5 (das-multi-tenant task 5.6)
 
-PUBLISHED = CLIENT_PATHS | {"/v1/usage"}
+PUBLISHED = CLIENT_PATHS | {"/v1/usage", "/v1/agents/{agent_id}"}  # the agent detail: Console v2 Phase B
 
 
 async def test_the_document_lists_exactly_the_routes_the_gateway_serves(state_store, fake_redis, schema):

@@ -92,6 +92,7 @@ local stored = {}
 for _, pair in ipairs(results) do
   if redis.call('HSETNX', KEYS[4], pair[1], pair[2]) == 1 then
     stored[pair[1]] = true
+    agent_job_index(KEYS[1], KEYS[3], rid, pair[2], ms)
   end
 end
 for _, member in ipairs(timers_remove) do

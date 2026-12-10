@@ -1,4 +1,4 @@
-import { cilAccountLogout, cilChartPie, cilContrast, cilExternalLink, cilList, cilMemory, cilMenu, cilMoon, cilSpeedometer, cilSun, cilWarning } from '@coreui/icons'
+import { cilAccountLogout, cilChartPie, cilContrast, cilExternalLink, cilLayers, cilList, cilMediaPlay, cilMemory, cilMenu, cilMoon, cilSpeedometer, cilSun, cilWarning } from '@coreui/icons'
 import CIcon from '@coreui/icons-react'
 import {
   CCloseButton, CContainer, CDropdown, CDropdownItem, CDropdownMenu, CDropdownToggle, CFormSelect, CHeader, CHeaderNav,
@@ -16,12 +16,15 @@ interface NavEntry {
   label: string
   icon: string[]
   adminOnly?: boolean
+  operatorOnly?: boolean
 }
 
 const NAV: NavEntry[] = [
   { to: '/', label: 'Overview', icon: cilSpeedometer },
   { to: '/requests', label: 'Requests', icon: cilList },
+  { to: '/live', label: 'Live feed', icon: cilMediaPlay, adminOnly: true },
   { to: '/agents', label: 'Agents', icon: cilMemory },
+  { to: '/capabilities', label: 'Capabilities', icon: cilLayers, operatorOnly: true },
   { to: '/dlq', label: 'Dead letters', icon: cilWarning, adminOnly: true },
   { to: '/usage', label: 'Usage & cost', icon: cilChartPie },
 ]
@@ -76,7 +79,7 @@ function AppSidebar({ visible, onVisible }: { visible: boolean; onVisible: (v: b
         <CCloseButton className="d-lg-none" dark onClick={() => onVisible(false)} />
       </CSidebarHeader>
       <CSidebarNav>
-        {NAV.filter((n) => !n.adminOnly || caps.admin).map((n) => (
+        {NAV.filter((n) => (!n.adminOnly || caps.admin) && (!n.operatorOnly || caps.operator)).map((n) => (
           <CNavItem key={n.to}>
             <CNavLink as={NavLink} to={n.to} end={n.to === '/'}>
               <CIcon customClassName="nav-icon" icon={n.icon} />

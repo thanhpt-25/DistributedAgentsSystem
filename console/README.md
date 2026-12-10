@@ -22,10 +22,13 @@ Sign in with an API key. The console probes what the key may do and shows only t
 
 | Page | What it does | Endpoints |
 |---|---|---|
-| Overview | health, fleet, queue pressure, dead letters, 7-day failure rate, tokens and cost | `/healthz`, `/v1/agents`, `/v1/requests`, `/v1/admin/dlq`, `/v1/(admin/)usage` |
-| Requests | filter by status and time, page through, submit a request (priority, budget, idempotency key) | `/v1/requests` |
+| Overview | health, fleet, queue pressure, dead letters, 7-day failure rate, tokens and cost; for admins the newest live events, for Operators capability pressure | `/healthz`, `/v1/agents`, `/v1/requests`, `/v1/admin/dlq`, `/v1/(admin/)usage`, `/v1/admin/events`, `/v1/admin/capabilities` |
+| Requests | filter by status and time, page through, open one by id, submit a request (priority, budget, idempotency key) | `/v1/requests` |
 | Request detail | Jobs, transitions, tokens, cost, budget, webhook, final result, replay history, cancel, live event tail; why a failed request failed; how its agents worked together (tabs below) | `/v1/requests/{id}?detail=true`, `/cancel`, `/events` (SSE) |
-| Agents | registry, worker capability coverage, drain and undrain | `/v1/agents`, `/v1/admin/agents/{id}/(un)drain` |
+| Agents | registry with load bars (in flight / concurrency) and late heartbeats in red, worker capability coverage, drain and undrain | `/v1/agents`, `/v1/admin/agents/{id}/(un)drain` |
+| Agent detail | identity, load, capability cards; for an Operator the newest Job results with 1 h / 24 h error rate and p95 | `/v1/agents/{id}`, `/v1/admin/agents/{id}/jobs` |
+| Capabilities (Operator) | per capability: card, workers by status, load, queue depth, Jobs/min, p95, error rate (the last three from Prometheus, when the Gateway has `gateway.prometheus_url`) | `/v1/admin/capabilities`, `/v1/admin/metrics` |
+| Live feed (admin) | every Request's events as they happen, filtered by event, capability, state or text, pausable; keeps the newest 2,000 | `/v1/admin/events` (SSE) |
 | Dead letters | inspect, replay, discard | `/v1/admin/dlq` |
 | Usage & cost | per-day charts, per-tenant and per-model tables, CSV export | `/v1/usage`, `/v1/admin/usage` |
 

@@ -57,6 +57,8 @@ from das.gateway.usage import register_admin_usage_route, register_usage_route
 from das.tenancy.scopes import DEFAULT_TENANT, Principal, can_see
 from das.gateway.cursor_key import CursorKeyProvider
 from das.gateway.events import register_events_route
+from das.gateway.fleet import Prometheus, register_agent_detail_route, register_fleet_admin_routes
+from das.gateway.live import register_live_route
 from das.gateway.http_metrics import HttpMetricsMiddleware, route_templates
 from das.gateway.limits import rate_limit
 from das.gateway.listing import register_list_route
@@ -180,6 +182,8 @@ def agent_view(record: AgentRecord, *, hide_identity: bool = False) -> dict[str,
         # the latest heartbeat; ``drained`` iff Draining with nothing in flight.
         "in_flight": record.in_flight,
         "drained": record.status == "Draining" and record.in_flight == 0,
+        # Console v2 Phase B (AG-1): the load bar's denominator; null for a role without one.
+        "concurrency_limit": record.concurrency_limit,
     }
     if hide_identity:
         del view["agent_id"], view["host"]
@@ -311,6 +315,7 @@ def create_app(
     webhook: WebhookConfig | None = None,
     webhook_secrets: Mapping[str, SecretStr] | None = None,
     tenants: Sequence[TenantConfig] = (),
+    prometheus: Prometheus | None = None,
 ) -> FastAPI:
     """Build the Gateway_API with injected dependencies.
 
@@ -550,6 +555,9 @@ def create_app(
         hidden = not principal.operator and principal.tenant != DEFAULT_TENANT
         return [agent_view(a, hide_identity=hidden) for a in snap.agents]
 
+    # GET /v1/agents/{agent_id} (Console v2 Phase B, AG-2): one agent with its capability cards.
+    register_agent_detail_route(v1, registry=registry, bounded=_bounded, view=agent_view)
+
     # GET /v1/requests (Req 15): same API_Key / Admin_API_Key auth as the rest of /v1.
     register_list_route(v1, store=store, cursor_keys=cursor_keys, bounded=_bounded)
 
@@ -599,6 +607,20 @@ def create_app(
     )
     register_admin_usage_route(  # Phase 5 Req 6.4: Operators only, one tenant or all of them
         admin, store=store, bounded=_bounded, price_table=price_table, tenants=[t.id for t in tenants]
+    )
+    # Console v2 Phase B: agent Jobs, capability catalog, named Prometheus queries (Operators), Live feed (admin).
+    register_fleet_admin_routes(
+        admin, store=store, registry=registry, bounded=_bounded, prometheus=prometheus or Prometheus(None)
+    )
+    register_live_route(
+        admin,
+        store=store,
+        bounded=_bounded,
+        metrics=lambda: metrics,
+        clock=clock,
+        config=events_config,
+        gate=event_gate,
+        events_client=events_client,
     )
     install_admin(app, admin)
 

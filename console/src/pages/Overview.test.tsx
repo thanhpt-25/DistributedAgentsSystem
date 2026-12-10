@@ -1,6 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { OPERATOR, READ_ONLY, agent, json, renderPage, stubGateway } from '../test/gateway'
+import { OPERATOR, READ_ONLY, agent, json, renderPage, sse, stubGateway } from '../test/gateway'
 import Overview from './Overview'
 
 const request = (id: string, status: string) => ({
@@ -35,6 +35,30 @@ const busy = {
 }
 
 describe('Overview', () => {
+  it('shows capability pressure and the newest live events to an Operator', async () => {
+    stubGateway({
+      ...OPERATOR,
+      'GET /v1/admin/capabilities': { capabilities: [
+        { capability: 'code', description: null, workers: { Available: 0, Draining: 0, Unavailable: 1 }, in_flight: 0, concurrency: 0, queue_depth: 3 },
+        { capability: 'research', description: null, workers: { Available: 2, Draining: 0, Unavailable: 0 }, in_flight: 1, concurrency: 4, queue_depth: null },
+      ] },
+      'GET /v1/admin/events': () => sse([{ event: 'request.created', id: '1-0', data: { event_id: '1-0', request_id: 'req-live', tenant: 'acme', type: 'request.created', capabilities: null, data: { status: 'Pending' } } }]),
+    })
+    renderPage(<Overview />)
+    expect(await screen.findByText('no worker')).toBeInTheDocument()
+    expect(screen.getByText('1/4')).toBeInTheDocument()
+    expect(await screen.findByText('acme')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open live feed' })).toBeInTheDocument()
+  })
+
+  it('shows neither to a read-only key', async () => {
+    const calls = stubGateway({ ...READ_ONLY })
+    renderPage(<Overview />)
+    await waitFor(() => expect(calls.some((c) => c.path === '/v1/admin/dlq')).toBe(true))
+    expect(screen.queryByText('Capability pressure')).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path === '/v1/admin/events')).toBe(false)
+  })
+
   it('summarises the fleet, the queue and the dead letters', async () => {
     stubGateway(busy)
     renderPage(<Overview />)

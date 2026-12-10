@@ -67,6 +67,13 @@ def _target(scope: Scope) -> str | None:
     return None
 
 
+def _is_stream(start: Message) -> bool:
+    for name, value in start.get("headers") or ():
+        if bytes(name).lower() == b"content-type":
+            return bytes(value).split(b";")[0].strip().lower() == b"text/event-stream"
+    return False
+
+
 class AuditMiddleware:
     """Emit one Audit_Entry per Admin_API call, before the response is sent."""
 
@@ -114,11 +121,17 @@ class AuditMiddleware:
             await send({"type": "http.response.body", "body": body, "more_body": False})
 
         async def audited_send(message: Message) -> None:
-            nonlocal start
+            nonlocal start, sent
             if sent:
                 await send(message)
             elif message["type"] == "http.response.start":
                 start = message
+                if _is_stream(message):
+                    # An event stream (the Live feed, Console v2 Phase B) never ends on its own: audit it when it
+                    # opens and pass it through unbuffered.
+                    emit(int(message["status"]), None)
+                    sent = True
+                    await send(message)
             elif message["type"] == "http.response.body":
                 chunks.append(message.get("body", b""))
                 if not message.get("more_body", False):

@@ -65,6 +65,23 @@ test('reads the messages of a running request and keeps the tab across a reload'
   await expect(page.getByRole('list', { name: 'Messages between agents' })).toBeVisible()
 })
 
+test('follows every request on the live feed and opens an agent with the Jobs it ran', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Live feed', exact: true }).click()
+  await expect(page.getByText('j1 Ready → Dispatched · attempt 1')).toBeVisible()
+  await expect(page.getByText('live', { exact: true })).toBeVisible()
+  await page.getByLabel('Event').selectOption('request')
+  await expect(page.getByText('j1 Ready → Dispatched · attempt 1')).toBeHidden()
+  await page.getByRole('link', { name: 'Agents', exact: true }).click()
+  await page.getByRole('link', { name: 'worker-research' }).click()
+  await expect(page.getByRole('heading', { name: 'Agent worker-research' })).toBeVisible()
+  await expect(page.getByText('Find and read sources')).toBeVisible()
+  await expect(page.getByText('j1 #1')).toBeVisible()
+  await page.getByRole('link', { name: 'Capabilities', exact: true }).click()
+  await expect(page.getByText('No available worker', { exact: false })).toBeHidden()
+  await expect(page.getByText('2/4')).toBeVisible()
+})
+
 test('submits a request and opens it', async ({ page }) => {
   await signIn(page, OPERATOR)
   await page.getByRole('link', { name: 'Requests', exact: true }).click() // not "All requests" on the Overview
@@ -107,6 +124,9 @@ test('keeps a read-only key out of the admin pages', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Dead letters' })).toHaveCount(0)
   await page.goto('/#/dlq')
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible() // redirected, not shown an error
+  await expect(page.getByRole('link', { name: 'Live feed', exact: true })).toHaveCount(0)
+  await page.goto('/#/capabilities')
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 })
 
 test('a Gateway outage during a reload does not sign you out', async ({ page }) => {

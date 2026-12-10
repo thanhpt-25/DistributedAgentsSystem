@@ -120,6 +120,7 @@ data: {"request_id":"REQUEST_ID","event_id":"1794402380695-0","type":"request.ca
 - A `: keepalive` comment is sent after `events.keepalive` seconds of silence.
 - The stream ends after the terminal event. A Request that is already finished gets its snapshot, and any events after `Last-Event-ID`, and then the stream closes.
 - A key may hold `max_streams` streams open (`429 too_many_streams` beyond it), and one Gateway replica serves at most `events.max_connections` (`503 too_many_streams`). A closed stream frees its slot.
+- Admins and Operators can also follow every Request at once with the Live feed, `GET /v1/admin/events` (see [Admin API](operations.md#admin-api)).
 
 ### Webhooks
 

@@ -121,6 +121,66 @@ export interface Agent {
   last_heartbeat: string
   in_flight: number
   drained: boolean
+  concurrency_limit?: number | null // Console v2 Phase B; null for a role without one
+}
+
+/** GET /v1/agents/{id}: the list entry plus its capability cards. */
+export interface AgentDetail extends Agent {
+  capability_descriptions: Record<string, string>
+}
+
+/** One Job_Result an agent produced (GET /v1/admin/agents/{id}/jobs); never the result's content. */
+export interface AgentJob {
+  request_id: string
+  tenant: string
+  job_id: string
+  attempt: number
+  status: string
+  duration_ms: number | null
+  total_tokens: number | null
+  capabilities: string[] | null
+  error: string | null
+  at: string | null
+}
+
+export interface JobWindowStats {
+  jobs: number
+  failed: number
+  error_rate: number | null
+  p95_ms: number | null
+}
+
+export interface AgentJobs {
+  agent_id: string
+  jobs: AgentJob[]
+  stats: Record<'1h' | '24h', JobWindowStats>
+  indexed: number
+}
+
+/** GET /v1/admin/capabilities */
+export interface Capability {
+  capability: string
+  description: string | null
+  workers: Record<AgentStatus, number>
+  in_flight: number
+  concurrency: number
+  queue_depth: number | null // null: Prometheus is not configured on the Gateway
+}
+
+/** GET /v1/admin/metrics?name= */
+export interface MetricSeries {
+  name: string
+  series: { labels: Record<string, string>; value: number | null }[]
+}
+
+/** One frame of the Live feed (GET /v1/admin/events). */
+export interface LiveEvent {
+  event_id: string
+  request_id: string
+  tenant: string
+  type: string
+  capabilities: string[] | null
+  data: Record<string, unknown>
 }
 
 export const DLQ_STATUSES = ['Pending', 'Replayed', 'Discarded'] as const

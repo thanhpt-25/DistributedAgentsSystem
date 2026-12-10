@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { useToast } from '../ui/Providers'
 import { api, errorMessage, fetchHealth, type Query } from './client'
-import { followEvents, type StreamState } from './events'
+import { followEvents, followStream, type StreamState } from './events'
+import { appendCapped, LIVE_MAX, toLiveEvent } from '../lib/live'
 import type {
-  Agent, DeadLetter, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
+  Agent, AgentDetail, AgentJobs, Capability, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
 } from './types'
 
 const POLL_MS = 5_000
@@ -225,6 +226,94 @@ export function useAgentControl() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
+}
+
+// ---- fleet (Console v2 Phase B)
+
+export const useAgent = (id: string) =>
+  useQuery({
+    queryKey: ['agents', id],
+    queryFn: ({ signal }) => api<AgentDetail>(`/v1/agents/${encodeURIComponent(id)}`, { signal }),
+    refetchInterval: POLL_MS,
+  })
+
+/** The agent's newest Job results and their 1 h / 24 h statistics; Operators only. */
+export function useAgentJobs(id: string) {
+  const { caps } = useAuth()
+  return useQuery({
+    queryKey: ['agents', id, 'jobs'],
+    queryFn: ({ signal }) => api<AgentJobs>(`/v1/admin/agents/${encodeURIComponent(id)}/jobs`, { signal }),
+    enabled: caps.operator,
+    refetchInterval: POLL_MS,
+  })
+}
+
+export function useCapabilities() {
+  const { caps } = useAuth()
+  return useQuery({
+    queryKey: ['capabilities'],
+    queryFn: ({ signal }) => api<{ capabilities: Capability[] }>('/v1/admin/capabilities', { signal }),
+    enabled: caps.operator,
+    refetchInterval: POLL_MS,
+  })
+}
+
+/** A named Prometheus query through the Gateway; quiet (no retry) when the Gateway has no Prometheus. */
+export function useMetric(name: string) {
+  const { caps } = useAuth()
+  return useQuery({
+    queryKey: ['metrics', name],
+    queryFn: ({ signal }) => api<MetricSeries>('/v1/admin/metrics', { signal, query: { name } }),
+    enabled: caps.operator,
+    retry: false,
+    refetchInterval: POLL_MS * 3,
+  })
+}
+
+const LIVE_FLUSH_MS = 250
+
+/**
+ * The Live feed: every Request's events, for an admin (own tenant) or an Operator (the picked tenant, or all).
+ * Frames are gathered and flushed every 250 ms so a busy system does not re-render per event; `paused` keeps the
+ * connection but stops adding rows (they are counted in `missed` instead).
+ */
+export function useLiveFeed({ enabled, paused, backlog = 200 }: { enabled: boolean; paused: boolean; backlog?: number }) {
+  const tenant = useTenantQuery()
+  const [events, setEvents] = useState<LiveEvent[]>([])
+  const [state, setState] = useState<StreamState>('connecting')
+  const [missed, setMissed] = useState(0)
+  const pausedRef = useRef(paused)
+  useEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
+  useEffect(() => {
+    if (!enabled) return
+    const controller = new AbortController()
+    let pending: LiveEvent[] = []
+    const timer = window.setInterval(() => {
+      if (!pausedRef.current) setMissed(0) // resumed: what was skipped is no longer news
+      if (pending.length === 0) return
+      const batch = pending
+      pending = []
+      if (pausedRef.current) setMissed((n) => n + batch.length)
+      else setEvents((prev) => appendCapped(prev, batch, LIVE_MAX))
+    }, LIVE_FLUSH_MS)
+    const query = new URLSearchParams({ backlog: String(backlog), ...(tenant.tenant ? { tenant: String(tenant.tenant) } : {}) })
+    void followStream(`/v1/admin/events?${query.toString()}`, {
+      signal: controller.signal,
+      onState: setState,
+      onEvent: (frame) => {
+        const e = toLiveEvent(frame)
+        if (e) pending.push(e)
+      },
+    })
+    return () => {
+      controller.abort()
+      window.clearInterval(timer)
+      setEvents([]) // another tenant starts from its own backlog
+    }
+  }, [enabled, backlog, tenant])
+  return { events, state, missed }
 }
 
 // ---- usage

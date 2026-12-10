@@ -153,7 +153,8 @@ async def test_golden_v1_shapes_kept_with_default_config(state_store: StateStore
     assert done.json()["budget"] is None and done.json()["webhook"] is None
     assert agents.status_code == 200
     assert_extends([V1_AGENT], shape(agents.json()))
-    assert set(agents.json()[0]) - set(V1_AGENT) == {"in_flight", "drained"}
+    # Phase 2 added in_flight and drained; Console v2 Phase B added concurrency_limit (the load bar, AG-1).
+    assert set(agents.json()[0]) - set(V1_AGENT) == {"in_flight", "drained", "concurrency_limit"}
     assert (cancel.status_code, cancel.json()) == (202, {"status": "Cancelled"})
     assert (again.status_code, again.json()) == (
         409, {"error": "request_terminal", "status": "Completed"}

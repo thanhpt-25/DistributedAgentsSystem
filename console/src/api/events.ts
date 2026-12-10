@@ -1,4 +1,5 @@
-// One Request's Event_Stream (GET /v1/requests/{id}/events). SSE over fetch, because EventSource cannot send X-API-Key.
+// Event streams: one Request's (GET /v1/requests/{id}/events) and the Live feed (GET /v1/admin/events).
+// SSE over fetch, because EventSource cannot send X-API-Key.
 import { getKey } from './client'
 
 export interface SseFrame {
@@ -89,11 +90,15 @@ interface Follow {
   signal: AbortSignal
 }
 
-/** Follow until a terminal event, a 4xx, or abort; reconnect with Last-Event-ID otherwise. */
-export async function followEvents(requestId: string, { onEvent, onState, signal }: Follow): Promise<void> {
+interface FollowPath extends Follow {
+  /** Whether this frame ends the stream for good; never, for the Live feed. */
+  isTerminal?: (frame: SseFrame) => boolean
+}
+
+/** Follow an SSE path until a terminal frame, a 4xx, or abort; reconnect with Last-Event-ID otherwise. */
+export async function followStream(path: string, { onEvent, onState, signal, isTerminal }: FollowPath): Promise<void> {
   let lastId = ''
   let failures = 0 // consecutive connections that delivered nothing
-  const path = `/v1/requests/${encodeURIComponent(requestId)}/events`
   while (!signal.aborted) {
     try {
       onState?.('connecting')
@@ -112,7 +117,7 @@ export async function followEvents(requestId: string, { onEvent, onState, signal
         if (frame.id) lastId = frame.id
         failures = 0 // the connection works: the next drop starts from the short delay again
         onEvent(frame)
-        sawTerminal ||= isTerminalFrame(frame)
+        sawTerminal ||= isTerminal?.(frame) ?? false
         return false // keep reading: the Gateway closes the stream itself, after a finished Request's stored events
       })
       if (sawTerminal) {
@@ -127,3 +132,7 @@ export async function followEvents(requestId: string, { onEvent, onState, signal
     failures += 1
   }
 }
+
+/** One Request's stream: ends after its terminal event. */
+export const followEvents = (requestId: string, follow: Follow): Promise<void> =>
+  followStream(`/v1/requests/${encodeURIComponent(requestId)}/events`, { ...follow, isTerminal: isTerminalFrame })

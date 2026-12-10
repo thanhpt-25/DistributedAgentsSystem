@@ -121,6 +121,8 @@ async def _scenario(specs: list[AgentSpec], sweep_ms: int | None) -> None:
                 # Phase 2 additive fields (Req 17.7); never Draining here.
                 "in_flight": 0,
                 "drained": False,
+                # Console v2 Phase B: registered without a limit here.
+                "concurrency_limit": None,
             }
 
         app = create_app(StateStore(redis), registry, None, [KEY], max_prompt_length=10)

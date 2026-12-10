@@ -36,9 +36,9 @@ A key is named by its fingerprint, never by its value (`printf %s "$KEY" | shasu
 | Scope | What it allows |
 |---|---|
 | `submit` | `POST /v1/requests` and `POST /v1/requests/{id}/cancel` |
-| `read` | `GET /v1/requests` (the listing), `GET /v1/requests/{id}`, `GET /v1/requests/{id}/events`, `GET /v1/agents`, `GET /v1/usage`, `GET /v1/openapi.json` |
-| `admin` | the dead-letter routes of the key's own tenant: `GET /v1/admin/dlq`, `GET /v1/admin/dlq/{id}`, `POST /v1/admin/dlq/{id}/replay`, `POST /v1/admin/dlq/{id}/discard` |
-| Operator | an Admin_API_Key: every Scope on every tenant, and the platform routes `POST /v1/admin/agents/{id}/drain`, `POST /v1/admin/agents/{id}/undrain` and `GET /v1/admin/usage` |
+| `read` | `GET /v1/requests` (the listing), `GET /v1/requests/{id}`, `GET /v1/requests/{id}/events`, `GET /v1/agents`, `GET /v1/agents/{id}` (the default tenant only, like agent ids in the list), `GET /v1/usage`, `GET /v1/openapi.json` |
+| `admin` | the dead-letter routes of the key's own tenant: `GET /v1/admin/dlq`, `GET /v1/admin/dlq/{id}`, `POST /v1/admin/dlq/{id}/replay`, `POST /v1/admin/dlq/{id}/discard`; and the Live feed of its tenant, `GET /v1/admin/events` |
+| Operator | an Admin_API_Key: every Scope on every tenant, and the platform routes `POST /v1/admin/agents/{id}/drain`, `POST /v1/admin/agents/{id}/undrain`, `GET /v1/admin/usage`, `GET /v1/admin/agents/{id}/jobs`, `GET /v1/admin/capabilities` and `GET /v1/admin/metrics` |
 
 A call without the Scope its route needs answers `403 {"error": "forbidden", "scope": "submit"}`, naming the Scope (or `operator`). The check comes before anything is read or written and before the rate limit, so a refused call costs no token and creates nothing. `GET /healthz` needs no key. When nothing in the configuration can administer (no Admin_API_Key and no key with `admin`), the admin routes keep answering `403 {"error": "admin_disabled"}` as before.
 

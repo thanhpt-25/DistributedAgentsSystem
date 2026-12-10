@@ -21,12 +21,14 @@ DL4 = "4" * 32
 
 def twins(snapshot: dict[str, Any]) -> dict[str, Any]:
     """The tenant keys a backfill is responsible for: indexes, status sets, active sets, DLQ twins. Not the flag,
-    the lock, the retention setting or the usage rollups."""
+    the lock, the retention setting, the usage rollups or the Live feed twin (``das:tenant:{t}:events``, a feed of
+    what happens from now on, not an index to rebuild)."""
     return {
         k: v
         for k, v in snapshot.items()
         if k.startswith("das:tenant:")
         and ":usage:" not in k
+        and not k.endswith(":events")
         and not k.startswith("das:tenant:index:")
         and k != keys.TENANT_USAGE_RETENTION
     }

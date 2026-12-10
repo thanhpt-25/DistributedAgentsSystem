@@ -63,8 +63,10 @@ async def test_purge_request_keeps_until_ttl_then_deletes_everything(
         assert await r.exists(k) == 0, k
     assert await global_index_members(state_store, rid) == []
     # Everything of the Request is gone. What stays is its tenant's Usage_Rollup (Phase 5 Req 6): usage for
-    # chargeback outlives the Request it describes and expires on its own (usage.retention_days).
-    assert {k: v for k, v in (await everything(state_store)).items() if ":usage:" not in k} == {}
+    # chargeback outlives the Request it describes and expires on its own (usage.retention_days); and its events on the
+    # Live feed streams (Console v2 Phase B), which are trimmed by length, not purged per Request.
+    live = (keys.EVENTS_GLOBAL, keys.tenant_events("default"))
+    assert {k: v for k, v in (await everything(state_store)).items() if ":usage:" not in k and k not in live} == {}
     # A second sweeper finds nothing to delete (Req 14.10: counted once).
     assert await state_store.purge_request(rid, TTL) == PURGE_KEEP
 

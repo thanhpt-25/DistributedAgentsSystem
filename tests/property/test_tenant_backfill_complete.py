@@ -70,7 +70,7 @@ def without_orphans(snapshot: dict[str, Any], orphans: set[str]) -> dict[str, An
     """The reference with the records that have no Request filed under no tenant, as the backfill leaves them."""
     out: dict[str, Any] = {}
     for key, value in snapshot.items():
-        if key.endswith(STREAM_SUFFIXES):
+        if key.endswith(STREAM_SUFFIXES) or key == keys.EVENTS_GLOBAL:  # stream IDs carry the time of the write
             continue
         if key.startswith("das:tenant:") and ":dlq:" in key:
             value = [(member, score) for member, score in value if member not in orphans]

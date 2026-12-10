@@ -2,19 +2,22 @@
 import { CCol, CRow } from '@coreui/react'
 import { useMemo, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAgents, useDlqPending, useHealth, useRequestPage, useUsage } from '../api/hooks'
+import { useAgents, useCapabilities, useDlqPending, useHealth, useLiveFeed, useRequestPage, useUsage } from '../api/hooks'
 import type { Agent, DeadLetter, Health, Page, RequestListItem } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { countOf, num } from '../lib/format'
 import { lastDays, mergeReports, type Merged } from '../lib/usage'
 import BarChartCard from '../ui/BarChartCard'
 import DataTable from '../ui/DataTable'
+import Load from '../ui/Load'
+import LiveTable from '../ui/LiveTable'
 import { CopyId, ErrorAlert, PageHeader, RelTime, Section, StatCard, StatusBadge, type Tone } from '../ui/parts'
 
 const RECENT = 10
 const COUNT_LIMIT = 100
 const BUSY_QUEUE = 50
 const FAIL_WARN_PCT = 10
+const LIVE_ROWS = 10
 
 const Tile = ({ children }: { children: ReactNode }) => (
   <CCol sm={6} xl={3}>
@@ -108,6 +111,40 @@ function AgentsCard({ fleet }: { fleet: Agent[] }) {
   )
 }
 
+/** Per capability: who serves it, how loaded, how much waits (Operators; plan section 7.2). */
+function CapabilityPressure() {
+  const catalog = useCapabilities()
+  const rows = catalog.data?.capabilities ?? []
+  return (
+    <Section title="Capability pressure" actions={linkButton('/capabilities', 'Details')} flush>
+      {catalog.isError ? <ErrorAlert error={catalog.error} /> : (
+        <DataTable
+          rows={rows}
+          rowKey={(c) => c.capability}
+          empty="No worker capabilities registered."
+          columns={[
+            { header: 'Capability', cell: (c) => <span className="mono">{c.capability}</span> },
+            { header: 'Workers', cell: (c) => ((c.workers.Available ?? 0) === 0 ? <StatusBadge status="no worker" tone="danger" /> : num(c.workers.Available)) },
+            { header: 'Load', cell: (c) => <Load inFlight={c.in_flight} limit={c.concurrency} /> },
+            { header: 'Queued', numeric: true, cell: (c) => num(c.queue_depth) },
+          ]}
+        />
+      )}
+    </Section>
+  )
+}
+
+/** The newest events of the Live feed (admins). */
+function LiveMini({ showTenant }: { showTenant: boolean }) {
+  const { events } = useLiveFeed({ enabled: true, paused: false, backlog: LIVE_ROWS })
+  const rows = useMemo(() => events.slice(-LIVE_ROWS).reverse(), [events])
+  return (
+    <Section title="Live feed" actions={linkButton('/live', 'Open live feed')} flush>
+      <LiveTable rows={rows} showTenant={showTenant} compact />
+    </Section>
+  )
+}
+
 export default function Overview() {
   const { caps } = useAuth()
   const navigate = useNavigate()
@@ -134,6 +171,12 @@ export default function Overview() {
         <CCol lg={7}><RecentRequests rows={latest.data?.items ?? []} onOpen={(id) => navigate(`/requests/${encodeURIComponent(id)}`)} /></CCol>
         <CCol lg={5}><AgentsCard fleet={agents.data ?? []} /></CCol>
       </CRow>
+      {(caps.admin || caps.operator) && (
+        <CRow className="g-3 mt-0">
+          {caps.admin && <CCol lg={caps.operator ? 7 : 12}><LiveMini showTenant={caps.operator} /></CCol>}
+          {caps.operator && <CCol lg={5}><CapabilityPressure /></CCol>}
+        </CRow>
+      )}
       {merged && (
         <BarChartCard title="Requests submitted, last 7 days" datasetLabel="Submitted" labels={merged.days.map((d) => d.date.slice(5))} values={merged.days.map((d) => d.submitted)} />
       )}
