@@ -1304,7 +1304,7 @@ def _admin_key_errors(data: Mapping[str, Any]) -> list[FieldError]:
     return errors
 
 
-def client_api_errors(config: AgentConfig) -> list[FieldError]:
+def client_api_errors(config: AgentConfig, stored_overrides: frozenset[str] = frozenset()) -> list[FieldError]:
     """Phase 4 checks that need validated values (Req 1.4-1.6, 8.6).
 
     For role ``gateway``: Key_Fingerprint collisions, unknown or duplicate override
@@ -1350,7 +1350,9 @@ def client_api_errors(config: AgentConfig) -> list[FieldError]:
             )
             continue
         first[override.fingerprint] = index
-        if override.fingerprint not in owners:
+        # An override from the Config_Store may name a key this file does not hold: a Managed_Key in Redis, or a key
+        # another Gateway holds (das-config-store Req 4.4, 8). Only a configured override is checked against the keys.
+        if override.fingerprint not in owners and override.fingerprint not in stored_overrides:
             errors.append(FieldError(path, "matches no configured API key or Admin_API_Key"))
 
     errors.extend(_webhook_errors("client_limits.default", limits.default, limits.default, config))
@@ -1524,8 +1526,11 @@ def pydantic_errors(exc: ValidationError) -> list[FieldError]:
     return out
 
 
-def validate_config(data: Mapping[str, Any]) -> AgentConfig:
+def validate_config(data: Mapping[str, Any], stored_overrides: frozenset[str] = frozenset()) -> AgentConfig:
     """Validate a resolved mapping, reporting every invalid field (Req 12.2).
+
+    ``stored_overrides`` are the fingerprints of ``client_limits.overrides`` that came from the Config_Store; they are
+    not required to match a configured key (Console v2 Phase D).
 
     Raises :class:`das.errors.ConfigError`.
     """
@@ -1541,7 +1546,7 @@ def validate_config(data: Mapping[str, Any]) -> AgentConfig:
     errors.extend(e for e in cross_field_errors(data) if e.field not in seen)
     if config is not None:
         seen = {e.field for e in errors}
-        errors.extend(e for e in client_api_errors(config) if e.field not in seen)
+        errors.extend(e for e in client_api_errors(config, stored_overrides) if e.field not in seen)
         seen = {e.field for e in errors}
         errors.extend(e for e in tenant_errors(config) if e.field not in seen)
     if errors or config is None:

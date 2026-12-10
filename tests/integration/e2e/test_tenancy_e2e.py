@@ -13,6 +13,9 @@ Covered here (task 12.1), in the order the tests run (the stack is shared, and e
 - The Tenant_Quota: refused with its scope, tenant by tenant, and freed when a Request finishes (Req 3.7)
 - Priority: a ``high`` Request overtakes a queued ``normal`` backlog on real RabbitMQ (Req 7.4)
 - Usage: each tenant's report equals the token counts of its own Requests, which come from the fake LLM (Req 6.2, 6.3)
+- Console v2 Phase D (das-config-store Req 9.1): a tenant and keys created at run time, a revoked key refused by
+  both Gateways within 5 s, a ``hot`` field changed through the API applied by every agent within one heartbeat, and
+  an emptied Config_Store returning every agent to its env/file values
 - The upgrade: data without tenant fields, the Tenant_Backfill, then reads (Req 9.2, 9.3)
 
 The module is skipped when Docker or Compose is unavailable; ``DAS_REQUIRE_DOCKER=1`` turns that skip into a failure.
@@ -22,6 +25,7 @@ The module is skipped when Docker or Compose is unavailable; ``DAS_REQUIRE_DOCKE
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -37,6 +41,7 @@ import pytest
 
 from tests.integration.e2e.tenancy_constants import (
     API_KEYS,
+    FINGERPRINTS,
     GATEWAY_B_PORT_VAR,
     PLAIN_KEY,
     PROJECT,
@@ -456,6 +461,148 @@ def test_each_tenants_usage_report_equals_the_token_counts_of_its_own_requests(s
     assert {"team-a", "team-b", "default"} <= set(by_tenant)
     for tenant, want in expected.items():
         assert by_tenant[tenant]["total_tokens"] == want["total_tokens"], tenant
+
+
+# ---------------------------------------------------------------- Console v2 Phase D (das-config-store Req 9)
+
+
+def _wait(condition: Any, timeout: float, what: str, step: float = 0.1, state: Any = None) -> float:
+    """Seconds until ``condition()`` is true; fails after ``timeout``, showing ``state()`` when given."""
+    start = time.monotonic()
+    while not condition():
+        if time.monotonic() - start >= timeout:
+            raise AssertionError(f"{what}: not within {timeout} s; {state() if state else ''}")
+        time.sleep(step)
+    return time.monotonic() - start
+
+
+def test_run_time_tenants_and_keys_work_on_both_gateways(stack: TenantStack) -> None:
+    """das-config-store Req 7, 8: a tenant and keys made through the Admin_API, used on either Gateway."""
+    operator = stack.client("b", ROOT_KEY)
+    made = operator.post("/v1/admin/tenants", json={"id": "acme", "document": {"max_priority": "high"}})
+    assert made.status_code == 201, made.text
+    assert operator.post("/v1/admin/tenants", json={"id": "team-a"}).json() == {"error": "tenant_exists"}
+    issued = stack.client("a", ROOT_KEY).post("/v1/admin/keys", json={"tenant": "acme", "scopes": ["submit", "read"]})
+    assert issued.status_code == 201 and issued.headers["cache-control"] == "no-store", issued.text
+    key = issued.json()["key"]
+    assert key not in stack.redis("--scan", "--pattern", "das:keys:*")  # the record is named by its digest
+    acme = stack.client("b", key)
+    submitted = acme.post("/v1/requests", json={"prompt": "a request of a run-time tenant", "priority": "high"})
+    assert submitted.status_code == 202, submitted.text  # the run-time tenant's own max_priority applies
+    request_id = submitted.json()["request_id"]
+    stack.created.setdefault("acme", []).append(request_id)
+    assert stack.wait_terminal(request_id)["status"] == "Completed"
+    assert stack.listed("a", key) == [request_id] and stack.query(request_id)["priority"] == "high"
+    assert stack.client("a", TEAM_A_ADMIN).get(f"/v1/requests/{request_id}").status_code == 404  # still isolated
+    assert stack.redis("HGET", f"das:req:{request_id}", "tenant") == "acme"
+
+    # A tenant admin issues keys in its own tenant only, never beyond its own Scopes.
+    own = stack.client("b", TEAM_A_ADMIN).post("/v1/admin/keys", json={"scopes": ["read"]})
+    assert own.status_code == 201 and own.json()["tenant"] == "team-a", own.text
+    assert stack.client("a", own.json()["key"]).get(f"/v1/requests/{stack.created['team-a'][0]}").status_code == 200
+    foreign = stack.client("a", TEAM_A_ADMIN).post("/v1/admin/keys", json={"tenant": "acme", "scopes": ["read"]})
+    assert foreign.status_code == 404
+    issuer = stack.client("a", own.json()["key"]).post("/v1/admin/keys", json={"scopes": ["read"]})
+    assert issuer.status_code == 403  # a read-only key cannot reach the admin routes at all
+    narrow = stack.client("a", TEAM_A_ADMIN).post("/v1/admin/keys", json={"scopes": ["admin"]}).json()["key"]
+    wider = stack.client("b", narrow).post("/v1/admin/keys", json={"scopes": ["submit"]})
+    assert (wider.status_code, wider.json()) == (403, {"error": "forbidden", "parameter": "scopes"})
+    assert stack.client("b", narrow).post("/v1/admin/keys", json={"scopes": ["admin"]}).status_code == 201
+    tenants = stack.client("a", TEAM_A_ADMIN).get("/v1/admin/tenants").json()
+    assert tenants == {"items": [{"id": "team-a", "source": "config"}]}
+    assert stack.client("b", TEAM_A_ADMIN).post(f"/v1/admin/keys/{own.json()['fingerprint']}/revoke").status_code == 200
+
+
+def test_a_revoked_key_is_refused_by_both_gateways_within_5_s(stack: TenantStack) -> None:
+    """das-config-store Req 8.3: every Gateway caches a key for at most 5 s and drops it on the change message."""
+    issued = stack.client("a", ROOT_KEY).post("/v1/admin/keys", json={"tenant": "team-b", "scopes": ["read"]})
+    key, fingerprint = issued.json()["key"], issued.json()["fingerprint"]
+    for gateway in GATEWAYS:  # both Gateways now hold the record in their cache
+        assert stack.client(gateway, key).get("/v1/usage").status_code == 200
+    revoked = stack.client("b", ROOT_KEY).post(f"/v1/admin/keys/{fingerprint}/revoke")
+    assert revoked.status_code == 200 and revoked.json()["state"] == "revoked"
+    took = {
+        gateway: _wait(lambda g=gateway: stack.client(g, key).get("/v1/usage").status_code == 401, 5.0,
+                       f"revocation on gateway {gateway}")
+        for gateway in GATEWAYS
+    }
+    TIMINGS["revocation_s"] = {g: round(t, 2) for g, t in took.items()}
+    static = stack.client("a", ROOT_KEY).post(f"/v1/admin/keys/{FINGERPRINTS[TEAM_B_ADMIN]}/revoke")
+    assert (static.status_code, static.json()) == (409, {"error": "key_not_managed"})  # a configured key stays
+    assert stack.client("b", TEAM_B_ADMIN).get("/v1/usage").status_code == 200
+
+
+def _reports(stack: TenantStack) -> dict[str, dict[str, Any]]:
+    """Every agent's configuration report, by agent id (das-config-store Req 6.3)."""
+    found = {}
+    for name in stack.redis("--scan", "--pattern", "das:agentconfig:*").split():
+        reply = stack.client("a", ROOT_KEY).get(f"/v1/admin/agents/{name.split(':', 2)[2]}/config")
+        if reply.status_code == 200:
+            found[reply.json()["agent_id"]] = reply.json()
+    return found
+
+
+def _field(report: dict[str, Any], path: str) -> dict[str, Any]:
+    return next(f for f in report["fields"] if f["path"] == path)
+
+
+def _throttled(stack: TenantStack, gateway: str) -> bool:
+    """Whether the Default_Tenant key is refused for its rate within a few calls."""
+    return any(stack.client(gateway, PLAIN_KEY).get("/v1/usage").status_code == 429 for _ in range(4))
+
+
+def test_a_hot_change_reaches_every_agent_within_a_heartbeat_and_an_empty_store_restores_the_files(
+    stack: TenantStack,
+) -> None:
+    """das-config-store Req 5.3, 9.1: a ``hot`` field changed through the API is applied by every running agent within
+    one heartbeat (5 s), and with the Config_Store emptied every agent goes back to its env/file values."""
+    agents = _reports(stack)
+    assert {r["role"] for r in agents.values()} == {"gateway", "manager", "worker"} and len(agents) >= 6
+    # Throttle the Default_Tenant key alone, so the Operator calls of this test are not throttled too.
+    plain = hashlib.sha256(PLAIN_KEY.encode()).hexdigest()[:8]
+    document = {"client_limits": {"overrides": [{"fingerprint": plain, "rate": 0.001, "burst": 1}]},
+                "llm": {"temperature": 0.25}}
+    put = stack.client("b", ROOT_KEY).put("/v1/admin/config/global", headers={"If-Match": "0"},
+                                          json={"document": document, "note": "e2e hot change"})
+    assert put.status_code == 200, put.text
+    version = put.json()["version"]
+
+    def applied() -> bool:
+        reports = _reports(stack)
+        return all(reports.get(a, {}).get("config_versions") == {"global": version} for a in agents)
+
+    def versions() -> dict[str, Any]:
+        return {a: r.get("config_versions") for a, r in _reports(stack).items()}
+
+    TIMINGS["hot_change_s"] = round(
+        _wait(applied, 6.0, "the new version on every agent", step=0.25, state=versions), 2
+    )
+    for report in _reports(stack).values():
+        if report["role"] == "gateway":
+            assert _field(report, "client_limits.overrides")["source"] == "redis"
+        else:
+            temperature = _field(report, "llm.temperature")
+            assert (temperature["value"], temperature["source"]) == (0.25, "redis"), report["agent_id"]
+        assert report["pending_restart"] == []  # only hot fields changed
+    assert all(_throttled(stack, g) for g in GATEWAYS)  # the new rate is in force on both Gateways
+
+    # Empty the Config_Store: every agent goes back to env/file within a heartbeat (no message: the periodic check).
+    for name in stack.redis("--scan", "--pattern", "das:config:*").split():
+        stack.redis("DEL", name)
+
+    def restored() -> bool:
+        reports = _reports(stack)
+        return all(reports.get(a, {}).get("config_versions") == {} for a in agents)
+
+    TIMINGS["emptied_store_s"] = round(
+        _wait(restored, 6.0, "the file values on every agent", step=0.25, state=versions), 2
+    )
+    for report in _reports(stack).values():
+        path = "client_limits.overrides" if report["role"] == "gateway" else "llm.temperature"
+        assert _field(report, path)["source"] in ("file", "default", "env"), (report["agent_id"], path)
+    time.sleep(0.1)
+    for gateway in GATEWAYS:
+        assert stack.client(gateway, PLAIN_KEY).get("/v1/usage").status_code == 200
 
 
 def test_the_upgrade_backfills_data_written_without_tenant_fields(stack: TenantStack) -> None:

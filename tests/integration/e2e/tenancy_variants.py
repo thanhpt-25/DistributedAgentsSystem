@@ -33,6 +33,7 @@ GATEWAY_CONFIG = E2E / "gateway.tenancy.yaml"
 SITE_PACKAGES = "/opt/venv/lib/python3.12/site-packages"
 GATEWAYS = ("gateway", "gateway-b")
 EVERY_SERVICE = (*GATEWAYS, "manager")
+EVERY_AGENT = (*EVERY_SERVICE, "worker-research", "worker-review")
 
 # The tests a variant must break, by name (parametrized ones by their prefix).
 SCOPES = "test_scopes_decide_before_anything_is_read_or_written"
@@ -41,6 +42,10 @@ QUOTA = "test_the_tenant_quota_refuses_with_its_scope_and_frees_when_a_request_f
 PRIORITY = "test_a_high_request_overtakes_a_normal_backlog"
 USAGE = "test_each_tenants_usage_report_equals_the_token_counts_of_its_own_requests"
 UPGRADE = "test_the_upgrade_backfills_data_written_without_tenant_fields"
+# Console v2 Phase D (das-config-store Req 9.2)
+RUNTIME = "test_run_time_tenants_and_keys_work_on_both_gateways"
+REVOCATION = "test_a_revoked_key_is_refused_by_both_gateways_within_5_s"
+HOT = "test_a_hot_change_reaches_every_agent_within_a_heartbeat_and_an_empty_store_restores_the_files"
 
 
 @dataclass(frozen=True)
@@ -201,6 +206,72 @@ VARIANTS: dict[str, Variant] = {
                     "das/state/lua/_common.lua",
                     "  redis.call('SADD', tenant_active_key(req_key, tenant_of(req_key)), rid)\n",
                     "",
+                ),
+            ),
+        ),
+        # ---- Console v2 Phase D: key resolution and tenant settings (das-config-store Req 9.2)
+        Variant(
+            "managed-keys-not-looked-up",
+            "the Gateway never looks a key up in Redis: only configured keys work",
+            (RUNTIME, REVOCATION),
+            patches=(
+                Patch("das/gateway/keyring.py", "if not is_managed_key(key) or self._store is None:", "if True:"),
+            ),
+        ),
+        Variant(
+            "revoked-keys-accepted",
+            "a revoked Managed_Key still authenticates",
+            (REVOCATION,),
+            patches=(Patch("das/tenancy/managed.py", "        if self.revoked_at:\n            return False\n", ""),),
+        ),
+        Variant(
+            "key-cache-never-dropped",
+            "a Gateway keeps a cached key for an hour and ignores the change messages",
+            (REVOCATION,),
+            patches=(
+                Patch("das/gateway/keyring.py", "CACHE_TTL: Final = 5.0", "CACHE_TTL: Final = 3600.0"),
+                Patch(
+                    "das/gateway/keyring.py",
+                    "                if message is not None:\n                    self.invalidate()",
+                    "                if message is not None:\n                    pass",
+                ),
+            ),
+        ),
+        Variant(
+            "tenant-settings-ignored",
+            "a run-time tenant always gets the default settings, whatever its document says",
+            (RUNTIME,),
+            patches=(Patch("das/gateway/keyring.py", "config = document.as_tenant(tenant)",
+                           "config = TenantDocument().as_tenant(tenant)"),),
+        ),
+        Variant(
+            "issuer-scopes-unchecked",
+            "a tenant admin may issue a key with Scopes it does not hold",
+            (RUNTIME,),
+            patches=(Patch("das/tenancy/managed.py", " and set(scopes) <= principal.scopes", ""),),
+        ),
+        Variant(
+            "gateway-limits-not-applied",
+            "a Gateway takes a new Config_Version but keeps its old client_limits",
+            (HOT,),
+            patches=(
+                Patch(
+                    "das/cli.py",
+                    "            client_limits.set(new.client_limits)\n            return",
+                    "            return",
+                ),
+            ),
+        ),
+        Variant(
+            "config-watcher-stopped",
+            "no running agent takes a new Config_Version",
+            (HOT,),
+            services=EVERY_AGENT,
+            patches=(
+                Patch(
+                    "das/state/config_watch.py",
+                    "        if versions == self.versions:\n            return False",
+                    "        if True:\n            return False",
                 ),
             ),
         ),

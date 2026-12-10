@@ -190,7 +190,9 @@ def test_every_variant_names_tests_that_exist_and_a_service_that_exists(tmp_path
         for name in variant.fails:
             assert re.search(rf"^def {re.escape(name)}\(", source, re.MULTILINE), f"{variant.name}: no test {name}"
         override = yaml.safe_load(build(variant, tmp_path / variant.name).read_text(encoding="utf-8"))
-        assert set(override["services"]) <= {"gateway", "gateway-b", "manager"}, variant.name
+        assert set(override["services"]) <= {"gateway", "gateway-b", "manager", "worker-research", "worker-review"}, (
+            variant.name
+        )
         for service in override["services"].values():
             assert service["volumes"] and all(v.endswith(":ro") for v in service["volumes"]), variant.name
     assert len(VARIANTS) >= 10
