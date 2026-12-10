@@ -52,8 +52,12 @@ TRACE_KEY = "test:trace"
 
 # Wraps redis.call: logs every write to TRACE_KEY and raises on the Nth write
 # (ARGV-independent: N comes from the 'test:fail_at' key; 0 disables the fault).
+# fakeredis keeps one Lua runtime for every script, so ``redis.call`` replaced by one run is what the next run
+# finds: wrapping it again each run nests the wrappers, and every traced write is then pushed through all of them,
+# doubling per run. The real ``redis.call`` is kept once on the ``redis`` table and every run wraps that one.
 SHIM = f"""
-local __rc = redis.call
+if not redis.__das_real_call then redis.__das_real_call = redis.call end
+local __rc = redis.__das_real_call
 local __fail_at = tonumber(__rc('GET', 'test:fail_at') or '0')
 local __writes = 0
 local __W = {{ {", ".join(f"{c}=true" for c in sorted(WRITE_COMMANDS))} }}
