@@ -72,7 +72,11 @@ The Admin_API lives under `/v1/admin` on the Gateway. It is disabled until you s
 | 403 | `forbidden` | The key lacks what the route needs; the body names it: `"scope": "admin"` on the dead-letter routes, `"scope": "operator"` on drain, undrain and `/v1/admin/usage` (see [Scopes](tenancy.md#scopes)) |
 | 403 | `admin_disabled` | No admin key is configured |
 
-Every admin call is written to an audit log entry with a key fingerprint, never the key itself.
+Every admin call is written to an audit log line with a key fingerprint, never the key itself. Admin changes (any
+method but `GET`/`HEAD`) and refused admin calls (401, 403) are also stored in the Redis stream `das:audit`, with a
+per-tenant twin `das:tenant:{t}:audit`, for `gateway.audit_retention_days` (default 90, 1-3650), and can be searched
+with `GET /v1/admin/audit` (below) or on the console's Audit log page. Storing is best effort: if Redis does not answer
+within 0.5 s the call still succeeds and the Gateway logs `audit store failed`.
 
 ```bash
 ADMIN_KEY=change-me-admin-key-0123456789
@@ -111,7 +115,16 @@ curl -s "$GW/v1/admin/metrics?name=capability_p95_seconds" -H "X-API-Key: $ADMIN
 # Live feed (SSE): every Request's events. An Operator reads all tenants, or one with tenant=;
 # a key with the admin Scope reads its own tenant. backlog 0-500 (default 100) newest events first.
 curl -N "$GW/v1/admin/events?backlog=20" -H "X-API-Key: $ADMIN_KEY"
+
+# Audit log: stored admin changes and refusals, newest first. An Operator reads all tenants, or one with tenant=;
+# a key with the admin Scope reads its own tenant. Filters: action (substring), status (2xx, 4xx, 5xx or a code),
+# fingerprint, target, since/until (RFC 3339); limit 1-200 (default 50); follow next_cursor with cursor=...
+curl -s "$GW/v1/admin/audit?status=4xx&since=2026-12-01T00:00:00Z" -H "X-API-Key: $ADMIN_KEY"
 ```
+
+An Audit log item is `{id, at, action, target, http_status, error_code, key_fingerprint, tenant, operator}`. One call
+reads at most 2,000 stored entries, so a narrow filter can return a short (even empty) page with a `next_cursor`; keep
+following it until it is null.
 
 The Live feed reads `das:events:global` (and its per-tenant twins `das:tenant:{t}:events`), which the same Lua scripts
 that write a Request's own event stream append to, each trimmed to about 10,000 events. A frame's data is
@@ -124,7 +137,7 @@ Admin errors:
 
 | Status | Body | Meaning |
 |---|---|---|
-| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name`; a Live feed `tenant` from a key that is not an Operator, or a `backlog` outside 0-500 |
+| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name`; a Live feed or Audit log `tenant` from a key that is not an Operator, or a `backlog` outside 0-500; a bad Audit log filter, `limit` or `cursor` |
 | 400 | `invalid_request` (with `parameter`) | Drain body is not a JSON object, or `release_leases` is not a boolean |
 | 404 | `not_found` | Unknown dead letter or agent ID |
 | 409 | replay rule code (with `current_state`) | Replay refused: `record_not_pending`, `not_replayable`, `request_gone`, `request_state`, `job_state`, `stale_attempt`, or `lease_held` |

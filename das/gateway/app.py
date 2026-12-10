@@ -58,6 +58,7 @@ from das.tenancy.scopes import DEFAULT_TENANT, Principal, can_see
 from das.gateway.cursor_key import CursorKeyProvider
 from das.gateway.events import register_events_route
 from das.gateway.fleet import Prometheus, register_agent_detail_route, register_fleet_admin_routes
+from das.gateway.audit_log import register_audit_route
 from das.gateway.live import register_live_route
 from das.gateway.http_metrics import HttpMetricsMiddleware, route_templates
 from das.gateway.limits import rate_limit
@@ -316,6 +317,7 @@ def create_app(
     webhook_secrets: Mapping[str, SecretStr] | None = None,
     tenants: Sequence[TenantConfig] = (),
     prometheus: Prometheus | None = None,
+    audit_retention_days: int = 90,
 ) -> FastAPI:
     """Build the Gateway_API with injected dependencies.
 
@@ -338,7 +340,8 @@ def create_app(
     ``webhook`` and ``webhook_secrets`` (``webhook`` config and ``webhook_secrets``, Phase 4 Req 8)
     configure the Webhook_Sender, whose ``webhook.workers`` tasks run for the app's lifespan, so the
     server must run ASGI lifespan events for deliveries to be sent; secrets are looked up by name at
-    send time (Req 8.8).
+    send time (Req 8.8). ``audit_retention_days`` (``gateway.audit_retention_days``) is how long a stored
+    Audit_Entry is kept (Console v2 Phase D1, das-config-store Req 1).
     """
     tracer = tracer or NoopTracer()
     clock = clock or SystemClock()
@@ -622,7 +625,12 @@ def create_app(
         gate=event_gate,
         events_client=events_client,
     )
-    install_admin(app, admin)
+    register_audit_route(admin, store=store, bounded=_bounded)  # Console v2 Phase D1: the Audit log
+
+    async def audit_sink(entry: Mapping[str, Any]) -> None:
+        await store.append_audit(entry, retention_days=audit_retention_days)
+
+    install_admin(app, admin, sink=audit_sink)
 
     @app.get("/healthz")
     async def healthz() -> JSONResponse:

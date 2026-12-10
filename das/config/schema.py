@@ -741,6 +741,8 @@ class GatewayConfig(_Section):
     #: named queries of ``GET /v1/admin/metrics`` and the queue depths of ``GET /v1/admin/capabilities``.
     #: Unset: those report ``metrics_unavailable`` / ``queue_depth: null``.
     prometheus_url: str | None = None
+    #: Console v2 Phase D1 (das-config-store Req 1.4): days an entry stays in the Audit_Stream.
+    audit_retention_days: int = Field(default=90, ge=1, le=3650)
 
     @field_validator("prometheus_url")
     @classmethod

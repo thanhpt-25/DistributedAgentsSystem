@@ -87,6 +87,7 @@ EXPECTED: dict[tuple[str, str], object] = {
     # Console v2 Phase B (docs/plans/admin-console-v2.md section 6)
     ("GET", "/v1/agents/{agent_id}"): Scope.READ,
     ("GET", "/v1/admin/events"): Scope.ADMIN,
+    ("GET", "/v1/admin/audit"): Scope.ADMIN,
     ("GET", "/v1/admin/agents/{agent_id}/jobs"): OPERATOR,
     ("GET", "/v1/admin/capabilities"): OPERATOR,
     ("GET", "/v1/admin/metrics"): OPERATOR,

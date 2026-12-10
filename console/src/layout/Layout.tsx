@@ -1,4 +1,4 @@
-import { cilAccountLogout, cilChartPie, cilContrast, cilExternalLink, cilLayers, cilList, cilMediaPlay, cilMemory, cilMenu, cilMoon, cilSpeedometer, cilSun, cilWarning } from '@coreui/icons'
+import { cilAccountLogout, cilChartPie, cilHistory, cilContrast, cilExternalLink, cilLayers, cilList, cilMediaPlay, cilMemory, cilMenu, cilMoon, cilSpeedometer, cilSun, cilWarning } from '@coreui/icons'
 import CIcon from '@coreui/icons-react'
 import {
   CCloseButton, CContainer, CDropdown, CDropdownItem, CDropdownMenu, CDropdownToggle, CFormSelect, CHeader, CHeaderNav,
@@ -27,6 +27,7 @@ const NAV: NavEntry[] = [
   { to: '/capabilities', label: 'Capabilities', icon: cilLayers, operatorOnly: true },
   { to: '/dlq', label: 'Dead letters', icon: cilWarning, adminOnly: true },
   { to: '/usage', label: 'Usage & cost', icon: cilChartPie },
+  { to: '/audit', label: 'Audit log', icon: cilHistory, adminOnly: true },
 ]
 
 const MODES: { mode: ColorMode; label: string; icon: string[] }[] = [

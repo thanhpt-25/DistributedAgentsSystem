@@ -12,12 +12,17 @@ body, or null), ``key_fingerprint`` (set by
 :func:`das.gateway.auth.admin_key_auth` when the presented key matched, else null) and, from Phase 5, ``tenant`` and
 ``operator`` (the matched key's tenant and whether it is an Operator; null when no key matched). A key value is never
 logged.
+
+Console v2 Phase D1 (das-config-store Req 1): with a ``sink``, an entry whose method is not ``GET``/``HEAD`` or whose
+status is 401/403 is also stored in the Audit_Stream, before the response is sent. The store is best effort: bounded
+by :data:`AUDIT_WRITE_TIMEOUT`, and a failure only logs ``audit store failed``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any, Final
 
@@ -32,6 +37,13 @@ log = get_logger(__name__)
 ADMIN_PREFIX: Final = "/v1/admin"
 #: Route template used when no route matched the path.
 UNMATCHED_ROUTE: Final = "_unmatched"
+#: Bound on storing one Audit_Entry (das-config-store Req 1.5).
+AUDIT_WRITE_TIMEOUT: Final = 0.5
+_READ_METHODS: Final = frozenset({"GET", "HEAD"})
+_REFUSED: Final = frozenset({401, 403})
+
+#: Stores one Audit_Entry (``StateStore.append_audit`` with the configured retention).
+AuditSink = Callable[[Mapping[str, Any]], Awaitable[Any]]
 
 
 def _now() -> datetime:
@@ -67,6 +79,19 @@ def _target(scope: Scope) -> str | None:
     return None
 
 
+def should_store(method: str, http_status: int) -> bool:
+    """A change (any method but GET/HEAD) or a refused call is stored; other reads only logged (Req 1.2)."""
+    return method.upper() not in _READ_METHODS or http_status in _REFUSED
+
+
+async def store_entry(sink: AuditSink, entry: Mapping[str, Any], timeout: float = AUDIT_WRITE_TIMEOUT) -> None:
+    """Best-effort store of one entry: a failure or timeout is logged, never raised (Req 1.5)."""
+    try:
+        await asyncio.wait_for(sink(entry), timeout)
+    except Exception as exc:  # noqa: BLE001 - the response must not depend on the Audit_Stream
+        log.warning("audit store failed", action=entry.get("action"), reason=type(exc).__name__)
+
+
 def _is_stream(start: Message) -> bool:
     for name, value in start.get("headers") or ():
         if bytes(name).lower() == b"content-type":
@@ -82,10 +107,12 @@ class AuditMiddleware:
         app: ASGIApp,
         prefix: str = ADMIN_PREFIX,
         now: Callable[[], datetime] = _now,
+        sink: AuditSink | None = None,
     ) -> None:
         self.app = app
         self.prefix = prefix
         self.now = now
+        self.sink = sink
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not is_admin_path(scope.get("path", ""), self.prefix):
@@ -98,24 +125,27 @@ class AuditMiddleware:
         chunks: list[bytes] = []
         sent = False
 
-        def emit(http_status: int, error_code: str | None) -> None:
-            log.info(
-                "audit",
-                at=format_timestamp(self.now()),
-                action=f"{scope.get('method', '')} {_route_template(scope)}",
-                target=_target(scope),
-                http_status=http_status,
-                error_code=error_code,
-                key_fingerprint=ctx.get("key_fingerprint"),
-                tenant=ctx.get("tenant"),  # null when no key matched (Phase 5 Req 2.7)
-                operator=ctx.get("operator"),
-            )
+        async def emit(http_status: int, error_code: str | None) -> None:
+            method = str(scope.get("method", ""))
+            entry = {
+                "at": format_timestamp(self.now()),
+                "action": f"{method} {_route_template(scope)}",
+                "target": _target(scope),
+                "http_status": http_status,
+                "error_code": error_code,
+                "key_fingerprint": ctx.get("key_fingerprint"),
+                "tenant": ctx.get("tenant"),  # null when no key matched (Phase 5 Req 2.7)
+                "operator": ctx.get("operator"),
+            }
+            log.info("audit", **entry)
+            if self.sink is not None and should_store(method, http_status):
+                await store_entry(self.sink, entry)
 
         async def flush() -> None:
             nonlocal sent
             assert start is not None
             body = b"".join(chunks)
-            emit(int(start["status"]), _error_code(body))
+            await emit(int(start["status"]), _error_code(body))
             sent = True
             await send(start)
             await send({"type": "http.response.body", "body": body, "more_body": False})
@@ -129,7 +159,7 @@ class AuditMiddleware:
                 if _is_stream(message):
                     # An event stream (the Live feed, Console v2 Phase B) never ends on its own: audit it when it
                     # opens and pass it through unbuffered.
-                    emit(int(message["status"]), None)
+                    await emit(int(message["status"]), None)
                     sent = True
                     await send(message)
             elif message["type"] == "http.response.body":
@@ -144,11 +174,20 @@ class AuditMiddleware:
         except Exception:
             if not sent:
                 # The outer ServerErrorMiddleware turns this into a plain 500.
-                emit(500, None)
+                await emit(500, None)
                 sent = True
             raise
         if not sent and start is not None:
             await flush()
 
 
-__all__ = ["ADMIN_PREFIX", "UNMATCHED_ROUTE", "AuditMiddleware", "is_admin_path"]
+__all__ = [
+    "ADMIN_PREFIX",
+    "AUDIT_WRITE_TIMEOUT",
+    "UNMATCHED_ROUTE",
+    "AuditMiddleware",
+    "AuditSink",
+    "is_admin_path",
+    "should_store",
+    "store_entry",
+]

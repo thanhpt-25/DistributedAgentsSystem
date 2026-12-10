@@ -59,12 +59,15 @@ async def everything(store: StateStore) -> dict:
     """Every key in Redis with its content (to assert that nothing changed).
 
     Rate-limit buckets are left out: every authenticated Gateway call takes a token
-    (Phase 4 Req 2.1), so a rejected call still changes its caller's bucket.
+    (Phase 4 Req 2.1), so a rejected call still changes its caller's bucket. So are the Audit_Stream and its tenant
+    twins (Console v2 Phase D1): a refused admin change is itself recorded (das-config-store Req 1.2).
     """
     r = store.client
     out = {}
     for k in sorted(await r.keys("*")):
         if k.startswith("das:client:") and k.endswith(":bucket"):
+            continue
+        if k == keys.AUDIT or (k.startswith("das:tenant:") and k.endswith(":audit")):
             continue
         t = await r.type(k)
         if t == "hash":

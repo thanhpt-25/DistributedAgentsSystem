@@ -119,12 +119,26 @@ test('replays a dead letter, which then leaves the pending queue', async ({ page
   await expect(page.getByText('No dead letters match. That is good news.')).toBeVisible()
 })
 
+test('the Audit log shows the replay, and filters it out by action', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Dead letters' }).click()
+  await page.getByRole('row', { name: /retries_exhausted/ }).getByRole('button', { name: 'Replay' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Replay' }).click()
+  await expect(page.getByText('Replayed: job j1, attempt 4')).toBeVisible()
+  await page.getByRole('link', { name: 'Audit log' }).click()
+  await expect(page.getByRole('row', { name: /dlq\/\{dead_letter_id\}\/replay/ })).toBeVisible()
+  await page.getByLabel('Action').fill('drain')
+  await expect(page.getByText('No admin call matches these filters.')).toBeVisible()
+  await expect(page).toHaveURL(/action=drain/)
+})
+
 test('keeps a read-only key out of the admin pages', async ({ page }) => {
   await signIn(page, READER)
   await expect(page.getByRole('link', { name: 'Dead letters' })).toHaveCount(0)
   await page.goto('/#/dlq')
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible() // redirected, not shown an error
   await expect(page.getByRole('link', { name: 'Live feed', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Audit log' })).toHaveCount(0)
   await page.goto('/#/capabilities')
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 })

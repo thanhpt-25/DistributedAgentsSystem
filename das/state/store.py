@@ -696,6 +696,32 @@ class StateStore:
         raw = await self._r.zrevrange(keys.agent_jobs(agent_id), 0, max(0, limit - 1))
         return [_s(v) for v in raw]
 
+    async def append_audit(self, entry: Mapping[str, Any], *, retention_days: int) -> str:
+        """Store one Audit_Entry in the Audit_Stream and its tenant twin (das-config-store Req 1.2-1.4).
+
+        Null fields are left out; ``operator`` is stored as ``"1"``/``"0"``. Both streams drop entries older than
+        ``retention_days`` (by Redis ``TIME``). Returns the global entry's stream id.
+        """
+        fields: list[str] = []
+        for name, value in entry.items():
+            if value is None:
+                continue
+            if isinstance(value, bool):
+                value = "1" if value else "0"
+            fields.extend((name, str(value)))
+        tenant = entry.get("tenant")
+        keys_ = [keys.audit()] + ([keys.tenant_audit(str(tenant))] if tenant else [])
+        reply = await self._run("append_audit", keys_, [int(retention_days) * 86_400_000, *fields])
+        return _s(reply[1])
+
+    async def stream_page(
+        self, stream: str, upper: str, lower: str, count: int
+    ) -> list[tuple[str, dict[str, str]]]:
+        """Up to ``count`` entries of ``stream`` from ``upper`` down to ``lower``, newest first (``XREVRANGE``; a
+        bound may be exclusive with a leading ``(``). The Audit log's scan (das-config-store Req 2)."""
+        entries = await self._r.xrevrange(stream, upper, lower, count=count)
+        return [(_s(event_id), {_s(k): _s(v) for k, v in fields.items()}) for event_id, fields in entries]
+
     async def claimable_request_ids(self, limit: int = 100) -> list[str]:
         """Pending Requests plus Requests whose lease expiry has passed (for ClaimLoop)."""
         now = await self.server_time()

@@ -32,6 +32,7 @@ SCRIPT_NAMES: Final = (
     "claim_webhook",
     "complete_webhook",
     "stream_acquire",
+    "append_audit",
 )
 
 
