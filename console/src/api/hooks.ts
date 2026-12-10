@@ -6,8 +6,9 @@ import { useToast } from '../ui/Providers'
 import { api, errorMessage, fetchHealth, type Query } from './client'
 import { followEvents, followStream, type StreamState } from './events'
 import { appendCapped, LIVE_MAX, toLiveEvent } from '../lib/live'
+import type { AuditFilters } from '../lib/audit'
 import type {
-  Agent, AgentDetail, AgentJobs, Capability, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
+  Agent, AgentDetail, AgentJobs, AuditPage, Capability, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
 } from './types'
 
 const POLL_MS = 5_000
@@ -329,5 +330,35 @@ export function useUsage(range: { from: string; to: string }) {
       return 'tenants' in r ? r.tenants : [r]
     },
     refetchInterval: USAGE_POLL_MS,
+  })
+}
+
+// ---- audit (Console v2 Phase D1)
+
+const AUDIT_PAGE = 50
+
+/** The Audit log, newest first; an Operator sees the tenant picked in the sidebar, or every tenant. */
+export function useAudit(filters: AuditFilters) {
+  const tenant = useTenantQuery()
+  return useInfiniteQuery({
+    queryKey: ['audit', filters, tenant],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      api<AuditPage>('/v1/admin/audit', {
+        signal,
+        query: {
+          action: filters.action || undefined,
+          status: filters.status || undefined,
+          fingerprint: filters.fingerprint || undefined,
+          target: filters.target || undefined,
+          since: toIso(filters.since),
+          until: toIso(filters.until),
+          limit: AUDIT_PAGE,
+          cursor: pageParam,
+          ...tenant,
+        },
+      }),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    refetchInterval: POLL_MS,
   })
 }

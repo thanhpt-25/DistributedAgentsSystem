@@ -31,6 +31,7 @@ Sign in with an API key. The console probes what the key may do and shows only t
 | Live feed (admin) | every Request's events as they happen, filtered by event, capability, state or text, pausable; keeps the newest 2,000 | `/v1/admin/events` (SSE) |
 | Dead letters | inspect, replay, discard | `/v1/admin/dlq` |
 | Usage & cost | per-day charts, per-tenant and per-model tables, CSV export | `/v1/usage`, `/v1/admin/usage` |
+| Audit log (admin) | stored admin changes and refused admin calls: who (key fingerprint, Operator or not), what, target, status; filters in the URL, load more | `/v1/admin/audit` |
 
 ### How the agents worked together (Request detail tabs)
 
@@ -83,14 +84,14 @@ npm test                # Vitest: the pure logic, and every page in jsdom agains
 npm run test:coverage   # the same, with a coverage floor (statements and lines 85%, functions 80%, branches 70%)
 npm run build           # typecheck + production bundle in dist/
 npm run e2e:install     # once: the Chromium that Playwright drives
-npm run e2e             # twelve browser flows against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
+npm run e2e             # fourteen browser flows against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
 uv run pytest tests/unit/test_console_static.py   # API paths exist in ROUTE_SCOPES, pins, Dockerfile, nginx
 ```
 
 The component tests (`src/**/*.test.tsx`) render a page inside the app's real providers and answer `fetch` from a table of
 routes (`src/test/gateway.tsx`); an unlisted call answers 404. The browser tests (`e2e/`) cover the critical flows end to end:
-sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, a read-only key, a Gateway
+sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, the Audit log, a read-only key, a Gateway
 outage during a reload, and the colour mode.
 
-Not covered, because the Gateway has no endpoint for it: audit entries (they are log lines), Redis or RabbitMQ internals, and
-editing configuration. Use the observability stack (Grafana, Prometheus, Jaeger; linked in the sidebar) for metric history.
+Not covered, because the Gateway has no endpoint for it yet: Redis or RabbitMQ internals, and editing configuration
+(Phase D2 to D4). Use the observability stack (Grafana, Prometheus, Jaeger; linked in the sidebar) for metric history.

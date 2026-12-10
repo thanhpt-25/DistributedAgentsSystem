@@ -25,6 +25,7 @@ function freshState() {
       { request_id: 'r-done', status: 'Completed', created_at: ago(30), finished_at: ago(29) },
       { request_id: 'r-run', status: 'Running', created_at: ago(2), finished_at: null },
     ],
+    audit: [],
     dlq: [{
       dead_letter_id: DLQ_ID, reason: 'retries_exhausted', status: 'Pending', request_id: 'r-done', job_id: 'j1', attempt: 3,
       capabilities: ['research'], last_error: 'LLM timeout after 30s', dead_lettered_at: ago(5), status_changed_at: null, discarded_at: null,
@@ -144,6 +145,13 @@ const agentJobs = (id) => ({
   jobs: [{ request_id: 'r-done', tenant: 'default', job_id: 'j1', attempt: 1, status: 'Succeeded', duration_ms: 40, total_tokens: 15, capabilities: ['research'], error: null, at: ago(29) }],
 })
 
+// The Audit log (Console v2 Phase D1): admin changes are recorded newest first, as the Gateway's Audit_Stream does.
+let auditSeq = 0
+function recordAudit(action, target, status) {
+  auditSeq += 1
+  state.audit.unshift({ id: `${Date.now()}-${auditSeq}`, at: ago(0), action, target, http_status: status, error_code: null, key_fingerprint: 'fp-root', tenant: 'default', operator: true })
+}
+
 async function api(req, res, url) {
   const role = ROLES[req.headers['x-api-key']]
   if (!role) return send(res, 401, { error: 'unauthorized' })
@@ -163,6 +171,10 @@ async function api(req, res, url) {
     if (path === '/v1/admin/capabilities') return send(res, 200, { capabilities: capabilityCatalog() })
     if (path === '/v1/admin/metrics') return send(res, 503, { error: 'metrics_unavailable' })
     if (path === '/v1/admin/events') return streamLive(req, res)
+    if (path === '/v1/admin/audit') {
+      const action = q.get('action')
+      return send(res, 200, { items: state.audit.filter((e) => !action || e.action.includes(action)), next_cursor: null })
+    }
     if (path === '/v1/requests') {
       const wanted = q.get('status')?.split(',')
       const items = state.requests.filter((r) => !wanted || wanted.includes(r.status)).map(listItem)
@@ -205,12 +217,14 @@ async function api(req, res, url) {
       const found = state.agents.find((a) => a.agent_id === m[1])
       if (!found) return send(res, 404, { error: 'not_found' })
       found.status = m[2] === 'drain' ? 'Draining' : 'Available'
+      recordAudit(`POST /v1/admin/agents/{agent_id}/${m[2]}`, found.agent_id, 202)
       return send(res, 202, { agent_id: found.agent_id, status: found.status })
     }
     if ((m = match(/^\/v1\/admin\/dlq\/([^/]+)\/(replay|discard)$/))) {
       const record = state.dlq.find((d) => d.dead_letter_id === m[1])
       if (!record) return send(res, 404, { error: 'not_found' })
       record.status = m[2] === 'replay' ? 'Replayed' : 'Discarded'
+      recordAudit(`POST /v1/admin/dlq/{dead_letter_id}/${m[2]}`, record.dead_letter_id, m[2] === 'replay' ? 202 : 200)
       return send(res, m[2] === 'replay' ? 202 : 200, { dead_letter_id: record.dead_letter_id, request_id: record.request_id, job_id: record.job_id, attempt: 4, status: record.status })
     }
   }

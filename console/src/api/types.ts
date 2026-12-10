@@ -252,3 +252,21 @@ export interface Capabilities {
   admin: boolean
   tenants: string[]
 }
+
+/** One stored Admin_API call (GET /v1/admin/audit, Console v2 Phase D1). */
+export interface AuditEntry {
+  id: string
+  at: string
+  action: string
+  target: string | null
+  http_status: number
+  error_code: string | null
+  key_fingerprint: string | null
+  tenant: string | null
+  operator: boolean | null
+}
+
+export interface AuditPage {
+  items: AuditEntry[]
+  next_cursor: string | null
+}

@@ -74,6 +74,7 @@ export const OPERATOR: Record<string, Route> = {
   'GET /v1/admin/dlq': { items: [] },
   'GET /v1/admin/capabilities': { capabilities: [] },
   'GET /v1/admin/events': () => sse([]),
+  'GET /v1/admin/audit': { items: [], next_cursor: null },
   'GET /healthz': { overall: 'healthy' },
 }
 

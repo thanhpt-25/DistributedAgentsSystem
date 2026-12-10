@@ -280,6 +280,20 @@ def agent_jobs(agent_id: str) -> str:
     return f"{PREFIX}:agentjobs:{agent_id}"
 
 
+#: Audit_Stream (Console v2 Phase D1, das-config-store Req 1): stored Audit_Entries of every Admin_API change and
+#: refused admin call, trimmed by age in ``append_audit.lua``. Each tenant has a twin.
+AUDIT: Final = f"{PREFIX}:audit"
+
+
+def audit() -> str:
+    return AUDIT
+
+
+def tenant_audit(tenant: str) -> str:
+    """Twin of :data:`AUDIT` for one tenant (das-config-store Req 1.2)."""
+    return f"{PREFIX}:tenant:{tenant}:audit"
+
+
 def tenant_twin(global_key: str, tenant: str) -> str:
     """The tenant's twin of a global Request or DLQ index key; ``ValueError`` for a key that has none.
 

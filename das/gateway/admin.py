@@ -41,7 +41,7 @@ from pydantic import SecretStr
 
 from das.codec import AgentControlPayload, AgentControlReplyMessage, new_message
 from das.config.schema import CAPABILITY_PATTERN, TENANT_ID_PATTERN, ClientLimitsConfig, TenantConfig
-from das.gateway.audit import ADMIN_PREFIX, AuditMiddleware
+from das.gateway.audit import ADMIN_PREFIX, AuditMiddleware, AuditSink
 from das.gateway.auth import admin_key_auth, can_administer
 from das.gateway.authz import authorize_route
 from das.gateway.cursor_key import CursorKeyProvider
@@ -126,16 +126,18 @@ def install_admin(
     app: FastAPI,
     router: APIRouter,
     now: Callable[[], datetime] | None = None,
+    sink: AuditSink | None = None,
 ) -> None:
     """Include the admin router and wrap the app with :class:`AuditMiddleware`.
 
-    Register every admin endpoint on ``router`` before calling this.
+    Register every admin endpoint on ``router`` before calling this. ``sink`` stores Audit_Entries in the
+    Audit_Stream (das-config-store Req 1.2).
     """
     app.include_router(router)
-    if now is None:
-        app.add_middleware(AuditMiddleware, prefix=ADMIN_PREFIX)
-    else:
-        app.add_middleware(AuditMiddleware, prefix=ADMIN_PREFIX, now=now)
+    options: dict[str, Any] = {"prefix": ADMIN_PREFIX, "sink": sink}
+    if now is not None:
+        options["now"] = now
+    app.add_middleware(AuditMiddleware, **options)
 
 
 # --------------------------------------------------------------------------- query

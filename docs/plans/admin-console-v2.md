@@ -498,6 +498,12 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   dụng nóng, `das config import/export`, endpoint config + schema + history.
 - D3: tenant và key trong Redis, Gateway tra hash, thu hồi nhanh, xoay key; giữ tương thích với key trong env.
 - D4: UI Configuration (form từ schema, diff, history, rollback), Tenants & keys, Audit; oauth2-proxy tùy chọn.
+- Quyết định 2026-12-10: Q9, Q10, Q11 theo đề xuất (tenant admin tạo/thu hồi key trong tenant mình, settings chỉ
+  operator sửa; env > Redis > file > default; 100 version mỗi scope, audit 90 ngày). Spec ở
+  `.kiro/specs/das-config-store/`.
+- Trạng thái D1 (branch `feat/phase-d1-audit`): `AuditMiddleware` ghi thay đổi admin và lời gọi bị từ chối vào
+  `das:audit` + twin theo tenant qua `append_audit.lua` (cắt theo tuổi, `gateway.audit_retention_days`), endpoint
+  `GET /v1/admin/audit`, trang Audit log trên console. Trang Audit đã có nên D4 chỉ còn Configuration và Tenants & keys.
 - Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
   hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
   key và tenant; review bảo mật.

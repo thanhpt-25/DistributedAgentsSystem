@@ -40,6 +40,7 @@ from das.observability.logging import configure_logging
 from das.ops.keys import classify_key
 from das.registry import AgentRegistry
 from das.state import StateStore
+from das.state.keys import AUDIT
 from tests.fakes.memory_transport import MemoryBroker, MemoryTransport
 
 # Header-safe printable ASCII without whitespace (h11 strips surrounding whitespace).
@@ -113,6 +114,8 @@ def scenarios(draw: st.DrawFn) -> Scenario:
 async def _dump(r: FakeRedis) -> dict[str, tuple[str, Any, bool]]:
     out: dict[str, tuple[str, Any, bool]] = {}
     for key in sorted(await r.keys("*")):
+        if key == AUDIT or key.endswith(":audit"):  # a refused call is itself recorded (das-config-store Req 1.2)
+            continue
         kind = await r.type(key)
         if kind == "string":
             val: Any = await r.get(key)
@@ -180,6 +183,7 @@ async def _run(sc: Scenario) -> None:
                 key, auth_status, auth_error = _expected(sc, call)
                 headers = {} if key is None else {call.header_name: key}
                 before = await _dump(redis)
+                stored_before = await redis.xlen(AUDIT)
                 wire_before = len(broker.wire)
                 audits_before = len(_audits(out))
 
@@ -193,6 +197,7 @@ async def _run(sc: Scenario) -> None:
                         expected_body["scope"] = "admin" if "/dlq" in path_t else "operator"
                     assert resp.json() == expected_body
                     assert await _dump(redis) == before
+                    assert await redis.xlen(AUDIT) == stored_before + 1  # the refusal is stored (Phase D1)
                     assert len(broker.wire) == wire_before
                 else:
                     # Reached the handler: never an authorization rejection.

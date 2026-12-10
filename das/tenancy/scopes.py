@@ -86,6 +86,7 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("POST", "/v1/admin/dlq/{dead_letter_id}/replay"): Scope.ADMIN,
     ("POST", "/v1/admin/dlq/{dead_letter_id}/discard"): Scope.ADMIN,
     ("GET", "/v1/admin/events"): Scope.ADMIN,  # Console v2 Phase B Live feed: own tenant; an Operator any or all
+    ("GET", "/v1/admin/audit"): Scope.ADMIN,  # Console v2 Phase D1 Audit log: own tenant; an Operator any or all
     # operator: the platform
     ("POST", "/v1/admin/agents/{agent_id}/drain"): OPERATOR,
     ("POST", "/v1/admin/agents/{agent_id}/undrain"): OPERATOR,

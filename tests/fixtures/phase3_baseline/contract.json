@@ -331,6 +331,13 @@
       "GatewayConfig": {
         "additionalProperties": false,
         "properties": {
+          "audit_retention_days": {
+            "default": 90,
+            "maximum": 3650,
+            "minimum": 1,
+            "title": "Audit Retention Days",
+            "type": "integer"
+          },
           "cursor_secret": {
             "anyOf": [
               {
@@ -2054,6 +2061,7 @@
     "DAS__EVENTS__KEEPALIVE",
     "DAS__EVENTS__MAX_CONNECTIONS",
     "DAS__EVENTS__MAX_LEN",
+    "DAS__GATEWAY__AUDIT_RETENTION_DAYS",
     "DAS__GATEWAY__CURSOR_SECRET",
     "DAS__GATEWAY__PROMETHEUS_URL",
     "DAS__GRPC__ADVERTISE_HOST",
@@ -3321,6 +3329,10 @@
       [
         "POST",
         "/v1/admin/agents/{agent_id}/undrain"
+      ],
+      [
+        "GET",
+        "/v1/admin/audit"
       ],
       [
         "GET",
