@@ -1,0 +1,384 @@
+// How the agents of one Request worked together (plan Phase A, CM-1..4): the plan DAG, a swimlane of attempts and the
+// messages between the Manager and its Workers, with an inspector for the selected Job. Loaded lazily by RequestDetail
+// so the other pages do not carry it. Everything comes from `GET /v1/requests/{id}?detail=true`; live updates come
+// from the Request's event stream, which refreshes that query.
+import { CButton, CButtonGroup, CCol, CRow } from '@coreui/react'
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { JobState, RequestView } from '../../api/types'
+import {
+  MANAGER_LANE, attemptBars, buildFlow, buildMessages, buildTimeline, type Bar, type FlowNode, type Message,
+} from '../../lib/flow'
+import { num } from '../../lib/format'
+import { Section, StatusBadge } from '../../ui/parts'
+import { useToast } from '../../ui/Providers'
+
+export type CommTab = 'flow' | 'timeline' | 'messages'
+
+const took = (ms: number): string => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s`)
+const clock = (at: number): string => (Number.isFinite(at) ? new Date(at).toLocaleTimeString() : '–')
+
+/** Enter or Space on a focusable SVG shape acts like a click. */
+const activate = (fn: () => void) => (e: KeyboardEvent) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    fn()
+  }
+}
+
+const stateClass = (s: JobState): string => `st-${s}`
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const toast = useToast()
+  return (
+    <CButton
+      size="sm"
+      color="secondary"
+      variant="ghost"
+      aria-label={label}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text)
+          toast.info('Copied')
+        } catch {
+          toast.error('Copy blocked by the browser')
+        }
+      }}
+    >
+      Copy
+    </CButton>
+  )
+}
+
+// ---- Flow (DAG)
+
+const NODE_W = 172
+const NODE_H = 62
+const COL_GAP = 72
+const ROW_GAP = 22
+const PAD = 16
+
+const nodeX = (layer: number) => PAD + layer * (NODE_W + COL_GAP)
+const nodeY = (row: number) => PAD + row * (NODE_H + ROW_GAP)
+
+function DagNode({ n, selected, onSelect, x, y }: { n: FlowNode; selected: boolean; onSelect: (id: string) => void; x: number; y: number }) {
+  const label = `Job ${n.id}, ${n.state}${n.capabilities.length ? `, ${n.capabilities.join(' ')}` : ''}${n.workerId ? `, worker ${n.workerId}` : ''}`
+  return (
+    <g
+      className={`flow-node ${stateClass(n.state)}${selected ? ' selected' : ''}${n.current ? '' : ' replaced'}`}
+      transform={`translate(${x},${y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      aria-pressed={selected}
+      onClick={() => onSelect(n.id)}
+      onKeyDown={activate(() => onSelect(n.id))}
+    >
+      <rect width={NODE_W} height={NODE_H} rx={8} />
+      <text x={10} y={20} className="flow-id">{n.id}</text>
+      <text x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
+      <text x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
+      <text x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
+    </g>
+  )
+}
+
+export function FlowView({ view, selected, onSelect }: { view: RequestView; selected: string | null; onSelect: (id: string) => void }) {
+  const flow = useMemo(() => buildFlow(view), [view])
+  if (flow.nodes.length === 0 && flow.replaced.length === 0) return <p className="text-body-secondary mb-0">Not planned yet.</p>
+  const pos = new Map(flow.nodes.map((n) => [n.id, { x: nodeX(n.layer), y: nodeY(n.row) }]))
+  const finalX = nodeX(flow.layers)
+  const showFinal = view.status === 'Completed' && flow.nodes.length > 0
+  const sinks = flow.nodes.filter((n) => !flow.nodes.some((o) => o.dependsOn.includes(n.id)))
+  const width = PAD * 2 + (flow.layers + (showFinal ? 1 : 0)) * (NODE_W + COL_GAP) - COL_GAP
+  const height = PAD * 2 + Math.max(1, flow.rows) * (NODE_H + ROW_GAP) - ROW_GAP
+  const edge = (x1: number, y1: number, x2: number, y2: number) => {
+    const mid = (x1 + x2) / 2
+    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`
+  }
+  return (
+    <div className="d-grid gap-3">
+      <div className="flow-scroll">
+        <svg className="flow-svg" width={width} height={height} role="group" aria-label="Plan graph">
+          <defs>
+            <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" className="flow-arrowhead" />
+            </marker>
+          </defs>
+          {flow.edges.map((e) => {
+            const a = pos.get(e.from)
+            const b = pos.get(e.to)
+            if (!a || !b) return null
+            const hot = selected === e.from || selected === e.to
+            return <path key={`${e.from}>${e.to}`} className={`flow-edge${hot ? ' hot' : ''}`} d={edge(a.x + NODE_W, a.y + NODE_H / 2, b.x, b.y + NODE_H / 2)} markerEnd="url(#flow-arrow)" />
+          })}
+          {showFinal && sinks.map((s) => {
+            const a = pos.get(s.id)
+            return a ? <path key={`${s.id}>final`} className="flow-edge" d={edge(a.x + NODE_W, a.y + NODE_H / 2, finalX, PAD + NODE_H / 2)} markerEnd="url(#flow-arrow)" /> : null
+          })}
+          {flow.nodes.map((n) => {
+            const p = pos.get(n.id)
+            return p ? <DagNode key={n.id} n={n} x={p.x} y={p.y} selected={selected === n.id} onSelect={onSelect} /> : null
+          })}
+          {showFinal && (
+            <g className="flow-node flow-final" transform={`translate(${finalX},${PAD})`}>
+              <rect width={NODE_W} height={NODE_H} rx={8} />
+              <text x={10} y={20} className="flow-id">Final answer</text>
+              <text x={10} y={40} className="flow-meta">Summarizer (Manager)</text>
+            </g>
+          )}
+        </svg>
+      </div>
+      <ReplacedStrip nodes={flow.replaced} selected={selected} onSelect={onSelect} />
+      <Legend />
+    </div>
+  )
+}
+
+/** Jobs a replan replaced: no plan entry is left for them, so they sit in a row of their own. */
+function ReplacedStrip({ nodes, selected, onSelect }: { nodes: FlowNode[]; selected: string | null; onSelect: (id: string) => void }) {
+  if (nodes.length === 0) return null
+  return (
+    <div>
+      <div className="eyebrow mb-2">Replaced by a replan ({nodes.length})</div>
+      <div className="flow-scroll">
+        <svg className="flow-svg" width={PAD * 2 + nodes.length * (NODE_W + 16) - 16} height={NODE_H + PAD * 2} role="group" aria-label="Jobs replaced by a replan">
+          {nodes.map((n, i) => <DagNode key={n.id} n={n} x={PAD + i * (NODE_W + 16)} y={PAD} selected={selected === n.id} onSelect={onSelect} />)}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+function Legend() {
+  const states: JobState[] = ['Waiting', 'Ready', 'Dispatched', 'Succeeded', 'Failed', 'TimedOut', 'Skipped', 'Cancelled']
+  return (
+    <div className="flow-legend small text-body-secondary d-flex flex-wrap gap-3" aria-hidden="true">
+      {states.map((s) => <span key={s} className={stateClass(s)}><i />{s}</span>)}
+      <span>⟳n = attempt n</span>
+    </div>
+  )
+}
+
+// ---- Timeline (swimlane)
+
+const LANE_H = 34
+const LABEL_W = 132
+const BASE_W = 760
+const AXIS_H = 22
+const ZOOMS = [0.5, 1, 2, 4, 8]
+
+/** `now` is when the view was fetched: a running attempt's bar ends there, and grows at each refresh. */
+export function TimelineView({ view, selected, onSelect, now }: { view: RequestView; selected: string | null; onSelect: (id: string) => void; now: number }) {
+  const tl = useMemo(() => buildTimeline(view, now), [view, now])
+  const [zoom, setZoom] = useState(1)
+  if (tl.bars.length === 0 && tl.markers.length === 0) return <p className="text-body-secondary mb-0">Nothing has run yet.</p>
+  const span = tl.end - tl.start
+  const plotW = BASE_W * ZOOMS[zoom]
+  const x = (t: number) => LABEL_W + ((t - tl.start) / span) * plotW
+  const width = LABEL_W + plotW + PAD
+  const height = AXIS_H + tl.lanes.length * LANE_H + 4
+  const laneY = (lane: string) => AXIS_H + tl.lanes.indexOf(lane) * LANE_H
+  const ticks = Array.from({ length: 6 }, (_, i) => tl.start + (span * i) / 5)
+  return (
+    <div className="d-grid gap-2">
+      <div className="d-flex align-items-center gap-2">
+        <CButtonGroup size="sm" role="group" aria-label="Zoom">
+          <CButton color="secondary" variant="outline" disabled={zoom === 0} onClick={() => setZoom((z) => z - 1)} aria-label="Zoom out">−</CButton>
+          <CButton color="secondary" variant="outline" onClick={() => setZoom(1)} aria-label="Reset zoom">{ZOOMS[zoom]}×</CButton>
+          <CButton color="secondary" variant="outline" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom((z) => z + 1)} aria-label="Zoom in">+</CButton>
+        </CButtonGroup>
+        <span className="small text-body-secondary">Total {took(span)} · scroll sideways to pan · a lighter bar is an attempt waiting for a Worker</span>
+      </div>
+      <div className="flow-scroll">
+        <svg className="tl-svg" width={width} height={height} role="group" aria-label="Timeline by agent">
+          {ticks.map((t) => (
+            <g key={t}>
+              <line className="tl-grid" x1={x(t)} x2={x(t)} y1={AXIS_H - 4} y2={height} />
+              <text className="tl-tick" x={x(t)} y={12} textAnchor="middle">{took(t - tl.start)}</text>
+            </g>
+          ))}
+          {tl.lanes.map((lane, i) => (
+            <g key={lane}>
+              {i % 2 === 1 && <rect className="tl-band" x={0} y={laneY(lane)} width={width} height={LANE_H} />}
+              <text className="tl-lane" x={8} y={laneY(lane) + LANE_H / 2 + 4}>{lane}</text>
+            </g>
+          ))}
+          {tl.markers.map((m) => (
+            <g key={`${m.label}-${m.at}`} className={`tl-marker tone-${m.tone}`}>
+              <line x1={x(m.at)} x2={x(m.at)} y1={laneY(MANAGER_LANE) + 4} y2={height} />
+              <rect x={x(m.at) - 3} y={laneY(MANAGER_LANE) + 9} width={6} height={16} rx={2} />
+              <text x={x(m.at) + 6} y={laneY(MANAGER_LANE) + 22}>{m.label}</text>
+            </g>
+          ))}
+          {tl.bars.map((b) => <TimelineBar key={`${b.jobId}#${b.attempt}`} b={b} x={x} y={laneY(b.lane)} now={now} selected={selected === b.jobId} onSelect={onSelect} />)}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+function TimelineBar({ b, x, y, now, selected, onSelect }: { b: Bar; x: (t: number) => number; y: number; now: number; selected: boolean; onSelect: (id: string) => void }) {
+  const end = b.end ?? now
+  const x1 = x(b.start)
+  const x2 = Math.max(x(end), x1 + 4)
+  const xd = b.dispatchedAt !== null ? Math.min(x(b.dispatchedAt), x2) : x1
+  const label = `Job ${b.jobId} attempt ${b.attempt} on ${b.lane}: ${b.end === null ? 'still running' : b.outcome}, ${took(end - b.start)}`
+  return (
+    <g
+      className={`tl-bar ${stateClass(b.end === null ? 'Dispatched' : b.outcome)}${selected ? ' selected' : ''}`}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      aria-pressed={selected}
+      onClick={() => onSelect(b.jobId)}
+      onKeyDown={activate(() => onSelect(b.jobId))}
+    >
+      <title>{label}</title>
+      {xd > x1 && <rect className="tl-wait" x={x1} y={y + 7} width={xd - x1} height={LANE_H - 14} rx={3} />}
+      <rect x={xd} y={y + 6} width={Math.max(4, x2 - xd)} height={LANE_H - 12} rx={3} />
+      <text x={xd + 5} y={y + LANE_H / 2 + 4}>{b.jobId}{b.attempt > 1 ? ` ⟳${b.attempt}` : ''}</text>
+    </g>
+  )
+}
+
+// ---- Messages
+
+const preview = (s: string, n = 280) => (s.length > n ? `${s.slice(0, n)}…` : s)
+
+function MessageItem({ m, selected, onSelect }: { m: Message; selected: boolean; onSelect: (id: string) => void }) {
+  const fromManager = m.kind === 'dispatch'
+  const who = fromManager ? `Manager → ${m.to}` : `${m.from} → Manager`
+  let body: ReactNode
+  if (m.kind === 'dispatch') {
+    const deps = m.job.depends_on
+    body = (
+      <>
+        <div className="small text-body-secondary mb-1">
+          {m.job.capabilities.join(', ')}{deps.length ? ` · reads the output of ${deps.join(', ')}` : ''}
+        </div>
+        <div className="msg-text">{preview(m.job.instruction)}</div>
+      </>
+    )
+  } else if (m.kind === 'result') {
+    body = (
+      <>
+        <div className="small text-body-secondary mb-1">
+          <StatusBadge status={m.result.status} /> {num(m.result.usage.input_tokens)} in / {num(m.result.usage.output_tokens)} out · {took(m.result.duration_ms)}
+        </div>
+        <div className="msg-text">{preview(m.result.content || m.result.error || '(empty)')}</div>
+      </>
+    )
+  } else {
+    body = <div className="msg-text text-danger">{m.error}</div>
+  }
+  return (
+    <li className={`msg ${fromManager ? 'msg-out' : 'msg-in'}${selected ? ' selected' : ''}`}>
+      <button type="button" className="msg-button" onClick={() => onSelect(m.jobId)} aria-pressed={selected}>
+        <div className="d-flex flex-wrap gap-2 align-items-baseline mb-1">
+          <b>{who}</b>
+          <span className="mono small">{m.jobId}{m.attempt > 1 ? ` · attempt ${m.attempt}` : ''}</span>
+          <span className="small text-body-secondary ms-auto">{clock(m.at)}</span>
+        </div>
+        {body}
+      </button>
+    </li>
+  )
+}
+
+export function MessagesView({ view, selected, onSelect }: { view: RequestView; selected: string | null; onSelect: (id: string) => void }) {
+  const messages = useMemo(() => buildMessages(view), [view])
+  if (messages.length === 0) return <p className="text-body-secondary mb-0">No messages yet.</p>
+  return (
+    <ol className="msg-list" aria-label="Messages between agents">
+      {messages.map((m, i) => <MessageItem key={`${m.kind}-${m.jobId}-${m.attempt}-${i}`} m={m} selected={selected === m.jobId} onSelect={onSelect} />)}
+    </ol>
+  )
+}
+
+// ---- Inspector
+
+function AttemptList({ attempts, now }: { attempts: Bar[]; now: number }) {
+  if (attempts.length === 0) return null
+  return (
+    <div>
+      <div className="eyebrow mb-1">Attempts</div>
+      <ul className="list-unstyled small mb-0">
+        {attempts.map((a) => (
+          <li key={a.attempt}>#{a.attempt} · {a.lane} · {a.end === null ? 'running' : a.outcome} · {took((a.end ?? now) - a.start)}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function Inspector({ view, jobId, onSelect, now }: { view: RequestView; jobId: string | null; onSelect: (id: string) => void; now: number }) {
+  const bars = useMemo(() => attemptBars(view.transitions), [view.transitions])
+  if (!jobId) return <p className="text-body-secondary small mb-0">Select a Job in the graph, the timeline or the messages to see what it was asked and what it answered.</p>
+  const job = view.jobs.find((j) => j.job_id === jobId)
+  const attempts = bars.filter((b) => b.jobId === jobId)
+  const readers = view.jobs.filter((j) => j.depends_on?.includes(jobId)).map((j) => j.job_id)
+  const link = (id: string) => (
+    <button key={id} type="button" className="id-button me-2" style={{ cursor: 'pointer' }} onClick={() => onSelect(id)}>{id}</button>
+  )
+  const res = job?.result ?? null
+  const failure = res?.error ?? job?.reason ?? null
+  return (
+    <div className="d-grid gap-3 inspector">
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        <span className="mono fw-semibold">{jobId}</span>
+        {job ? <StatusBadge status={job.state} /> : <StatusBadge status="replaced" tone="secondary" />}
+      </div>
+      {!job && <p className="small text-body-secondary mb-0">A replan replaced this Job. The Gateway keeps only its transitions, not what it was asked or answered.</p>}
+      {job && (
+        <dl className="row mb-0 small">
+          <dt className="col-5 fw-normal text-body-secondary">Capabilities</dt><dd className="col-7">{job.capabilities.join(', ') || '–'}</dd>
+          <dt className="col-5 fw-normal text-body-secondary">Worker</dt><dd className="col-7 text-break">{job.worker_id ?? '–'}</dd>
+          <dt className="col-5 fw-normal text-body-secondary">Attempt</dt><dd className="col-7">{num(job.attempt)}</dd>
+          <dt className="col-5 fw-normal text-body-secondary">Reads from</dt><dd className="col-7">{job.depends_on.length ? job.depends_on.map(link) : '–'}</dd>
+          <dt className="col-5 fw-normal text-body-secondary">Read by</dt><dd className="col-7">{readers.length ? readers.map(link) : '–'}</dd>
+          {res && <><dt className="col-5 fw-normal text-body-secondary">Tokens</dt><dd className="col-7">{num(res.usage.input_tokens)} in / {num(res.usage.output_tokens)} out</dd></>}
+          {res && <><dt className="col-5 fw-normal text-body-secondary">Took</dt><dd className="col-7">{took(res.duration_ms)}</dd></>}
+        </dl>
+      )}
+      <AttemptList attempts={attempts} now={now} />
+      {job && (
+        <div>
+          <div className="d-flex align-items-center"><div className="eyebrow me-auto">Instruction (Manager → Worker)</div><CopyButton text={job.instruction} label="Copy instruction" /></div>
+          <pre className="block">{job.instruction}</pre>
+        </div>
+      )}
+      {res && (
+        <div>
+          <div className="d-flex align-items-center"><div className="eyebrow me-auto">Result, attempt {res.attempt} ({res.status})</div><CopyButton text={res.content} label="Copy result" /></div>
+          <pre className="block">{res.content || '(empty)'}</pre>
+        </div>
+      )}
+      {job && !res && <div className="small text-body-secondary">No result yet.</div>}
+      {failure && <div className="small text-danger">{failure}</div>}
+    </div>
+  )
+}
+
+// ---- the tabs' body
+
+export default function Communication({ view, tab, selected, onSelect, now }: { view: RequestView; tab: CommTab; selected: string | null; onSelect: (id: string) => void; now: number }) {
+  const title = tab === 'flow' ? 'Plan graph' : tab === 'timeline' ? 'Timeline' : 'Messages'
+  return (
+    <CRow className="g-3">
+      <CCol xl={8}>
+        <Section title={title}>
+          {tab === 'flow' && <FlowView view={view} selected={selected} onSelect={onSelect} />}
+          {tab === 'timeline' && <TimelineView view={view} selected={selected} onSelect={onSelect} now={now} />}
+          {tab === 'messages' && <MessagesView view={view} selected={selected} onSelect={onSelect} />}
+        </Section>
+      </CCol>
+      <CCol xl={4}>
+        <div className="inspector-sticky">
+          <Section title="Inspector">
+            <Inspector view={view} jobId={selected} onSelect={onSelect} now={now} />
+          </Section>
+        </div>
+      </CCol>
+    </CRow>
+  )
+}

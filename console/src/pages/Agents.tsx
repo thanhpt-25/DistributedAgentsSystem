@@ -32,6 +32,14 @@ function ControlModal({ control, onClose }: { control: Control; onClose: () => v
         <p className="mb-0">
           {drain ? `${agent.role} ${agent.agent_id} stops taking new work and finishes what it holds.` : `${agent.role} ${agent.agent_id} takes new work again.`}
         </p>
+        {drain && (
+          <p className="mb-0 small text-body-secondary">
+            {agent.in_flight > 0
+              ? `It holds ${agent.in_flight} Job${agent.in_flight === 1 ? '' : 's'} now; it shows as drained once they finish.`
+              : 'It holds no Job now, so it is drained at once.'}
+            {agent.capabilities.length > 0 && ` Capabilities: ${agent.capabilities.join(', ')}.`}
+          </p>
+        )}
         {drain && <CFormCheck id="release" label="Also release the leases it holds" checked={release} onChange={(e) => setRelease(e.target.checked)} />}
       </CModalBody>
       <CModalFooter>

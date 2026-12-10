@@ -1,16 +1,28 @@
-// One Request: state, Jobs, transitions, usage, budget, webhook, final result, and a live Event_Stream tail.
-import { CButton, CCol, CListGroup, CListGroupItem, CProgress, CRow } from '@coreui/react'
-import { useEffect, useRef } from 'react'
-import { Link, useParams } from 'react-router-dom'
+// One Request: state, Jobs, transitions, usage, budget, webhook, final result, and a live Event_Stream tail; the Flow,
+// Timeline and Messages tabs show how its agents worked together (plan Phase A), loaded only when opened.
+import { CAlert, CButton, CCol, CListGroup, CListGroupItem, CNav, CNavItem, CNavLink, CProgress, CRow } from '@coreui/react'
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCancelRequest, useEventFeed, useRequest } from '../api/hooks'
 import type { Budget, RequestView, Transition } from '../api/types'
+import { rootCause } from '../lib/flow'
 import { duration, num, shortId } from '../lib/format'
 import DataTable from '../ui/DataTable'
 import JobResultsCard from './JobResults'
 import { CenteredSpinner, CopyId, ErrorAlert, KeyValue, PageHeader, RelTime, Section, StatusBadge } from '../ui/parts'
 import { useConfirm } from '../ui/Providers'
 
+const Communication = lazy(() => import('./request/Communication'))
+
 const TERMINAL = new Set(['Completed', 'Failed', 'Cancelled'])
+const TABS = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'flow', label: 'Flow' },
+  { id: 'timeline', label: 'Timeline' },
+  { id: 'messages', label: 'Messages' },
+] as const
+type Tab = (typeof TABS)[number]['id']
+const isTab = (s: string | null): s is Tab => TABS.some((t) => t.id === s)
 const HOT_PCT = 90
 const LONG_EVENT = 400
 
@@ -196,6 +208,63 @@ function Outcome({ view }: { view: RequestView }) {
   )
 }
 
+/** The open tab and the selected Job, kept in the URL so a view can be shared. Selecting a Job from the Summary
+ *  opens the graph. */
+function useTabState() {
+  const [params, setParams] = useSearchParams()
+  const tabParam = params.get('tab')
+  const tab: Tab = isTab(tabParam) ? tabParam : 'summary'
+  const update = (change: (n: URLSearchParams) => void) =>
+    setParams((p) => { const n = new URLSearchParams(p); change(n); return n }, { replace: true })
+  return {
+    tab,
+    selected: params.get('job'),
+    setTab: (t: Tab) => update((n) => n.set('tab', t)),
+    selectJob: (job: string) => update((n) => {
+      n.set('job', job)
+      if (!isTab(n.get('tab')) || n.get('tab') === 'summary') n.set('tab', 'flow')
+    }),
+  }
+}
+
+function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+  return (
+    <CNav variant="tabs" role="tablist" className="mb-3">
+      {TABS.map((t) => (
+        <CNavItem key={t.id} role="presentation">
+          <CNavLink as="button" type="button" role="tab" aria-selected={tab === t.id} active={tab === t.id} onClick={() => onTab(t.id)}>
+            {t.label}
+          </CNavLink>
+        </CNavItem>
+      ))}
+    </CNav>
+  )
+}
+
+/** Why a failed Request failed, in one place (plan TR-3): the first Job that failed, budget, dead letters. */
+function RootCauseCard({ view, onJob }: { view: RequestView; onJob: (id: string) => void }) {
+  const cause = useMemo(() => rootCause(view), [view])
+  if (!cause) return null
+  const { job } = cause
+  const nothing = !job && !cause.budgetExceeded && !cause.requestError && cause.deadLetters.length === 0
+  return (
+    <CAlert color={view.status === 'Failed' ? 'danger' : 'secondary'} className="d-grid gap-1" aria-label="Root cause">
+      <div className="fw-semibold">Why this request {view.status === 'Failed' ? 'failed' : 'was cancelled'}</div>
+      {cause.budgetExceeded && <div>The budget was exceeded, so no more work was dispatched.</div>}
+      {job && (
+        <div>
+          Job <button type="button" className="id-button" style={{ cursor: 'pointer' }} onClick={() => onJob(job.id)}>{job.id}</button> ended {job.state}
+          {' '}after attempt {job.attempt}{job.workerId ? ` on ${job.workerId}` : ''}{job.error ? `: ${job.error}` : '.'}
+        </div>
+      )}
+      {cause.skipped.length > 0 && <div>Skipped because a Job they depend on failed: {cause.skipped.join(', ')}.</div>}
+      {cause.requestError && <div>Request error: {cause.requestError}</div>}
+      {cause.deadLetters.length > 0 && <div>Dead letters:{cause.deadLetters.map((d) => <DeadLetterLink key={d} id={d} />)}</div>}
+      {nothing && <div>No Job failed; the request was stopped before its work finished.</div>}
+    </CAlert>
+  )
+}
+
 function RequestError({ id, error }: { id: string; error: unknown }) {
   const notFound = (error as { status?: number }).status === 404
   const shown = notFound ? new Error(`Request ${id} was not found. It may belong to another tenant or have been purged.`) : error
@@ -215,6 +284,7 @@ export default function RequestDetail() {
   const view = request.data
   const feed = useEventFeed(id, view?.status)
   const done = view ? TERMINAL.has(view.status) : false
+  const { tab, setTab, selected, selectJob } = useTabState()
 
   const onCancel = async () => {
     const ok = await confirm({ title: 'Cancel this request?', body: 'Pending and running Jobs are stopped. This cannot be undone.', confirmLabel: 'Cancel request', danger: true })
@@ -234,6 +304,25 @@ export default function RequestDetail() {
           </>
         }
       />
+      <RootCauseCard view={view} onJob={selectJob} />
+      <TabBar tab={tab} onTab={setTab} />
+      {tab !== 'summary' ? (
+        <>
+          <Suspense fallback={<CenteredSpinner />}>
+            <Communication view={view} tab={tab} selected={selected} onSelect={selectJob} now={request.dataUpdatedAt} />
+          </Suspense>
+          <LiveEventsCard feed={feed} />
+        </>
+      ) : (
+        <SummaryTab view={view} done={done} feed={feed} />
+      )}
+    </>
+  )
+}
+
+function SummaryTab({ view, done, feed }: { view: RequestView; done: boolean; feed: ReturnType<typeof useEventFeed> }) {
+  return (
+    <>
       <SummaryCard view={view} done={done} />
       <Outcome view={view} />
       <JobResultsCard jobs={view.jobs} />
