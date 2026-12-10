@@ -129,6 +129,24 @@ kept across the reload.
 `das config export --config F --scope S [--version N]` and `das config import --config F --scope S --from FILE`
 (the file's storable part; skipped paths listed on stderr) use the Redis of the Agent_Config `F`.
 
+### D2b: hot apply
+
+`das/state/config_watch.py` `ConfigWatcher` runs beside every agent started by `das run`. It waits on
+`das:config:changed` (a pub/sub connection of its own) for at most `limits.heartbeat_interval`, then compares the
+active versions of its scopes with the ones it runs. When they moved it reloads with `load_config_detailed` (the same
+path as at start), computes `changed_fields(running, new)` (`hot` and `restart` storable leaves whose value differs),
+calls the role's hook with the new configuration when a `hot` field changed, logs the `restart` ones, and rewrites
+its report with `config_versions` and `pending_restart` (restart fields that differ from the configuration it started
+with). A version it cannot validate, or a hook that raises, leaves the running configuration as it is. A broken
+pub/sub connection falls back to the periodic check alone.
+
+| Role | Hook | Reaches |
+| ---- | ---- | ------- |
+| Manager | `ManagerAgent.apply_config`: new `planner_config`, `machine_config` (limits, `review.policy`), `full_goal_chars` and Reviewer on `RequestDrivers.deps` | Requests whose driver starts after the change |
+| Worker | `JobExecutor.retune(job_timeout, handoff_bytes)` | Jobs started after the change |
+| Manager, Worker | `LLMProvider.retune(temperature, max_output_tokens)` | the next LLM call |
+| Gateway | `Live[ClientLimitsConfig].set`: the auth dependencies and submit read it per call | the next call |
+
 ## D3: Tenants and keys (outline)
 
 - `das:keys:{sha256}` hash and `das:tenant:{t}:keys` set; `key_put.lua` / `key_revoke.lua` publish `das:keys:changed`.

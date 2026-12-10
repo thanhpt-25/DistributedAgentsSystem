@@ -420,6 +420,24 @@ class ManagerAgent:
 
     # ----------------------------------------------------------- lifecycle
 
+    def apply_config(self, config: Any) -> None:
+        """Apply the ``hot`` fields of a new Agent_Config (Console v2 Phase D2b, das-config-store Req 5.3).
+
+        The planner and machine settings, ``review`` and ``brief`` reach every Request driver started after this
+        call; a driver already running keeps the settings it started with, so one Request never mixes two."""
+        fresh = ManagerSettings.from_config(config)
+        deps = self.drivers.deps
+        reviewer = deps.reviewer
+        if reviewer is not None:
+            reviewer = Reviewer(reviewer._llm, fresh.review_request_chars)
+        self.drivers.deps = dataclasses.replace(
+            deps,
+            planner_config=fresh.planner_config,
+            machine_config=fresh.machine_config,
+            full_goal_chars=fresh.full_goal_chars,
+            reviewer=reviewer,
+        )
+
     async def run(self, stop_event: asyncio.Event | None = None) -> None:
         """Start, wait for ``stop_event`` (or :meth:`request_stop`), then shut down."""
         await self.start()

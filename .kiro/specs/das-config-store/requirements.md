@@ -100,8 +100,10 @@ can be rolled back.
 2. Only an allowlist of fields SHALL be storable, each with a Field_Mode; bootstrap fields (Redis, transport, role,
    ports, keys, secrets, tenants) are not storable and are refused in a Config_Version.
 3. An agent SHALL apply a new active version's `hot` fields within one heartbeat (pub/sub, plus a check of `active` on
-   each heartbeat so a lost message only delays it), report `config_version` in its registry record, and log the
-   `restart` fields that changed without applying them.
+   each heartbeat so a lost message only delays it), report the versions it runs in its configuration report
+   (`das:agentconfig:{id}`, rather than the registry record, so the registry's wire format is unchanged), and log
+   and list as `pending_restart` the `restart` fields that changed without applying them. A hot change reaches work
+   started after it; work already running keeps the settings it started with.
 4. A version an agent cannot validate SHALL be ignored with a warning; the agent keeps running its current config.
 5. WITH an empty Config_Store the effective configuration SHALL equal today's env > file > default exactly.
 6. `das config import --role R --from FILE` and `das config export --scope S` SHALL seed and dump a scope.

@@ -508,7 +508,9 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái D2a (branch `feat/phase-d2-config-store`): Config_Store (`config_put.lua`, 100 version mỗi scope, pub/sub),
   danh sách field lưu được kèm nhãn hot/restart (`das/config/storable.py`), loader thêm tầng Redis lúc khởi động
   (fail-open), endpoint config/schema/history/rollback và cấu hình hiệu lực của từng agent, `das config import/export`.
-  Còn D2b: áp dụng nóng field `hot` cho agent đang chạy.
+  Đã merge (#15).
+- Trạng thái D2b (branch `feat/phase-d2b-hot-config`): `ConfigWatcher` (pub/sub + kiểm tra mỗi heartbeat) áp dụng field
+  `hot` cho agent đang chạy; field `restart` được liệt kê trong `pending_restart` của báo cáo cấu hình.
 - Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
   hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
   key và tenant; review bảo mật.

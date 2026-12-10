@@ -40,6 +40,7 @@ from fastapi.responses import JSONResponse
 from pydantic import SecretStr
 
 from das.codec import AgentControlPayload, AgentControlReplyMessage, new_message
+from das.config.live import Live
 from das.config.schema import CAPABILITY_PATTERN, TENANT_ID_PATTERN, ClientLimitsConfig, TenantConfig
 from das.gateway.audit import ADMIN_PREFIX, AuditMiddleware, AuditSink
 from das.gateway.auth import admin_key_auth, can_administer
@@ -99,7 +100,7 @@ def create_admin_router(
     api_keys: Iterable[SecretStr | str],
     admin_api_keys: Iterable[SecretStr | str],
     *,
-    client_limits: ClientLimitsConfig | None = None,
+    client_limits: ClientLimitsConfig | Live[ClientLimitsConfig] | None = None,
     rate_limit: Callable[..., Awaitable[None]] | None = None,
     tenants: Sequence[TenantConfig] = (),
     metrics: Callable[[], GatewayMetrics] | None = None,
