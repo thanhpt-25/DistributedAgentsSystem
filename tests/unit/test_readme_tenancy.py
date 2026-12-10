@@ -34,7 +34,7 @@ ENV = {
     "DAS__GRPC__ADVERTISE_HOST": "gateway",
     "DAS__API_KEYS": ",".join(EXAMPLE_KEYS),
 }
-ROUTE = re.compile(r"`(GET|POST) (/[^`\s]+)`")
+ROUTE = re.compile(r"`(GET|POST|PUT) (/[^`\s]+)`")
 SETTING_ROW = re.compile(r"^\| `(?P<path>[\w.\[\]]+)` \| (?P<default>[^|]*) \|", re.MULTILINE)
 
 

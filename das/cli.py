@@ -155,6 +155,10 @@ def build_parser() -> argparse.ArgumentParser:
     from das.loadtest.command import add_parsers as add_loadtest_parsers
 
     add_loadtest_parsers(sub)  # loadtest and loadtest-compare (Phase 7 Req 4)
+
+    from das.ops.config_command import add_config_parser
+
+    add_config_parser(sub)  # config export / import (Console v2 Phase D2)
     return parser
 
 
@@ -541,6 +545,73 @@ def _attach_worker_llm_observability(
             metrics.llm, llm.provider, llm.params.model, price_table
         )
     llm.tracer = tracer
+
+
+#: Bound on reading the Config_Store at start (das-config-store Req 5): the Ops server is not up yet, so a Redis
+#: that is down must not hold the agent for long. Past it the agent runs on env and file (with a warning).
+CONFIG_STORE_TIMEOUT: Final = 5.0
+#: How long an agent's effective-configuration report stays without a restart.
+AGENT_CONFIG_TTL: Final = 30 * 86_400
+
+
+async def apply_config_store(
+    path: str, env: Mapping[str, str], config: AgentConfig, *, redis: Any = None, clock: Clock | None = None
+) -> AgentConfig:
+    """Layer the active Config_Versions of ``global`` and ``role:{role}`` onto ``config`` and report the effective
+    configuration (Console v2 Phase D2, das-config-store Req 5.1, 5.4, 6.3).
+
+    Fail-open: with Redis unreachable within :data:`CONFIG_STORE_TIMEOUT`, or a stored version this agent cannot
+    validate, the agent keeps ``config`` (env and file) and logs a warning. The agent ID is kept, since a reload would
+    otherwise draw a new random one.
+    """
+    from das.config.loader import load_config_detailed, resolve
+    from das.config.storable import effective_view, scopes_for
+    from das.errors import ConfigError
+    from das.state import StateStore
+
+    client = redis if redis is not None else _redis_client(config)
+    store = StateStore(client)
+    try:
+        await connect_with_retry(
+            "redis", client.ping, interval=min(1.0, config.limits.startup_retry_interval),
+            timeout=min(CONFIG_STORE_TIMEOUT, config.limits.startup_timeout), clock=clock,
+        )
+        layers, versions = await store.config_layers(scopes_for(config.role))
+    except Exception as exc:  # noqa: BLE001 - fail-open: env and file still make a valid configuration
+        log.warning("config store unavailable; running on env and file", error=_describe(exc))
+        if redis is None:
+            with contextlib.suppress(Exception):
+                await client.aclose()
+        return config
+    try:
+        final: AgentConfig = config
+        file_values: dict[str, Any] | None = None
+        applied: dict[str, Any] = {}
+        if layers:
+            try:
+                loaded, file_values, applied = load_config_detailed(path, env, layers)
+                final = loaded.model_copy(update={"agent_id": config.agent_id})
+            except ConfigError as exc:
+                log.warning("config store version ignored", versions=versions, fields=[e.field for e in exc.errors])
+                versions, applied = {}, {}
+        if file_values is None:
+            _, file_values, _ = load_config_detailed(path, env)
+        report = {
+            "agent_id": str(final.agent_id),
+            "role": final.role,
+            "config_versions": versions,
+            "fields": effective_view(
+                final, env_values=resolve({}, env), redis_values=applied, file_values=file_values,
+                secrets=secrets_for_redaction(final),
+            ),
+        }
+        await store.put_agent_config(str(final.agent_id), report, AGENT_CONFIG_TTL)
+        log.info("config store applied", versions=versions)
+        return final
+    finally:
+        if redis is None:
+            with contextlib.suppress(Exception):
+                await client.aclose()
 
 
 async def run_agent(
@@ -1086,6 +1157,10 @@ def main(
         from das.loadtest.command import loadtest_main
 
         return loadtest_main(args, environ, transport=http_transport)
+    if args.command == "config":
+        from das.ops.config_command import config_main
+
+        return config_main(args, environ, fail=_fail, redis_factory=_redis_client)
     if args.command == "loadtest-compare":
         from das.loadtest.command import compare_main
 
@@ -1104,6 +1179,7 @@ def main(
     )
     try:
         transport_classes = load_transports(config)
+        config = asyncio.run(apply_config_store(args.config, environ, config))
         return asyncio.run(run_agent(config, transport_classes))
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED

@@ -59,6 +59,7 @@ from das.gateway.cursor_key import CursorKeyProvider
 from das.gateway.events import register_events_route
 from das.gateway.fleet import Prometheus, register_agent_detail_route, register_fleet_admin_routes
 from das.gateway.audit_log import register_audit_route
+from das.gateway.config_routes import register_config_routes
 from das.gateway.live import register_live_route
 from das.gateway.http_metrics import HttpMetricsMiddleware, route_templates
 from das.gateway.limits import rate_limit
@@ -626,6 +627,7 @@ def create_app(
         events_client=events_client,
     )
     register_audit_route(admin, store=store, bounded=_bounded)  # Console v2 Phase D1: the Audit log
+    register_config_routes(admin, store=store, bounded=_bounded)  # Console v2 Phase D2: the Config_Store
 
     async def audit_sink(entry: Mapping[str, Any]) -> None:
         await store.append_audit(entry, retention_days=audit_retention_days)

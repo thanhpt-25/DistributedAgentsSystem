@@ -33,6 +33,7 @@ SCRIPT_NAMES: Final = (
     "complete_webhook",
     "stream_acquire",
     "append_audit",
+    "config_put",
 )
 
 
