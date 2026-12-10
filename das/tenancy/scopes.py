@@ -87,6 +87,13 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("POST", "/v1/admin/dlq/{dead_letter_id}/discard"): Scope.ADMIN,
     ("GET", "/v1/admin/events"): Scope.ADMIN,  # Console v2 Phase B Live feed: own tenant; an Operator any or all
     ("GET", "/v1/admin/audit"): Scope.ADMIN,  # Console v2 Phase D1 Audit log: own tenant; an Operator any or all
+    # Console v2 Phase D2 Config_Store (das-config-store Req 6): Operators only.
+    ("GET", "/v1/admin/config/schema"): OPERATOR,
+    ("GET", "/v1/admin/config/{scope}"): OPERATOR,
+    ("PUT", "/v1/admin/config/{scope}"): OPERATOR,
+    ("GET", "/v1/admin/config/{scope}/history"): OPERATOR,
+    ("POST", "/v1/admin/config/{scope}/rollback"): OPERATOR,
+    ("GET", "/v1/admin/agents/{agent_id}/config"): OPERATOR,
     # operator: the platform
     ("POST", "/v1/admin/agents/{agent_id}/drain"): OPERATOR,
     ("POST", "/v1/admin/agents/{agent_id}/undrain"): OPERATOR,

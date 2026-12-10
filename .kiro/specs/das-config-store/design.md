@@ -63,15 +63,71 @@ Upper bound: `(<cursor>` when a cursor is given, else `(<until ms>-0` or `+`. Lo
 `console/src/pages/Audit.tsx` (route `/audit`, `adminOnly` in the nav), `useAudit` with `useInfiniteQuery`, filters in
 the URL search params, a status badge colored by class, the tenant filter shown to Operators only.
 
-## D2: Config_Store (outline, detailed before D2 starts)
+## D2: Config_Store
 
-- Keys: `das:config:{scope}:v{n}` (string, JSON), `:active` (string, integer), `:history` (list of JSON, newest first).
-- `config_put.lua`: `KEYS = {active, history}`, `ARGV = {scope, expected_version, document, meta_json, keep=100}`;
-  returns `{"OK", n}` or `{"VERSION_CONFLICT", current}`; publishes `das:config:changed`; deletes `v{k}` for versions
-  older than the newest `keep` except the active one.
-- Field_Mode is `json_schema_extra={"mode": "hot"}` on the pydantic field; unmarked fields are `restart`.
-- The loader layer is a pure merge `merge(env, redis_docs, file, defaults)`, property-tested so that an empty Redis
-  layer reproduces today's result exactly (Req 5.5).
+D2 ships in two pull requests. **D2a** (this design, implemented): storage, validation, the loader layer read at
+start, the endpoints, `das config import/export` and the per-agent report. **D2b**: applying `hot` fields to a running
+agent within one heartbeat (Req 5.3), reporting the running version on every heartbeat.
+
+### What a version may hold (`das/config/storable.py`, pure)
+
+`STORABLE` maps a dotted path (a field, or a section meaning every leaf below it) to its Field_Mode. It is an
+allowlist: the role, every address, transport, port, key and secret, tenants, metrics, tracing, the sandbox and a
+Worker's capabilities and concurrency stay in env and file (Req 4.5, 5.2). `split_document` keeps the storable leaves
+and names the rest; `document_errors(scope, doc)` refuses non-storable paths, then validates the document with
+`validate_config` over a minimal valid configuration of every role the scope reaches (`probe_file`), so range checks
+and cross-field rules (`base_backoff <= max_backoff`) answer before anything is stored. `ROLE_SECTIONS` drops `llm`
+(Manager, Worker), `worker` and `tools` (Worker) from a layer for the other roles, so one `global` document can serve
+the whole fleet.
+
+The Field_Mode table lives beside the allowlist rather than on each pydantic field, so the schema module is unchanged
+and the static test `test_every_storable_path_exists_in_the_schema` keeps the two in step.
+
+### Keys and `config_put.lua`
+
+```
+das:config:{scope}:active    string, the active version (absent = 0)
+das:config:{scope}:history   list of JSON {version, parent, at, fingerprint, note, action, from_version}, newest first
+das:config:{scope}:v{n}      string, the JSON document
+das:config:changed           pub/sub channel, {"scope", "version"}
+das:agentconfig:{agent_id}   string, JSON report of an agent's effective configuration (30 days)
+```
+
+```
+KEYS = {active, history, version prefix}
+ARGV = {scope, expected, document, keep (100), meta JSON, channel}
+```
+
+1. `current = GET active or 0`; `expected ~= current` returns `{"VERSION_CONFLICT", current}`.
+2. `n = current + 1` (the active version is always the newest: a rollback is a new version); `SET v{n}`, `SET active n`.
+3. `LPUSH history meta + {version n, parent current, at (TIME)}`, `LTRIM` to `keep`, `DEL v{n - keep}`.
+4. `PUBLISH channel {"scope", "version": n}`; returns `{"OK", n}`.
+
+An empty document (`{}`) is a valid version that overrides nothing; it is how a scope is cleared.
+
+### Loading
+
+`load_config(path, env, layers)` resolves `deep_merge(file, overlay(layers, role))`, then env, then validates. With no
+layers it is exactly the Phase 7 loader (property test). At start `das run` calls `apply_config_store` before the
+agent is built: one Redis ping bounded by 5 s (the Ops server is not up yet), the `global` and `role:{role}` active
+versions, a reload with them, and the report of `effective_view` (value, source `env|redis|file|default`, Field_Mode;
+secrets, URL passwords and any configured credential masked). Fail-open (Req 5.4): Redis unreachable, or a version the
+agent cannot validate with its own file and env, leaves the agent on env and file with a warning. The agent ID is
+kept across the reload.
+
+### Endpoints (Operator)
+
+| Route | Answers |
+| ----- | ------- |
+| `GET /v1/admin/config/schema` | `{scopes, keep, storable: {path: mode}, schema}` |
+| `GET /v1/admin/config/{scope}` `?version=` | `{scope, version, active, document}`, `ETag: "<active>"`; 404 for a version not kept |
+| `PUT /v1/admin/config/{scope}` | `If-Match` required (428); `{document, note?}`; 200 `{scope, version}`, 409 `version_conflict` with `current`, 422 `invalid_document` with `errors[{field, reason}]` |
+| `GET /v1/admin/config/{scope}/history` | `{scope, active, items}` |
+| `POST /v1/admin/config/{scope}/rollback` | `{version, note?}`, optional `If-Match`; the old document re-validated and stored as a new version |
+| `GET /v1/admin/agents/{agent_id}/config` | the agent's report; 404 when it has none |
+
+`das config export --config F --scope S [--version N]` and `das config import --config F --scope S --from FILE`
+(the file's storable part; skipped paths listed on stderr) use the Redis of the Agent_Config `F`.
 
 ## D3: Tenants and keys (outline)
 

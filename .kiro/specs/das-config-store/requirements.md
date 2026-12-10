@@ -96,9 +96,9 @@ can be rolled back.
 
 ### Requirement 5: Loading and applying configuration (D2)
 
-1. THE loader SHALL merge env > Config_Store (`global`, then `role:{role}`) > file > default, field by field.
-2. Every config field SHALL carry a Field_Mode; bootstrap fields (Redis, transport, role, ports, secrets) are `restart`
-   and are refused in a Config_Version.
+1. THE loader SHALL merge env > Config_Store (`role:{role}` over `global`) > file > default, field by field.
+2. Only an allowlist of fields SHALL be storable, each with a Field_Mode; bootstrap fields (Redis, transport, role,
+   ports, keys, secrets, tenants) are not storable and are refused in a Config_Version.
 3. An agent SHALL apply a new active version's `hot` fields within one heartbeat (pub/sub, plus a check of `active` on
    each heartbeat so a lost message only delays it), report `config_version` in its registry record, and log the
    `restart` fields that changed without applying them.

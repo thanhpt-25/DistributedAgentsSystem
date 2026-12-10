@@ -722,6 +722,57 @@ class StateStore:
         entries = await self._r.xrevrange(stream, upper, lower, count=count)
         return [(_s(event_id), {_s(k): _s(v) for k, v in fields.items()}) for event_id, fields in entries]
 
+    # ------------------------------------------------------------------ Config_Store (Console v2 Phase D2)
+
+    async def config_put(
+        self, scope: str, expected: int, document: Mapping[str, Any], meta: Mapping[str, Any]
+    ) -> tuple[bool, int]:
+        """Store ``document`` as the next Config_Version of ``scope`` if ``expected`` is the active version
+        (das-config-store Req 4.2). Returns ``(True, new version)`` or ``(False, current version)``."""
+        doc = json.dumps(document, separators=(",", ":"), sort_keys=True)
+        reply = await self._run(
+            "config_put",
+            [keys.config_active(scope), keys.config_history(scope), keys.config_version_prefix(scope)],
+            [scope, int(expected), doc, keys.CONFIG_KEEP, json.dumps(dict(meta)), keys.CONFIG_CHANGED],
+        )
+        return _s(reply[0]) == "OK", int(reply[1])
+
+    async def config_active(self, scope: str) -> int:
+        """The active Config_Version of ``scope``; 0 when it has none."""
+        raw = await self._r.get(keys.config_active(scope))
+        return int(_s(raw)) if raw is not None else 0
+
+    async def config_document(self, scope: str, version: int) -> dict[str, Any] | None:
+        """One Config_Version's document, or ``None`` when it never existed or was dropped."""
+        if version < 1:
+            return None
+        raw = await self._r.get(keys.config_version(scope, version))
+        return None if raw is None else dict(json.loads(_s(raw)))
+
+    async def config_history(self, scope: str) -> list[dict[str, Any]]:
+        """The scope's history, newest first."""
+        return [dict(json.loads(_s(v))) for v in await self._r.lrange(keys.config_history(scope), 0, -1)]
+
+    async def config_layers(self, scopes: Sequence[str]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+        """The active document of each scope that has one, in the order given, and the versions read."""
+        layers: list[dict[str, Any]] = []
+        versions: dict[str, int] = {}
+        for scope in scopes:
+            version = await self.config_active(scope)
+            doc = await self.config_document(scope, version)
+            if doc is not None:
+                layers.append(doc)
+                versions[scope] = version
+        return layers, versions
+
+    async def put_agent_config(self, agent_id: str, report: Mapping[str, Any], ttl: int) -> None:
+        """Record the effective configuration an agent runs with (das-config-store Req 6.3)."""
+        await self._r.set(keys.agent_config(agent_id), json.dumps(dict(report), separators=(",", ":")), ex=int(ttl))
+
+    async def agent_config(self, agent_id: str) -> dict[str, Any] | None:
+        raw = await self._r.get(keys.agent_config(agent_id))
+        return None if raw is None else dict(json.loads(_s(raw)))
+
     async def claimable_request_ids(self, limit: int = 100) -> list[str]:
         """Pending Requests plus Requests whose lease expiry has passed (for ClaimLoop)."""
         now = await self.server_time()

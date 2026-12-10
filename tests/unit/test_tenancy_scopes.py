@@ -88,6 +88,12 @@ EXPECTED: dict[tuple[str, str], object] = {
     ("GET", "/v1/agents/{agent_id}"): Scope.READ,
     ("GET", "/v1/admin/events"): Scope.ADMIN,
     ("GET", "/v1/admin/audit"): Scope.ADMIN,
+    ("GET", "/v1/admin/config/schema"): OPERATOR,
+    ("GET", "/v1/admin/config/{scope}"): OPERATOR,
+    ("PUT", "/v1/admin/config/{scope}"): OPERATOR,
+    ("GET", "/v1/admin/config/{scope}/history"): OPERATOR,
+    ("POST", "/v1/admin/config/{scope}/rollback"): OPERATOR,
+    ("GET", "/v1/admin/agents/{agent_id}/config"): OPERATOR,
     ("GET", "/v1/admin/agents/{agent_id}/jobs"): OPERATOR,
     ("GET", "/v1/admin/capabilities"): OPERATOR,
     ("GET", "/v1/admin/metrics"): OPERATOR,
@@ -101,7 +107,7 @@ def test_the_route_table_is_exactly_the_design_table() -> None:
 
 def test_every_entry_is_an_upper_case_method_and_an_absolute_template() -> None:
     for method, template in ROUTE_SCOPES:
-        assert method == method.upper() and method in {"GET", "POST"}
+        assert method == method.upper() and method in {"GET", "POST", "PUT"}
         assert template.startswith("/")
 
 

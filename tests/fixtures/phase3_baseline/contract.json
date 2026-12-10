@@ -3319,6 +3319,10 @@
         "/healthz"
       ],
       [
+        "GET",
+        "/v1/admin/agents/{agent_id}/config"
+      ],
+      [
         "POST",
         "/v1/admin/agents/{agent_id}/drain"
       ],
@@ -3337,6 +3341,26 @@
       [
         "GET",
         "/v1/admin/capabilities"
+      ],
+      [
+        "GET",
+        "/v1/admin/config/schema"
+      ],
+      [
+        "GET",
+        "/v1/admin/config/{scope}"
+      ],
+      [
+        "PUT",
+        "/v1/admin/config/{scope}"
+      ],
+      [
+        "GET",
+        "/v1/admin/config/{scope}/history"
+      ],
+      [
+        "POST",
+        "/v1/admin/config/{scope}/rollback"
       ],
       [
         "GET",

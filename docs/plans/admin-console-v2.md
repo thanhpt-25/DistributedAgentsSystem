@@ -504,6 +504,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái D1 (branch `feat/phase-d1-audit`): `AuditMiddleware` ghi thay đổi admin và lời gọi bị từ chối vào
   `das:audit` + twin theo tenant qua `append_audit.lua` (cắt theo tuổi, `gateway.audit_retention_days`), endpoint
   `GET /v1/admin/audit`, trang Audit log trên console. Trang Audit đã có nên D4 chỉ còn Configuration và Tenants & keys.
+  Đã merge (#14).
+- Trạng thái D2a (branch `feat/phase-d2-config-store`): Config_Store (`config_put.lua`, 100 version mỗi scope, pub/sub),
+  danh sách field lưu được kèm nhãn hot/restart (`das/config/storable.py`), loader thêm tầng Redis lúc khởi động
+  (fail-open), endpoint config/schema/history/rollback và cấu hình hiệu lực của từng agent, `das config import/export`.
+  Còn D2b: áp dụng nóng field `hot` cho agent đang chạy.
 - Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
   hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
   key và tenant; review bảo mật.

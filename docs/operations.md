@@ -122,6 +122,23 @@ curl -N "$GW/v1/admin/events?backlog=20" -H "X-API-Key: $ADMIN_KEY"
 curl -s "$GW/v1/admin/audit?status=4xx&since=2026-12-01T00:00:00Z" -H "X-API-Key: $ADMIN_KEY"
 ```
 
+Config_Store (Operator; see [Config_Store](configuration.md#config_store-settings-in-redis)):
+
+```bash
+curl -s $GW/v1/admin/config/schema -H "X-API-Key: $ADMIN_KEY"            # storable fields and their mode
+curl -s $GW/v1/admin/config/role:worker -H "X-API-Key: $ADMIN_KEY"        # active document; ETag: "<version>"
+curl -s -X PUT $GW/v1/admin/config/role:worker -H "X-API-Key: $ADMIN_KEY" -H 'If-Match: "3"' \
+  -H 'Content-Type: application/json' -d '{"document": {"limits": {"max_attempts": 4}}, "note": "fewer retries"}'
+curl -s $GW/v1/admin/config/role:worker/history -H "X-API-Key: $ADMIN_KEY"
+curl -s -X POST $GW/v1/admin/config/role:worker/rollback -H "X-API-Key: $ADMIN_KEY" \
+  -H 'Content-Type: application/json' -d '{"version": 2}'
+curl -s $GW/v1/admin/agents/AGENT_ID/config -H "X-API-Key: $ADMIN_KEY"   # effective values and their source
+```
+
+A `PUT` without `If-Match` is `428 precondition_required`; a stale one `409 {"error": "version_conflict", "current"}`;
+a document with a field that cannot be stored or is out of range `422 {"error": "invalid_document", "errors": [{"field",
+"reason"}]}`, validated against every role the scope reaches. Each write is in the Audit log.
+
 An Audit log item is `{id, at, action, target, http_status, error_code, key_fingerprint, tenant, operator}`. One call
 reads at most 2,000 stored entries, so a narrow filter can return a short (even empty) page with a `next_cursor`; keep
 following it until it is null.

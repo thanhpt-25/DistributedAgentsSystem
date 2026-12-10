@@ -1,7 +1,9 @@
 """Agent_Config loading (Requirements 12.1-12.6).
 
 Resolution order for every field: environment variable, then configuration
-file value, then the schema default (Req 12.1). Environment variables use the
+file value, then the schema default (Req 12.1). From Console v2 Phase D2, the
+active Config_Versions that the caller read from Redis, ``layers``, sit between env and file:
+env > ``role:{role}`` > ``global`` > file > default (das-config-store Req 5.1). Environment variables use the
 ``DAS__`` prefix and ``__`` as the nesting separator, for example
 ``DAS__LIMITS__MAX_ATTEMPTS=5`` sets ``limits.max_attempts``. List fields
 accept comma-separated values from the environment (``DAS__WORKER__CAPABILITIES=a,b``).
@@ -13,7 +15,7 @@ any connection is attempted (Req 12.2).
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -112,17 +114,31 @@ def read_config_file(path: Path) -> dict[str, Any]:
     return data
 
 
-def load_config(path: str | Path, env: Mapping[str, str]) -> AgentConfig:
+def load_config(path: str | Path, env: Mapping[str, str], layers: Sequence[Mapping[str, Any]] = ()) -> AgentConfig:
     """Load, resolve, and validate the Agent_Config.
+
+    ``layers`` are the active Config_Versions (``global``, then ``role:{role}``), already read from Redis; only
+    their storable leaves that apply to the role are used (das-config-store Req 5.1, 5.2).
 
     Raises :class:`ConfigError` with ``source`` set to the file path and one
     :class:`FieldError` per invalid, missing, or forbidden field.
     """
+    return load_config_detailed(path, env, layers)[0]
+
+
+def load_config_detailed(
+    path: str | Path, env: Mapping[str, str], layers: Sequence[Mapping[str, Any]] = ()
+) -> tuple[AgentConfig, dict[str, Any], dict[str, Any]]:
+    """:func:`load_config`, also returning the file values (secrets left out) and the overlay the layers applied,
+    from which :func:`das.config.storable.effective_view` names each value's source."""
+    from das.config.storable import overlay
+
     path = Path(path)
     file_values = read_config_file(path)
 
     errors: list[FieldError] = list(file_secret_errors(file_values))
     file_values = strip_secrets(file_values)
+    plain_file = copy.deepcopy(file_values)
 
     secrets_ref = env.get(ENV_PREFIX + "SECRETS_FILE") or file_values.get("secrets_file")
     if secrets_ref:
@@ -133,7 +149,9 @@ def load_config(path: str | Path, env: Mapping[str, str]) -> AgentConfig:
         else:
             file_values = deep_merge(file_values, secret_values)
 
-    resolved = resolve(file_values, env)
+    role = resolve(file_values, env).get("role")
+    applied = overlay(layers, role) if layers and isinstance(role, str) else {}
+    resolved = resolve(deep_merge(file_values, applied), env)
     config: AgentConfig | None = None
     try:
         config = validate_config(resolved)
@@ -143,7 +161,7 @@ def load_config(path: str | Path, env: Mapping[str, str]) -> AgentConfig:
 
     if errors or config is None:
         raise ConfigError(errors, source=str(path), reason="invalid configuration")
-    return config
+    return config, plain_file, applied
 
 
-__all__ = ["deep_merge", "env_path", "load_config", "read_config_file", "resolve"]
+__all__ = ["deep_merge", "env_path", "load_config", "load_config_detailed", "read_config_file", "resolve"]

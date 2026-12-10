@@ -4,7 +4,7 @@ Every agent setting, the retention policy, the price table and the CLI exit code
 
 Each agent runs `das run --config <file>`. The YAML file sets the role and tuning; samples live in `deploy/config/`.
 
-Any field can be overridden by an environment variable: `DAS__` plus the field path in upper case, joined by `__`. Precedence is environment, then file, then default.
+Any field can be overridden by an environment variable: `DAS__` plus the field path in upper case, joined by `__`. Precedence is environment, then the Config_Store in Redis (below), then file, then default.
 
 ```bash
 DAS__LIMITS__MAX_ATTEMPTS=5                     # limits.max_attempts
@@ -132,6 +132,32 @@ pricing:
 ```
 
 Write prices as quoted strings. They are read as exact decimals; an unquoted YAML number goes through a float first. Provider and model must match the Usage_Record exactly (case-sensitive). Models with no entry are listed in `unpriced_models` and set `complete` to `false`; an empty `models` list makes every model unpriced. An invalid table stops the agent with exit code 2 before it connects to anything.
+
+### Config_Store (settings in Redis)
+
+Operators can change a set of tuning fields at run time without editing files: the Config_Store keeps versioned
+documents in Redis for the scopes `global` and `role:gateway|manager|worker`, and every agent layers them onto its file
+at start, `role:{role}` over `global`, with the environment still winning:
+
+    env > role:{role} > global > file > default
+
+Only an allowlist of fields can be stored (`GET /v1/admin/config/schema` returns it with each field's mode): `limits`
+tuning, `planner`, `review`, `brief`, `worker.handoff_bytes` and `capability_descriptions`, the non-secret `llm` model
+and sampling settings, `tools`, `pricing`, `retention`, `client_limits`, `events`, `webhook`, `usage` and two `gateway`
+fields. The role, addresses, transports, ports, keys, secrets, tenants, metrics, tracing, the sandbox and a Worker's
+capabilities never come from Redis. A `hot` field is meant to apply to running agents (a later release); today every
+stored field applies when an agent starts, so restart the agents after a change.
+
+```bash
+# Seed role:worker from the sample file (fields that cannot be stored are listed and skipped)
+das config import --config deploy/config/worker.yaml --scope role:worker --from deploy/config/worker.yaml
+das config export --config deploy/config/worker.yaml --scope role:worker
+```
+
+Each change is a new version (100 are kept per scope); a rollback stores an old document as a new version, and an
+empty document `{}` clears a scope. With an empty Config_Store agents behave exactly as before. An agent that cannot
+reach Redis within 5 s at start, or cannot validate a stored version against its own file and env, runs on env and
+file and logs a warning. See [Admin API](operations.md#admin-api) for the endpoints.
 
 ### Exit codes
 

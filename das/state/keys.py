@@ -294,6 +294,34 @@ def tenant_audit(tenant: str) -> str:
     return f"{PREFIX}:tenant:{tenant}:audit"
 
 
+#: Config_Store (Console v2 Phase D2, das-config-store Req 4): one series of Config_Versions per scope (``global`` or
+#: ``role:{role}``), written only by ``config_put.lua``; changes are published on :data:`CONFIG_CHANGED`.
+CONFIG_CHANGED: Final = f"{PREFIX}:config:changed"
+#: Versions kept per scope (Q11).
+CONFIG_KEEP: Final = 100
+
+
+def config_active(scope: str) -> str:
+    return f"{PREFIX}:config:{scope}:active"
+
+
+def config_history(scope: str) -> str:
+    return f"{PREFIX}:config:{scope}:history"
+
+
+def config_version_prefix(scope: str) -> str:
+    return f"{PREFIX}:config:{scope}:v"
+
+
+def config_version(scope: str, version: int) -> str:
+    return f"{config_version_prefix(scope)}{int(version)}"
+
+
+def agent_config(agent_id: str) -> str:
+    """The effective configuration an agent reported at start (das-config-store Req 6.3)."""
+    return f"{PREFIX}:agentconfig:{agent_id}"
+
+
 def tenant_twin(global_key: str, tenant: str) -> str:
     """The tenant's twin of a global Request or DLQ index key; ``ValueError`` for a key that has none.
 
