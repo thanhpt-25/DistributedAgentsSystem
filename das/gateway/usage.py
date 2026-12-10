@@ -96,12 +96,14 @@ def register_admin_usage_route(
     bounded: Bounded,
     price_table: PriceTable | None,
     tenants: Sequence[str],
+    runtime_tenants: Callable[[], Awaitable[Sequence[str]]] | None = None,
 ) -> None:
     """Register ``GET /usage`` on the admin router (Operator): one tenant given by ``tenant``, or every tenant.
 
-    ``tenants`` are the configured tenants; the default tenant is always reported too.
+    ``tenants`` are the configured tenants; the default tenant is always reported too, and so is every tenant
+    ``runtime_tenants`` names (created at run time, Console v2 Phase D3).
     """
-    every = [DEFAULT_TENANT, *[t for t in tenants if t != DEFAULT_TENANT]]
+    configured = [DEFAULT_TENANT, *[t for t in tenants if t != DEFAULT_TENANT]]
 
     @router.get("/usage")
     async def admin_usage_report(request: Request) -> Any:
@@ -112,6 +114,9 @@ def register_admin_usage_route(
             return _bad_query(exc.parameter)
         if "tenant" in params and (tenant is None or _TENANT_RE.fullmatch(tenant) is None):
             return _bad_query("tenant")
+        every = list(configured)
+        if not tenant and runtime_tenants is not None:
+            every += [t for t in await bounded(runtime_tenants()) if t not in every]
         reports = await _reports(store, bounded, price_table, [tenant] if tenant else every, params)
         if isinstance(reports, JSONResponse):
             return reports

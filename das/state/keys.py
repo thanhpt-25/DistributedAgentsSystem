@@ -322,6 +322,23 @@ def agent_config(agent_id: str) -> str:
     return f"{PREFIX}:agentconfig:{agent_id}"
 
 
+#: Run-time tenants and Managed_Keys (Console v2 Phase D3, das-config-store Req 7, 8), written only by
+#: ``tenant_create.lua``, ``key_put.lua`` and ``key_revoke.lua``. Every change is published on :data:`KEYS_CHANGED`.
+TENANTS: Final = f"{PREFIX}:tenants"
+KEY_FINGERPRINTS: Final = f"{PREFIX}:keys:fingerprints"
+KEYS_CHANGED: Final = f"{PREFIX}:keys:changed"
+
+
+def managed_key(digest: str) -> str:
+    """The record of one Managed_Key, named by the SHA-256 hex digest of its value (never the value)."""
+    return f"{PREFIX}:keys:{digest}"
+
+
+def tenant_keys(tenant: str) -> str:
+    """The fingerprints of a tenant's Managed_Keys."""
+    return f"{PREFIX}:tenant:{tenant}:keys"
+
+
 def tenant_twin(global_key: str, tenant: str) -> str:
     """The tenant's twin of a global Request or DLQ index key; ``ValueError`` for a key that has none.
 

@@ -139,6 +139,10 @@ A `PUT` without `If-Match` is `428 precondition_required`; a stale one `409 {"er
 a document with a field that cannot be stored or is out of range `422 {"error": "invalid_document", "errors": [{"field",
 "reason"}]}`, validated against every role the scope reaches. Each write is in the Audit log.
 
+Tenants and keys created at run time (`/v1/admin/tenants`, `/v1/admin/keys`, Console v2 Phase D3) are described in
+[Tenants and keys created at run time](tenancy.md#tenants-and-keys-created-at-run-time). To cut a leaked key off,
+revoke it by fingerprint; every Gateway refuses it within 5 seconds.
+
 An Audit log item is `{id, at, action, target, http_status, error_code, key_fingerprint, tenant, operator}`. One call
 reads at most 2,000 stored entries, so a narrow filter can return a short (even empty) page with a `next_cursor`; keep
 following it until it is null.

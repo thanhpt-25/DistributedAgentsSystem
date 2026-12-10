@@ -147,12 +147,48 @@ pub/sub connection falls back to the periodic check alone.
 | Manager, Worker | `LLMProvider.retune(temperature, max_output_tokens)` | the next LLM call |
 | Gateway | `Live[ClientLimitsConfig].set`: the auth dependencies and submit read it per call | the next call |
 
-## D3: Tenants and keys (outline)
+## D3: Tenants and keys
 
-- `das:keys:{sha256}` hash and `das:tenant:{t}:keys` set; `key_put.lua` / `key_revoke.lua` publish `das:keys:changed`.
-- `RedisKeyDirectory` implements the existing `KeyDirectory` protocol (`das/tenancy/directory.py`) behind the static
-  one, with a 5 s TTL cache cleared on the invalidation message.
-- A tenant admin's key request is checked by a pure `may_issue(principal, tenant, scopes)`.
+### Storage
+
+| Key | Type | Written by |
+|---|---|---|
+| `das:tenants` | set of run-time tenant ids | `tenant_create.lua` |
+| `das:config:tenant:{t}:*` | the tenant's settings, a Config_Scope (`TenantDocument`) | `config_put.lua` |
+| `das:keys:{sha256}` | hash: `fingerprint, tenant, scopes, created_at, created_by, expires_at?, revoked_at?, revoked_by?` | `key_put.lua`, `key_revoke.lua` |
+| `das:keys:fingerprints` | hash: fingerprint -> sha256, every Managed_Key | `key_put.lua` |
+| `das:tenant:{t}:keys` | set of the tenant's Managed_Key fingerprints | `key_put.lua` |
+
+`key_put.lua` refuses a fingerprint already taken (the Gateway draws another key, at most 5 times; it also skips a
+fingerprint of a configured key), a run-time tenant that does not exist (`NO_TENANT`), and on a rotation a missing or
+revoked old key; a rotation revokes the old key in the same script. Times come from Redis `TIME`, the expiry from a
+lifetime in ms. Every change publishes on `das:keys:changed`. Records are never deleted (the audit trail needs them).
+
+`TenantDocument` is `TenantConfig` without `id` and `keys`; `as_tenant(id)` gives the `TenantConfig` that
+`resolve_settings` layers, so a run-time tenant's settings, quota and priorities apply exactly like a configured one's.
+
+### Lookup
+
+`das/gateway/keyring.py` `Keyring.identify(key) -> (Principal, TenantConfig | None) | None` replaces the synchronous
+directory call in `auth.py`:
+
+1. The static `KeyDirectory` (configured keys, constant time, as before). Its tenant is the configured one.
+2. Only for a key of Managed_Key shape (`das_` + 43 characters): the record by `sha256(key)`, cached 5 s (with
+   `None` cached too, the cache dropped whole past 4096 entries). Revoked or expired (by the Gateway's clock at each
+   call) is `None`. The tenant: configured first (Req 7.1), else the run-time document cached 5 s; the Default_Tenant
+   has none.
+
+`Keyring.run` subscribes to `das:keys:changed` and `das:config:changed` for the app's lifespan and drops the cache on
+any message; the TTL alone bounds staleness when the channel is lost. `can_administer` still looks at the
+configuration only: a Managed_Key with Scope `admin` can only be issued by a configured admin to begin with.
+
+### Routes
+
+`das/gateway/tenant_routes.py`; route scopes in `ROUTE_SCOPES`. The handlers apply `can_see` (another tenant's
+tenant or key answers 404) and `may_issue(principal, tenant, scopes)` (403 `forbidden` with `parameter: scopes`). A
+configured key is listed with `source: "config"` and answers 409 `key_not_managed` to revoke and rotate. A response
+carrying a key value has `Cache-Control: no-store`; the AuditMiddleware stores only the error code of a response
+body, so the value never reaches the Audit_Stream.
 
 ## Testing
 
