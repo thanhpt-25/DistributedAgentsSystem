@@ -257,7 +257,8 @@ async def test_an_agent_starts_with_the_active_versions_and_reports_its_sources(
     await state_store.config_put("role:worker", 0, {"limits": {"max_attempts": 5}}, {})
     env = {"DAS__LLM__TEMPERATURE": "0.1"}
     base = load_config(path, env)
-    config = await cli.apply_config_store(str(path), env, base, redis=fake_redis)
+    config, versions = await cli.apply_config_store(str(path), env, base, redis=fake_redis)
+    assert versions == {"global": 1, "role:worker": 1}
     assert (config.limits.max_jobs, config.limits.max_attempts, config.llm.temperature) == (7, 5, 0.1)
     assert config.agent_id == "worker-1"
     report = await state_store.agent_config("worker-1")
@@ -279,7 +280,8 @@ async def test_a_version_the_agent_cannot_load_is_ignored(tmp_path, state_store,
     path = write(tmp_path, WORKER | {"limits": {**WORKER["limits"], "max_backoff": 5}})
     await state_store.config_put("role:worker", 0, {"limits": {"base_backoff": 30}}, {})  # above this file's max
     base = load_config(path, {})
-    config = await cli.apply_config_store(str(path), {}, base, redis=fake_redis)
+    config, versions = await cli.apply_config_store(str(path), {}, base, redis=fake_redis)
+    assert versions == {}
     assert config.limits.base_backoff == base.limits.base_backoff
     assert (await state_store.agent_config("worker-1"))["config_versions"] == {}
 
@@ -295,7 +297,8 @@ async def test_an_unreachable_store_leaves_env_and_file(tmp_path):
         def register_script(self, _: str) -> Any:
             return None
 
-    assert await cli.apply_config_store(str(path), {}, base, redis=Down()) is base
+    config, versions = await cli.apply_config_store(str(path), {}, base, redis=Down())
+    assert config is base and versions == {}
 
 
 # --------------------------------------------------------------------------- das config import / export (Req 5.6)

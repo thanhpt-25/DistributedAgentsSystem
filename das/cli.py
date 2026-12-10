@@ -45,6 +45,7 @@ import inspect
 import os
 import signal
 import sys
+from dataclasses import dataclass
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Final, TextIO
 from urllib.parse import quote, urlsplit
@@ -554,18 +555,28 @@ CONFIG_STORE_TIMEOUT: Final = 5.0
 AGENT_CONFIG_TTL: Final = 30 * 86_400
 
 
+@dataclass(frozen=True, slots=True)
+class ConfigSource:
+    """Where the agent's configuration came from, so the ConfigWatcher can reload it (Console v2 Phase D2b)."""
+
+    path: str
+    env: Mapping[str, str]
+    versions: Mapping[str, int]
+
+
 async def apply_config_store(
     path: str, env: Mapping[str, str], config: AgentConfig, *, redis: Any = None, clock: Clock | None = None
-) -> AgentConfig:
+) -> tuple[AgentConfig, dict[str, int]]:
     """Layer the active Config_Versions of ``global`` and ``role:{role}`` onto ``config`` and report the effective
-    configuration (Console v2 Phase D2, das-config-store Req 5.1, 5.4, 6.3).
+    configuration (Console v2 Phase D2, das-config-store Req 5.1, 5.4, 6.3). Returns the configuration and the
+    versions applied.
 
     Fail-open: with Redis unreachable within :data:`CONFIG_STORE_TIMEOUT`, or a stored version this agent cannot
     validate, the agent keeps ``config`` (env and file) and logs a warning. The agent ID is kept, since a reload would
     otherwise draw a new random one.
     """
-    from das.config.loader import load_config_detailed, resolve
-    from das.config.storable import effective_view, scopes_for
+    from das.config.loader import load_config_detailed
+    from das.config.storable import config_report, scopes_for
     from das.errors import ConfigError
     from das.state import StateStore
 
@@ -582,7 +593,7 @@ async def apply_config_store(
         if redis is None:
             with contextlib.suppress(Exception):
                 await client.aclose()
-        return config
+        return config, {}
     try:
         final: AgentConfig = config
         file_values: dict[str, Any] | None = None
@@ -596,22 +607,35 @@ async def apply_config_store(
                 versions, applied = {}, {}
         if file_values is None:
             _, file_values, _ = load_config_detailed(path, env)
-        report = {
-            "agent_id": str(final.agent_id),
-            "role": final.role,
-            "config_versions": versions,
-            "fields": effective_view(
-                final, env_values=resolve({}, env), redis_values=applied, file_values=file_values,
-                secrets=secrets_for_redaction(final),
-            ),
-        }
+        report = config_report(
+            final, env=env, applied=applied, file_values=file_values, versions=versions,
+            secrets=secrets_for_redaction(final),
+        )
         await store.put_agent_config(str(final.agent_id), report, AGENT_CONFIG_TTL)
         log.info("config store applied", versions=versions)
-        return final
+        return final, versions
     finally:
         if redis is None:
             with contextlib.suppress(Exception):
                 await client.aclose()
+
+
+def _hot_apply(role: str, *, agent: Any = None, llm: Any = None, executor: Any = None,
+               client_limits: Any = None) -> Callable[[AgentConfig], None]:
+    """The role's hook for the ConfigWatcher: where each ``hot`` field goes in a running agent (Req 5.3)."""
+
+    def apply(new: AgentConfig) -> None:
+        if role == "gateway":
+            client_limits.set(new.client_limits)
+            return
+        if llm is not None and new.llm is not None:
+            llm.retune(temperature=new.llm.temperature, max_output_tokens=new.llm.max_output_tokens)
+        if role == "manager":
+            agent.apply_config(new)
+        elif executor is not None and new.worker is not None:
+            executor.retune(job_timeout=new.limits.job_timeout, handoff_bytes=new.worker.handoff_bytes)
+
+    return apply
 
 
 async def run_agent(
@@ -621,8 +645,12 @@ async def run_agent(
     stop: asyncio.Event | None = None,
     clock: Clock | None = None,
     ops_clock: Clock | None = None,
+    config_source: ConfigSource | None = None,
 ) -> int:
     """Construct, connect, and run the configured role; returns the exit code.
+
+    With ``config_source`` (``das run``) a ConfigWatcher applies later Config_Versions while the agent runs
+    (Console v2 Phase D2b).
 
     ``clock`` drives the startup dependency retry. ``ops_clock`` (default
     :class:`SystemClock`) drives the event-loop watchdog, metrics and tracing.
@@ -729,6 +757,7 @@ async def run_agent(
 
     runner: Callable[[], Awaitable[None]]
     ops: HealthServer
+    hot_apply: Callable[[AgentConfig], None]
     if role == "gateway":
         from das.gateway.app import create_app
         from das.gateway.fleet import Prometheus
@@ -739,6 +768,11 @@ async def run_agent(
         async def gateway_health() -> Mapping[str, Any]:
             report = await evaluate_health(checks)
             return {"overall": report["status"], **report}
+
+        from das.config.live import Live
+
+        client_limits_live = Live(config.client_limits)  # Console v2 Phase D2b: hot
+        hot_apply = _hot_apply(role, client_limits=client_limits_live)
 
         def gateway_recorder(routes: Sequence[str]) -> MetricsRecorder:
             recorder = build_recorder(
@@ -761,7 +795,7 @@ async def run_agent(
             tracer=tracer,
             clock=ops_clock,
             agent_id=agent_id,
-            client_limits=config.client_limits,
+            client_limits=client_limits_live,
             events=config.events,
             events_client=events_redis,
             webhook=config.webhook,
@@ -819,6 +853,7 @@ async def run_agent(
                 tracer=tracer,
                 supervisor=supervisor,
             )
+            hot_apply = _hot_apply(role, agent=agent, llm=llm)
         else:
             from das.worker.worker import Worker, WorkerSettings
 
@@ -842,6 +877,7 @@ async def run_agent(
                 tools=tool_registry, tools_config=config.tools, tool_observer=worker_metrics,
                 handoff_bytes=config.worker.handoff_bytes,
             )
+            hot_apply = _hot_apply(role, llm=llm, executor=executor)
             agent = Worker(
                 settings,
                 queue=queue,
@@ -917,6 +953,16 @@ async def run_agent(
                     clock=clock,
                 )
             _install_signal_handlers(stop)
+            if config_source is not None:
+                from das.state.config_watch import ConfigWatcher
+
+                watcher = ConfigWatcher(
+                    store, path=config_source.path, env=config_source.env, config=config,
+                    versions=config_source.versions, apply=hot_apply, interval=limits.heartbeat_interval,
+                    secrets=secrets_for_redaction, clock=ops_clock,
+                )
+                watch_task = asyncio.create_task(watcher.run(stop), name="das-config-watch")
+                stack.push_async_callback(_cancel_task, watch_task)
             log.info("starting role", role=role, transports=sorted(instances))
             await runner()
     finally:
@@ -928,6 +974,12 @@ async def run_agent(
         await _flush_tracer(tracer, limits.shutdown_timeout - elapsed)
     log.info("stopped", role=role)
     return EXIT_OK
+
+
+async def _cancel_task(task: asyncio.Task[Any]) -> None:
+    task.cancel()
+    with contextlib.suppress(BaseException):
+        await task
 
 
 async def _flush_tracer(tracer: Any, remaining: float) -> None:
@@ -1179,8 +1231,9 @@ def main(
     )
     try:
         transport_classes = load_transports(config)
-        config = asyncio.run(apply_config_store(args.config, environ, config))
-        return asyncio.run(run_agent(config, transport_classes))
+        config, versions = asyncio.run(apply_config_store(args.config, environ, config))
+        source = ConfigSource(str(args.config), environ, versions)
+        return asyncio.run(run_agent(config, transport_classes, config_source=source))
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
     except Exception as exc:  # noqa: BLE001 - mapped to an exit code
@@ -1194,6 +1247,8 @@ def entry_point() -> None:
 
 __all__ = [
     "BOOT_AGENT_ID",
+    "ConfigSource",
+    "apply_config_store",
     "EXIT_INTERRUPTED",
     "admin_command",
     "admin_main",

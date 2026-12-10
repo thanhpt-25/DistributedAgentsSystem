@@ -42,6 +42,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from das.client.budget import BudgetError, budget_status, budget_view, resolve_budget
 from das.client.settings import ClientSettings
+from das.config.live import Live, live
 from das.clock import Clock, SystemClock
 from das.codec import new_message
 from das.config.schema import ClientLimitsConfig, EventsConfig, TenantConfig, WebhookConfig
@@ -311,7 +312,7 @@ def create_app(
     clock: Clock | None = None,
     cursor_secret: SecretStr | str | None = None,
     agent_id: str | None = None,
-    client_limits: ClientLimitsConfig | None = None,
+    client_limits: ClientLimitsConfig | Live[ClientLimitsConfig] | None = None,
     events: EventsConfig | None = None,
     events_client: Redis | None = None,
     webhook: WebhookConfig | None = None,
@@ -414,13 +415,14 @@ def create_app(
             except Exception as exc:
                 log.warning("cancel_request notify failed", error=type(exc).__name__)
 
-    limits_config = client_limits if client_limits is not None else ClientLimitsConfig()
+    # Console v2 Phase D2b: a Live client_limits is read on every call, so a hot change applies to the next one.
+    limits_live = live(client_limits if client_limits is not None else ClientLimitsConfig())
     events_config = events if events is not None else EventsConfig()
     enforce_rate = rate_limit(store=store, bounded=_bounded, metrics=lambda: metrics)
     v1 = APIRouter(
         prefix="/v1",
         dependencies=[
-            Depends(api_key_auth(api_keys, admin_api_keys, limits_config, tenants=tenants)),
+            Depends(api_key_auth(api_keys, admin_api_keys, limits_live, tenants=tenants)),
             Depends(authorize_route(metrics=lambda: metrics)),  # after authentication, before the rate limit (Req 2.3)
             Depends(enforce_rate),
         ],
@@ -462,7 +464,7 @@ def create_app(
                 effective_budget=effective_budget,
                 client_budget=client_budget,
                 idempotency_key=key,
-                limits=limits_config,
+                limits=limits_live.get(),
                 events=events_config,
                 priority=priority,
                 review=review,
@@ -592,7 +594,7 @@ def create_app(
 
     # Admin_API (Req 11): router-level Admin_API_Key auth plus Audit_Entry middleware.
     admin = create_admin_router(
-        api_keys, admin_api_keys, client_limits=limits_config, rate_limit=enforce_rate, tenants=tenants,
+        api_keys, admin_api_keys, client_limits=limits_live, rate_limit=enforce_rate, tenants=tenants,
         metrics=lambda: metrics,
     )
     register_dlq_routes(

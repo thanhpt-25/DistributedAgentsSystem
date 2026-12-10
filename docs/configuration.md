@@ -145,8 +145,10 @@ Only an allowlist of fields can be stored (`GET /v1/admin/config/schema` returns
 tuning, `planner`, `review`, `brief`, `worker.handoff_bytes` and `capability_descriptions`, the non-secret `llm` model
 and sampling settings, `tools`, `pricing`, `retention`, `client_limits`, `events`, `webhook`, `usage` and two `gateway`
 fields. The role, addresses, transports, ports, keys, secrets, tenants, metrics, tracing, the sandbox and a Worker's
-capabilities never come from Redis. A `hot` field is meant to apply to running agents (a later release); today every
-stored field applies when an agent starts, so restart the agents after a change.
+capabilities never come from Redis. A `hot` field reaches running agents within one heartbeat (they listen on
+`das:config:changed` and check again every `limits.heartbeat_interval`): a Manager uses it for Requests it starts
+after the change, a Worker for the next Job, the Gateway for the next call. A `restart` field applies when the agent
+restarts; until then `GET /v1/admin/agents/{id}/config` lists it under `pending_restart`.
 
 ```bash
 # Seed role:worker from the sample file (fields that cannot be stored are listed and skipped)

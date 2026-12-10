@@ -197,6 +197,14 @@ class JobExecutor:
         #: The model that answered each attempt, until its result headers are built (Req 2.5).
         self._models: OrderedDict[tuple[str, str, int], str] = OrderedDict()
 
+    def retune(self, *, job_timeout: float, handoff_bytes: int | None) -> None:
+        """Apply new ``hot`` limits (Console v2 Phase D2b, das-config-store Req 5.3): a Job started after this call
+        uses them; a running Job keeps the ones it started with."""
+        if isinstance(job_timeout, bool) or not job_timeout > 0:
+            raise ValueError("job_timeout must be a positive number of seconds")
+        self._job_timeout = float(job_timeout)
+        self._handoff_bytes = handoff_bytes
+
     @property
     def job_timeout(self) -> float:
         return self._job_timeout

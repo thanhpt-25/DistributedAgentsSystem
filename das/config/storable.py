@@ -261,6 +261,46 @@ def _masked(value: Any, secrets: Sequence[str]) -> Any:
     return value
 
 
+def config_report(
+    config: AgentConfig,
+    *,
+    env: Mapping[str, str],
+    applied: Mapping[str, Any],
+    file_values: Mapping[str, Any],
+    versions: Mapping[str, int],
+    secrets: Sequence[str] = (),
+    pending_restart: Sequence[str] = (),
+) -> dict[str, Any]:
+    """The report an agent keeps at ``das:agentconfig:{id}`` (Req 6.3): its Config_Versions, the ``restart`` fields
+    that changed since it started (not applied yet) and :func:`effective_view`."""
+    from das.config.loader import resolve
+
+    return {
+        "agent_id": str(config.agent_id),
+        "role": config.role,
+        "config_versions": dict(versions),
+        "pending_restart": list(pending_restart),
+        "fields": effective_view(
+            config, env_values=resolve({}, env), redis_values=applied, file_values=file_values, secrets=secrets
+        ),
+    }
+
+
+def changed_fields(old: AgentConfig, new: AgentConfig) -> tuple[list[str], list[str]]:
+    """``(hot paths, restart paths)`` of the storable leaves whose value differs between ``old`` and ``new`` (pure;
+    Req 5.3). A leaf outside :data:`STORABLE` never counts: only the Config_Store changes between two loads."""
+    before = dict(_all_leaves(old.model_dump(mode="json")))
+    after = dict(_all_leaves(new.model_dump(mode="json")))
+    hot: list[str] = []
+    restart: list[str] = []
+    for path in sorted(set(before) | set(after)):
+        mode = mode_of(path)
+        if mode is None or before.get(path) == after.get(path):
+            continue
+        (hot if mode == "hot" else restart).append(path)
+    return hot, restart
+
+
 def _all_leaves(doc: Mapping[str, Any], prefix: str = "") -> Iterator[tuple[str, Any]]:
     for key, value in doc.items():
         path = f"{prefix}{key}"
@@ -279,6 +319,8 @@ __all__ = [
     "STORABLE",
     "FieldMode",
     "apply_layers",
+    "changed_fields",
+    "config_report",
     "document_errors",
     "effective_view",
     "is_scope",

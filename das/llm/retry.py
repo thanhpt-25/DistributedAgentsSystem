@@ -184,6 +184,13 @@ class LLMProvider:
     def params(self) -> ModelParams:
         return self._params
 
+    def retune(self, *, temperature: float, max_output_tokens: int) -> None:
+        """Apply new ``hot`` sampling settings (Console v2 Phase D2b, das-config-store Req 5.3) to the next call.
+        Raises :class:`LLMInputError` (the constructor's checks) and keeps the old ones when they are out of range."""
+        params = replace(self._params, temperature=temperature, max_output_tokens=max_output_tokens)
+        _validate_params(params)
+        self._params = params
+
     @property
     def retry_count(self) -> int:
         return self._retry_count

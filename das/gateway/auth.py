@@ -28,6 +28,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import SecretStr
 
 from das.client.settings import resolve_settings
+from das.config.live import Live, live
 from das.config.schema import ClientLimitsConfig, TenantConfig
 from das.tenancy.directory import KeyDirectory, StaticKeyDirectory
 from das.tenancy.scopes import Principal, Scope
@@ -108,7 +109,7 @@ def _directory(
 def api_key_auth(
     keys: Iterable[SecretStr | str],
     admin_keys: Iterable[SecretStr | str] = (),
-    client_limits: ClientLimitsConfig | None = None,
+    client_limits: ClientLimitsConfig | Live[ClientLimitsConfig] | None = None,
     *,
     tenants: Sequence[TenantConfig] = (),
     directory: KeyDirectory | None = None,
@@ -121,7 +122,8 @@ def api_key_auth(
     call is rejected. ``directory`` replaces the static one (Req 12.3).
     """
     keyring = _directory(keys, admin_keys, tenants, directory)
-    limits = client_limits if client_limits is not None else ClientLimitsConfig()
+    # A Live is read on every call: a hot change of client_limits applies to the next call (das-config-store Req 5.3).
+    limits = live(client_limits if client_limits is not None else ClientLimitsConfig())
     by_id = {t.id: t for t in tenants}
 
     async def require_api_key(
@@ -131,7 +133,7 @@ def api_key_auth(
         principal = keyring.resolve(api_key)
         if principal is None:
             raise _reject(status.HTTP_401_UNAUTHORIZED, UNAUTHORIZED_BODY)
-        _identify(request, principal, limits, by_id)
+        _identify(request, principal, limits.get(), by_id)
 
     return require_api_key
 
@@ -148,7 +150,7 @@ def audit_context(request: Request) -> dict[str, Any]:
 def admin_key_auth(
     keys: Iterable[SecretStr | str],
     admin_keys: Iterable[SecretStr | str],
-    client_limits: ClientLimitsConfig | None = None,
+    client_limits: ClientLimitsConfig | Live[ClientLimitsConfig] | None = None,
     *,
     tenants: Sequence[TenantConfig] = (),
     directory: KeyDirectory | None = None,
@@ -161,7 +163,8 @@ def admin_key_auth(
     the dead-letter routes need Scope ``admin`` (and show a tenant only its own records), the rest the Operator role.
     """
     keyring = _directory(keys, admin_keys, tenants, directory)
-    limits = client_limits if client_limits is not None else ClientLimitsConfig()
+    # A Live is read on every call: a hot change of client_limits applies to the next call (das-config-store Req 5.3).
+    limits = live(client_limits if client_limits is not None else ClientLimitsConfig())
     by_id = {t.id: t for t in tenants}
 
     async def require_admin_key(
@@ -171,7 +174,7 @@ def admin_key_auth(
         principal = keyring.resolve(api_key)
         if principal is None:
             raise _reject(status.HTTP_401_UNAUTHORIZED, UNAUTHORIZED_BODY)
-        _identify(request, principal, limits, by_id)
+        _identify(request, principal, limits.get(), by_id)
 
     return require_admin_key
 
