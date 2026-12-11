@@ -6,6 +6,7 @@
 - ``GET  /v1/admin/config/{scope}/history``: newest first
 - ``POST /v1/admin/config/{scope}/rollback``: ``{"version", "note"?}``, the old document as a new version
 - ``GET  /v1/admin/agents/{agent_id}/config``: the effective configuration an agent reported at start
+- ``GET  /v1/admin/config/agents``: every agent's report, with ``seen_seconds_ago`` (Console v2 Phase D4)
 
 A scope is ``global`` or ``role:{gateway|manager|worker}``. A document is validated on every role it reaches before
 ``config_put.lua`` runs (Req 4.4, 4.5); the script refuses a stale ``If-Match`` (Req 4.2). Every write is audited by
@@ -25,6 +26,7 @@ from fastapi.responses import JSONResponse
 from das.config.schema import AgentConfig
 from das.config.storable import MAX_DOCUMENT_BYTES, MAX_NOTE_LENGTH, SCOPES, STORABLE, document_errors, is_scope
 from das.state import keys
+from das.state.config_watch import REPORT_TTL
 from das.state.store import StateStore
 from das.tenancy.scopes import Principal
 
@@ -98,6 +100,16 @@ def register_config_routes(router: APIRouter, *, store: StateStore, bounded: Bou
     @router.get("/config/schema")
     async def config_schema() -> Any:
         return schema_view()
+
+    @router.get("/config/agents")
+    async def config_agents() -> Any:
+        """Every agent's report (Gateways included, which the registry does not list), with how long ago it last
+        checked in: the console's view of which agents still run an older version (das-config-store Req 10.1)."""
+        reports = await bounded(store.agent_configs())
+        items = [{**report, "seen_seconds_ago": max(0, REPORT_TTL - ttl) if ttl >= 0 else None}
+                 for report, ttl in reports]
+        items.sort(key=lambda r: (str(r.get("role")), str(r.get("agent_id"))))
+        return {"items": items}
 
     @router.get("/config/{scope}")
     async def config_get(request: Request, scope: str) -> Any:

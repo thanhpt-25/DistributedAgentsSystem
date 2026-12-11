@@ -97,6 +97,7 @@ EXPECTED: dict[tuple[str, str], object] = {
     ("POST", "/v1/admin/keys/{fingerprint}/revoke"): Scope.ADMIN,
     ("POST", "/v1/admin/keys/{fingerprint}/rotate"): Scope.ADMIN,
     ("GET", "/v1/admin/config/schema"): OPERATOR,
+    ("GET", "/v1/admin/config/agents"): OPERATOR,
     ("GET", "/v1/admin/config/{scope}"): OPERATOR,
     ("PUT", "/v1/admin/config/{scope}"): OPERATOR,
     ("GET", "/v1/admin/config/{scope}/history"): OPERATOR,

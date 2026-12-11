@@ -517,7 +517,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   (revoke, rotate), `may_issue` cho tenant admin. Đã merge (#17).
 - Trạng thái D3b (branch `feat/phase-d3b-e2e`): tenancy e2e thêm 3 test thoát phase (tenant/key lúc chạy, thu hồi trên
   hai Gateway, field hot và Config_Store rỗng) và 7 biến thể hỏng; sửa lỗi D2a: `client_limits.overrides` lưu trong
-  Config_Store không còn phải khớp key trong file.
+  Config_Store không còn phải khớp key trong file. Đã merge (#18).
+- Trạng thái D4 (branch `feat/phase-d4-console`): trang Configuration (form sinh từ schema, nhãn hot/restart, field
+  bị env ghi đè chỉ đọc, diff trước khi lưu, history + rollback, agent còn chạy version cũ qua
+  `GET /v1/admin/config/agents`) và trang Tenants & keys (tạo tenant, settings, cấp/xoay/thu hồi key, key mới chỉ hiện
+  một lần).
 - Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
   hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
   key và tenant; review bảo mật.

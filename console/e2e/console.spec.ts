@@ -132,6 +132,37 @@ test('the Audit log shows the replay, and filters it out by action', async ({ pa
   await expect(page).toHaveURL(/action=drain/)
 })
 
+test('saves a configuration change after reviewing its diff, and keeps it in the history', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Configuration' }).click()
+  await expect(page.getByRole('row', { name: /worker-review/ })).toContainText('older version')
+  const field = page.getByLabel('limits.max_concurrency')
+  await expect(field).toHaveValue('4')
+  await field.fill('6')
+  await page.getByRole('button', { name: 'Review 1 change' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('row', { name: /limits.max_concurrency/ })).toContainText('6')
+  await dialog.getByLabel('Note (optional)').fill('busier week')
+  await dialog.getByRole('button', { name: 'Save as a new version' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('row', { name: /busier week/ })).toContainText('2 (active)')
+  await expect(page.getByLabel('limits.max_concurrency')).toHaveValue('6')
+})
+
+test('issues a key that is shown once, then revokes it', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Tenants & keys' }).click()
+  await page.getByRole('button', { name: 'Issue key' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('New key')).toHaveValue(/^das_e2e_once_/)
+  await dialog.getByRole('button', { name: 'I have stored it' }).click()
+  await expect(page.getByText(/das_e2e_once_/)).toHaveCount(0)
+  const row = page.getByRole('row', { name: /fp-new1/ })
+  await row.getByRole('button', { name: 'Revoke' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke' }).click()
+  await expect(row).toContainText('revoked')
+})
+
 test('keeps a read-only key out of the admin pages', async ({ page }) => {
   await signIn(page, READER)
   await expect(page.getByRole('link', { name: 'Dead letters' })).toHaveCount(0)
