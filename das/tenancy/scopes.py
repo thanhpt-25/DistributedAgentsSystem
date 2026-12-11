@@ -89,6 +89,7 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("GET", "/v1/admin/audit"): Scope.ADMIN,  # Console v2 Phase D1 Audit log: own tenant; an Operator any or all
     # Console v2 Phase D2 Config_Store (das-config-store Req 6): Operators only.
     ("GET", "/v1/admin/config/schema"): OPERATOR,
+    ("GET", "/v1/admin/config/agents"): OPERATOR,  # Console v2 Phase D4: every agent's report
     ("GET", "/v1/admin/config/{scope}"): OPERATOR,
     ("PUT", "/v1/admin/config/{scope}"): OPERATOR,
     ("GET", "/v1/admin/config/{scope}/history"): OPERATOR,

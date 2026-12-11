@@ -133,11 +133,13 @@ curl -s $GW/v1/admin/config/role:worker/history -H "X-API-Key: $ADMIN_KEY"
 curl -s -X POST $GW/v1/admin/config/role:worker/rollback -H "X-API-Key: $ADMIN_KEY" \
   -H 'Content-Type: application/json' -d '{"version": 2}'
 curl -s $GW/v1/admin/agents/AGENT_ID/config -H "X-API-Key: $ADMIN_KEY"   # effective values and their source
+curl -s $GW/v1/admin/config/agents -H "X-API-Key: $ADMIN_KEY"            # every agent's report, with seen_seconds_ago
 ```
 
 A `PUT` without `If-Match` is `428 precondition_required`; a stale one `409 {"error": "version_conflict", "current"}`;
 a document with a field that cannot be stored or is out of range `422 {"error": "invalid_document", "errors": [{"field",
-"reason"}]}`, validated against every role the scope reaches. Each write is in the Audit log.
+"reason"}]}`, validated against every role the scope reaches. Each write is in the Audit log. The console's Configuration page
+(Operators) and Tenants & keys page (admins) do the same through these endpoints.
 
 Tenants and keys created at run time (`/v1/admin/tenants`, `/v1/admin/keys`, Console v2 Phase D3) are described in
 [Tenants and keys created at run time](tenancy.md#tenants-and-keys-created-at-run-time). To cut a leaked key off,

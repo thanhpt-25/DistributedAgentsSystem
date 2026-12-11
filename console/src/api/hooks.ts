@@ -8,7 +8,7 @@ import { followEvents, followStream, type StreamState } from './events'
 import { appendCapped, LIVE_MAX, toLiveEvent } from '../lib/live'
 import type { AuditFilters } from '../lib/audit'
 import type {
-  Agent, AgentDetail, AgentJobs, AuditPage, Capability, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
+  Agent, AgentConfigReport, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
 } from './types'
 
 const POLL_MS = 5_000
@@ -360,5 +360,149 @@ export function useAudit(filters: AuditFilters) {
       }),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: POLL_MS,
+  })
+}
+
+// ---- Config_Store (Console v2 Phase D4, das-config-store Req 10.1): Operators only
+
+export const useConfigSchema = () =>
+  useQuery({ queryKey: ['config', 'schema'], queryFn: ({ signal }) => api<ConfigSchema>('/v1/admin/config/schema', { signal }), staleTime: Infinity })
+
+export const useConfigScope = (scope: ConfigScope) =>
+  useQuery({
+    queryKey: ['config', scope],
+    queryFn: ({ signal }) => api<ConfigVersionView>(`/v1/admin/config/${scope}`, { signal }),
+    refetchInterval: POLL_MS,
+  })
+
+export const useConfigHistory = (scope: ConfigScope) =>
+  useQuery({
+    queryKey: ['config', scope, 'history'],
+    queryFn: ({ signal }) => api<ConfigHistory>(`/v1/admin/config/${scope}/history`, { signal }),
+    refetchInterval: POLL_MS,
+  })
+
+/** Every agent's configuration report, Gateways included, with how long ago it last checked in. */
+export const useAgentConfigs = () =>
+  useQuery({
+    queryKey: ['config', 'agents'],
+    queryFn: async ({ signal }) => (await api<{ items: AgentConfigReport[] }>('/v1/admin/config/agents', { signal })).items,
+    refetchInterval: POLL_MS,
+  })
+
+export function useSaveConfig(scope: ConfigScope) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (v: { document: ConfigDocument; version: number; note: string }) =>
+      api<{ scope: ConfigScope; version: number }>(`/v1/admin/config/${scope}`, {
+        method: 'PUT',
+        headers: { 'If-Match': `"${v.version}"` },
+        body: { document: v.document, ...(v.note ? { note: v.note } : {}) },
+      }),
+    onSuccess: (r) => {
+      toast.success(`Saved ${scope} as version ${r.version}`)
+      void queryClient.invalidateQueries({ queryKey: ['config'] })
+    },
+  })
+}
+
+export function useRollbackConfig(scope: ConfigScope) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (v: { version: number; active: number }) =>
+      api<{ scope: ConfigScope; version: number }>(`/v1/admin/config/${scope}/rollback`, {
+        method: 'POST',
+        headers: { 'If-Match': `"${v.active}"` },
+        body: { version: v.version, note: `rollback to version ${v.version}` },
+      }),
+    onSuccess: (r) => {
+      toast.success(`Rolled back: version ${r.version} is active`)
+      void queryClient.invalidateQueries({ queryKey: ['config'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+}
+
+// ---- tenants and keys (Console v2 Phase D4, das-config-store Req 10.2)
+
+export const useTenants = () =>
+  useQuery({ queryKey: ['tenants'], queryFn: ({ signal }) => api<{ items: TenantItem[] }>('/v1/admin/tenants', { signal }) })
+
+export const useTenantSettings = (tenant: string) =>
+  useQuery({
+    queryKey: ['tenants', tenant, 'settings'],
+    enabled: tenant !== '',
+    queryFn: ({ signal }) => api<TenantSettingsView>(`/v1/admin/tenants/${encodeURIComponent(tenant)}/settings`, { signal }),
+  })
+
+export function useCreateTenant() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (v: { id: string; document?: ConfigDocument }) =>
+      api<{ id: string; version: number }>('/v1/admin/tenants', { method: 'POST', body: v.document ? v : { id: v.id } }),
+    onSuccess: (r) => {
+      toast.success(`Tenant ${r.id} created`)
+      void queryClient.invalidateQueries({ queryKey: ['tenants'] })
+    },
+  })
+}
+
+export function useSaveTenantSettings(tenant: string) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (v: { document: ConfigDocument; version: number }) =>
+      api<{ tenant: string; version: number }>(`/v1/admin/tenants/${encodeURIComponent(tenant)}/settings`, {
+        method: 'PUT',
+        headers: { 'If-Match': `"${v.version}"` },
+        body: { document: v.document },
+      }),
+    onSuccess: (r) => {
+      toast.success(`Settings of ${r.tenant} saved (version ${r.version})`)
+      void queryClient.invalidateQueries({ queryKey: ['tenants', tenant] })
+    },
+  })
+}
+
+/** The keys of the tenant picked in the sidebar (an Operator), every tenant's, or the caller's own tenant's. */
+export function useKeys() {
+  const tenant = useTenantQuery()
+  return useQuery({
+    queryKey: ['keys', tenant],
+    queryFn: ({ signal }) => api<{ tenant: string | null; items: KeyItem[] }>('/v1/admin/keys', { signal, query: tenant }),
+    refetchInterval: POLL_MS,
+  })
+}
+
+export function useIssueKey() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (v: { tenant?: string; scopes: KeyScope[]; expires_in_days?: number }) =>
+      api<IssuedKey>('/v1/admin/keys', { method: 'POST', body: v }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['keys'] }),
+  })
+}
+
+export function useRotateKey() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (fingerprint: string) => api<IssuedKey>(`/v1/admin/keys/${fingerprint}/rotate`, { method: 'POST', body: {} }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['keys'] }),
+  })
+}
+
+export function useRevokeKey() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (fingerprint: string) => api<KeyItem>(`/v1/admin/keys/${fingerprint}/revoke`, { method: 'POST' }),
+    onSuccess: (r) => {
+      toast.success(`Key ${r.fingerprint} revoked`)
+      void queryClient.invalidateQueries({ queryKey: ['keys'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   })
 }

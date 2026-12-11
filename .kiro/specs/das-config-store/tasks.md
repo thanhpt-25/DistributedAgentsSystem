@@ -29,4 +29,9 @@ Each task cites the requirements it implements. A test is written first and seen
   - [x] 3.4 Tenants and keys routes, route scopes, docs (Req 7.2, 8.4)
   - [x] 3.5 D3b: the Phase exit e2e and the tenancy e2e broken variants (Req 9); a stored `client_limits.overrides`
     entry is no longer required to match a configured key (it may name a Managed_Key)
-- [ ] 4. D4: console Configuration and Tenants & keys pages (Req 10)
+- [x] 4. D4: console Configuration and Tenants & keys pages (Req 10)
+  - [x] 4.1 `GET /v1/admin/config/agents`: every agent's config report with how long ago it was last seen (Req 10.1)
+  - [x] 4.2 Configuration page: schema form, Field_Mode badges, env-overridden fields read-only, diff before save,
+    history with rollback, agents on an older version (Req 10.1)
+  - [x] 4.3 Tenants & keys page: tenants (create: Operator), settings, keys (issue, rotate, revoke), the new key shown
+    once (Req 10.2)
