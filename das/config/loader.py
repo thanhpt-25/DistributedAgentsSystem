@@ -131,7 +131,7 @@ def load_config_detailed(
 ) -> tuple[AgentConfig, dict[str, Any], dict[str, Any]]:
     """:func:`load_config`, also returning the file values (secrets left out) and the overlay the layers applied,
     from which :func:`das.config.storable.effective_view` names each value's source."""
-    from das.config.storable import overlay
+    from das.config.storable import overlay, stored_overrides
 
     path = Path(path)
     file_values = read_config_file(path)
@@ -154,7 +154,7 @@ def load_config_detailed(
     resolved = resolve(deep_merge(file_values, applied), env)
     config: AgentConfig | None = None
     try:
-        config = validate_config(resolved)
+        config = validate_config(resolved, stored_overrides(applied))
     except ConfigError as exc:
         seen = {e.field for e in errors}
         errors.extend(e for e in exc.errors if e.field not in seen)

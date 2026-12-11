@@ -340,3 +340,18 @@ def test_import_refuses_an_invalid_file(tmp_path, fake_redis):
     code = config_main(_args(config_action="import", config=str(path), scope="global", source=str(source)),
                        GW_ENV, fail=lambda exc: failures.append(exc) or 2, redis_factory=lambda _c: fake_redis)
     assert code == 2 and "limits.max_attempts" in str(failures[0])
+
+
+def test_a_stored_override_may_name_a_key_the_file_does_not_hold(tmp_path):
+    """A Managed_Key, or a key another Gateway holds, has no entry in this file (Console v2 Phase D3)."""
+    doc = {"client_limits": {"overrides": [{"fingerprint": "0badf00d", "rate": 1.0}]}}
+    assert document_errors("global", doc) == []
+    config = load_config(write(tmp_path, GATEWAY), GW_ENV, layers=[doc])
+    assert config.client_limits.override_for("0badf00d").rate == 1.0
+    in_file = {**GATEWAY, "client_limits": {"overrides": [{"fingerprint": "0badf00d", "rate": 1.0}]}}
+    try:
+        load_config(write(tmp_path, in_file, "file.yaml"), GW_ENV)
+    except Exception as exc:  # noqa: BLE001
+        assert "client_limits.overrides[0].fingerprint" in str(exc.errors)  # type: ignore[attr-defined]
+    else:
+        raise AssertionError("a configured override must still match a configured key")

@@ -148,7 +148,9 @@ fields. The role, addresses, transports, ports, keys, secrets, tenants, metrics,
 capabilities never come from Redis. A `hot` field reaches running agents within one heartbeat (they listen on
 `das:config:changed` and check again every `limits.heartbeat_interval`): a Manager uses it for Requests it starts
 after the change, a Worker for the next Job, the Gateway for the next call. A `restart` field applies when the agent
-restarts; until then `GET /v1/admin/agents/{id}/config` lists it under `pending_restart`.
+restarts; until then `GET /v1/admin/agents/{id}/config` lists it under `pending_restart`. A stored
+`client_limits.overrides` entry may name any fingerprint, such as a key created through `/v1/admin/keys` or one only
+another Gateway holds; an override in the file must still match a key in that file.
 
 ```bash
 # Seed role:worker from the sample file (fields that cannot be stored are listed and skipped)

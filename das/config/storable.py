@@ -177,6 +177,16 @@ def apply_layers(file_values: Mapping[str, Any], layers: Sequence[Mapping[str, A
     return deep_merge(file_values, overlay(layers, role))
 
 
+def stored_overrides(doc: Mapping[str, Any]) -> frozenset[str]:
+    """The fingerprints of the ``client_limits.overrides`` a stored document (or overlay) sets."""
+    limits = doc.get("client_limits")
+    overrides = limits.get("overrides") if isinstance(limits, Mapping) else None
+    if not isinstance(overrides, list):
+        return frozenset()
+    return frozenset(o["fingerprint"] for o in overrides
+                     if isinstance(o, Mapping) and isinstance(o.get("fingerprint"), str))
+
+
 def document_errors(scope: str, doc: Mapping[str, Any]) -> list[FieldError]:
     """Why ``doc`` cannot be stored at ``scope``: non-storable paths, then the schema's errors on each role the scope
     reaches, validated over a minimal configuration of that role (Req 4.4, 4.5). Empty when it can be stored."""
@@ -190,7 +200,7 @@ def document_errors(scope: str, doc: Mapping[str, Any]) -> list[FieldError]:
     seen: set[tuple[str, str]] = set()
     for role in roles:
         try:
-            validate_config(apply_layers(probe_file(role), [doc], role))
+            validate_config(apply_layers(probe_file(role), [doc], role), stored_overrides(doc))
         except ConfigError as exc:
             for err in exc.errors:
                 if (err.field, err.reason) not in seen:

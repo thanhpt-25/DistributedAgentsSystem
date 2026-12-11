@@ -514,7 +514,10 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái D3a (branch `feat/phase-d3-tenants-keys`): tenant tạo lúc chạy (`das:tenants`, settings ở scope
   `tenant:{t}`), Managed_Key `das_` + 256 bit (Redis chỉ giữ SHA-256), `Keyring` trên Gateway (khóa cấu hình trước,
   rồi Redis, cache 5 s, xóa cache khi có `das:keys:changed`/`das:config:changed`), endpoint tenants/keys
-  (revoke, rotate), `may_issue` cho tenant admin. D3b: e2e Docker của Req 9 và biến thể hỏng trong tenancy e2e.
+  (revoke, rotate), `may_issue` cho tenant admin. Đã merge (#17).
+- Trạng thái D3b (branch `feat/phase-d3b-e2e`): tenancy e2e thêm 3 test thoát phase (tenant/key lúc chạy, thu hồi trên
+  hai Gateway, field hot và Config_Store rỗng) và 7 biến thể hỏng; sửa lỗi D2a: `client_limits.overrides` lưu trong
+  Config_Store không còn phải khớp key trong file.
 - Thoát phase: e2e chứng minh sửa một field `hot` trên UI tới mọi agent ≤ 1 heartbeat; key bị thu hồi bị từ chối ở cả
   hai Gateway ≤ 5 s; xóa sạch Config_Store thì hệ thống quay về hành vi env/file; biến thể hỏng trong tenancy e2e cho
   key và tenant; review bảo mật.
