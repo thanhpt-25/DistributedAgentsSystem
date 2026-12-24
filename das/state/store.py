@@ -69,6 +69,11 @@ _TENANT_ID: Final = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 #: Range of ``usage.retention_days`` (Phase 5 Req 6.6).
 USAGE_RETENTION_DAYS: Final = (30, 3650)
 
+#: A Concurrency_Override outlives its agent by this long, and an unread Restart_Request lives this long
+#: (das-fleet-control Req 1.5, 2.6), in seconds.
+FLEET_OVERRIDE_TTL: Final = 30 * 86_400
+FLEET_RESTART_TTL: Final = 300
+
 # Owner-checked PEXPIRE / DEL of a single-key lock (IndexBackfill, Req 15.10).
 _RENEW_LOCK_LUA: Final = (
     "if redis.call('GET', KEYS[1]) == ARGV[1] then "
@@ -796,6 +801,51 @@ class StateStore:
     async def agent_config(self, agent_id: str) -> dict[str, Any] | None:
         raw = await self._r.get(keys.agent_config(agent_id))
         return None if raw is None else dict(json.loads(_s(raw)))
+
+    # ------------------------------------------------------------------ fleet control (Console v2 Phase E1)
+
+    async def fleet_set_concurrency(self, agent_id: str, limit: int | None) -> None:
+        """Store or (``None``) remove a Concurrency_Override (das-fleet-control Req 1.1, 1.5)."""
+        if limit is None:
+            await self._r.delete(keys.fleet_concurrency(agent_id))
+        else:
+            await self._r.set(keys.fleet_concurrency(agent_id), int(limit), ex=FLEET_OVERRIDE_TTL)
+
+    async def fleet_concurrency(self, agent_id: str, *, touch: bool = False) -> int | None:
+        """The agent's Concurrency_Override; ``touch`` (the agent itself reading) restarts its TTL."""
+        key = keys.fleet_concurrency(agent_id)
+        raw = await (self._r.getex(key, ex=FLEET_OVERRIDE_TTL) if touch else self._r.get(key))
+        return None if raw is None else int(_s(raw))
+
+    async def fleet_request_restart(self, agent_id: str, request: Mapping[str, Any]) -> dict[str, Any]:
+        """Store a Restart_Request unless one is pending; returns the pending one (das-fleet-control Req 2.1)."""
+        stored = await self._r.set(keys.fleet_restart(agent_id), json.dumps(dict(request)), ex=FLEET_RESTART_TTL,
+                                   nx=True)
+        pending = None if stored else await self.fleet_restart(agent_id)
+        return dict(request) if pending is None else pending
+
+    async def fleet_restart(self, agent_id: str) -> dict[str, Any] | None:
+        raw = await self._r.get(keys.fleet_restart(agent_id))
+        return None if raw is None else dict(json.loads(_s(raw)))
+
+    async def fleet_update_restart(self, agent_id: str, request: Mapping[str, Any], ttl: int) -> None:
+        """The agent's own progress on its Restart_Request."""
+        await self._r.set(keys.fleet_restart(agent_id), json.dumps(dict(request)), ex=int(ttl))
+
+    async def fleet_clear_restart(self, agent_id: str) -> None:
+        await self._r.delete(keys.fleet_restart(agent_id))
+
+    async def fleet_pause(self, capability: str, mark: Mapping[str, Any]) -> None:
+        """Mark a Capability paused; a mark already there stays, with its time and author (Req 3.1)."""
+        await self._r.hsetnx(keys.FLEET_PAUSED, capability, json.dumps(dict(mark)))
+
+    async def fleet_resume(self, capability: str) -> None:
+        await self._r.hdel(keys.FLEET_PAUSED, capability)
+
+    async def fleet_paused(self) -> dict[str, dict[str, Any]]:
+        """Every Paused_Capability with its mark."""
+        raw = await self._r.hgetall(keys.FLEET_PAUSED)
+        return {_s(c): dict(json.loads(_s(m))) for c, m in raw.items()}
 
     # ------------------------------------------------------------------ tenants and keys (Console v2 Phase D3)
 

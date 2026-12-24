@@ -680,6 +680,7 @@ async def run_agent(
     from das.observability.tracing import build_tracer
     from das.registry import AgentRegistry
     from das.state import StateStore
+    from das.state.fleet_watch import FleetWatcher
 
     role = config.role
     limits = config.limits
@@ -854,6 +855,11 @@ async def run_agent(
                 supervisor=supervisor,
             )
             hot_apply = _hot_apply(role, agent=agent, llm=llm)
+            # A Manager's Leases go to another Manager instead of holding the restart up.
+            fleet = FleetWatcher(
+                store, agent_id, agent, drain=lambda: agent.drain(release_leases=True),
+                interval=limits.heartbeat_interval, started=lambda: bool(agent.started), clock=ops_clock,
+            )
         else:
             from das.worker.worker import Worker, WorkerSettings
 
@@ -888,6 +894,10 @@ async def run_agent(
                 tracer=tracer,
                 supervisor=supervisor,
             )
+            fleet = FleetWatcher(
+                store, agent_id, agent, drain=agent.drain, set_concurrency=agent.set_concurrency,
+                interval=limits.heartbeat_interval, started=lambda: bool(agent.started), clock=ops_clock,
+            )
 
         llm_check = CachedCheck(llm.ping) if llm is not None else None
         ops = HealthServer(
@@ -910,7 +920,12 @@ async def run_agent(
         )
 
         async def run_role_agent() -> None:
-            await agent.run(stop)
+            await fleet.prepare()
+            fleet_task = asyncio.create_task(fleet.run(stop), name="das-fleet-watch")
+            try:
+                await agent.run(stop)
+            finally:
+                await _cancel_task(fleet_task)
 
         runner = run_role_agent
 

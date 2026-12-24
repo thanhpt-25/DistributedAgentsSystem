@@ -19,6 +19,7 @@ from das.models import AgentRecord
 from das.registry.availability import advertised_capabilities, capability_descriptions
 from das.registry.registry import AgentInfo, AgentRegistry, agent_key
 from das.state import StateStore
+from das.worker.limiter import InFlightLimiter
 from das.worker.worker import Worker, WorkerSettings
 from tests.unit.test_manager_driver import CAPS, TIMEOUT, make_env
 
@@ -39,7 +40,7 @@ def test_a_worker_advertises_only_the_descriptions_of_its_own_capabilities() -> 
         agent_id="w", host="h", capabilities=frozenset({"research"}), concurrency_limit=1,
         capability_descriptions={"research": "Finds facts.", "code-review": "Reviews code."},
     )
-    info = Worker.agent_info.fget(SimpleNamespace(settings=settings))  # type: ignore[attr-defined]
+    info = Worker.agent_info.fget(SimpleNamespace(settings=settings, limiter=InFlightLimiter(1)))  # type: ignore[attr-defined]
     assert info.capability_descriptions == {"research": "Finds facts."}
 
 

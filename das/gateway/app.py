@@ -60,6 +60,7 @@ from das.tenancy.scopes import DEFAULT_TENANT, Principal, can_see
 from das.gateway.cursor_key import CursorKeyProvider
 from das.gateway.events import register_events_route
 from das.gateway.fleet import Prometheus, register_agent_detail_route, register_fleet_admin_routes
+from das.gateway.fleet_control import register_fleet_control_routes
 from das.gateway.audit_log import register_audit_route
 from das.gateway.config_routes import register_config_routes
 from das.gateway.keyring import Keyring
@@ -634,6 +635,9 @@ def create_app(
     # Console v2 Phase B: agent Jobs, capability catalog, named Prometheus queries (Operators), Live feed (admin).
     register_fleet_admin_routes(
         admin, store=store, registry=registry, bounded=_bounded, prometheus=prometheus or Prometheus(None)
+    )
+    register_fleet_control_routes(  # Console v2 Phase E1: concurrency, restart, paused Capabilities (Operators)
+        admin, store=store, registry=registry, gateway_agent_id=agent_id, bounded=_bounded
     )
     register_live_route(
         admin,

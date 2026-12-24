@@ -531,6 +531,9 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - E1 (không cần Kubernetes, chạy cả Compose): concurrency nóng, tạm dừng capability, restart mềm; UI tương ứng.
 - E2: role `das controller` (leader lease, reconcile loop thuần + adapter Kubernetes), RBAC tối thiểu trong Helm chart,
   pool CRUD, scale có drain trước, rolling restart, hiển thị desired/observed.
+- Trạng thái E1a (branch `feat/phase-e1-fleet-control`): backend của E1, spec `.kiro/specs/das-fleet-control/`. Gateway ghi
+  trạng thái mong muốn vào Redis; `FleetWatcher` trong Manager/Worker áp dụng concurrency và restart mềm mỗi heartbeat;
+  Manager đọc capability đang tạm dừng cùng lệnh đọc registry, Job chờ không bị fail. e2e mới `das-e2e-fleet`.
 - Thoát phase: kind suite (`tests/integration/k8s/`) có kịch bản scale lên/xuống trong khi Request đang chạy mà không
   Job nào bị mất hay vào DLQ; controller mất leader thì replica khác tiếp quản; controller tắt thì hệ thống vẫn chạy
   bình thường (chỉ không điều khiển được).

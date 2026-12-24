@@ -129,6 +129,7 @@ class RegistryLike(Protocol):
     async def set_status(
         self, agent_id: str, status: SettableStatus, in_flight: int | None = ...
     ) -> bool: ...
+    async def set_concurrency(self, agent_id: str, limit: int) -> bool: ...
     async def deregister(self, agent_id: str) -> bool: ...
 
 
@@ -250,7 +251,7 @@ class Worker:
             host=s.host,
             grpc_endpoint=s.grpc_endpoint,
             capabilities=s.capabilities,
-            concurrency_limit=s.concurrency_limit,
+            concurrency_limit=self.limiter.capacity,  # the override when one is set (das-fleet-control Req 1.4)
             heartbeat_interval=s.heartbeat_interval,
             capability_descriptions={c: t for c, t in s.capability_descriptions.items() if c in s.capabilities},
         )
@@ -324,6 +325,21 @@ class Worker:
                 await self._write_status(AVAILABLE)
             return self._reply()
 
+    async def set_concurrency(self, limit: int | None) -> None:
+        """Run at most ``limit`` Jobs from now on, ``None`` for the configured limit (das-fleet-control Req 1.2 to 1.4).
+        Jobs in flight above it finish; nothing new is pulled until fewer than ``limit`` remain."""
+        new = self.settings.concurrency_limit if limit is None else limit
+        old = self.limiter.capacity
+        if new == old:
+            return
+        if self.registered:  # first, so a failed write is retried at the next check; else start() registers with it
+            await asyncio.wait_for(
+                self._registry.set_concurrency(self.settings.agent_id, new), STATUS_WRITE_TIMEOUT
+            )
+        self.limiter.resize(new)
+        self._metrics.concurrency_limit(new)
+        log.info("worker concurrency changed", old=old, new=new, in_flight=self.in_flight)
+
     def _reply(self) -> AgentControlReplyPayload:
         return AgentControlReplyPayload(
             agent_id=self.settings.agent_id, status=self.status, in_flight=self.in_flight
@@ -378,7 +394,7 @@ class Worker:
         log.info(
             "worker started",
             capabilities=sorted(self.settings.capabilities),
-            concurrency_limit=self.settings.concurrency_limit,
+            concurrency_limit=self.limiter.capacity,
         )
 
     async def stop(self) -> None:

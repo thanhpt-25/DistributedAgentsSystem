@@ -112,6 +112,17 @@ curl -s $GW/v1/admin/capabilities -H "X-API-Key: $ADMIN_KEY"
 # capability_jobs_per_minute, capability_p95_seconds, capability_error_ratio
 curl -s "$GW/v1/admin/metrics?name=capability_p95_seconds" -H "X-API-Key: $ADMIN_KEY"
 
+# Operator, fleet controls: how many Jobs a Worker runs at once (null: back to its configured limit),
+# a soft restart (202), and pausing a Capability
+curl -s $GW/v1/admin/agents/AGENT_ID/controls -H "X-API-Key: $ADMIN_KEY"
+curl -s -X PUT $GW/v1/admin/agents/AGENT_ID/concurrency -H "X-API-Key: $ADMIN_KEY" \
+  -H 'Content-Type: application/json' -d '{"concurrency_limit": 8}'
+curl -s -X POST $GW/v1/admin/agents/AGENT_ID/restart -H "X-API-Key: $ADMIN_KEY" \
+  -H 'Content-Type: application/json' -d '{"timeout_seconds": 300}'
+curl -s -X POST $GW/v1/admin/capabilities/research/pause -H "X-API-Key: $ADMIN_KEY" \
+  -H 'Content-Type: application/json' -d '{"note": "provider quota"}'
+curl -s -X POST $GW/v1/admin/capabilities/research/resume -H "X-API-Key: $ADMIN_KEY"
+
 # Live feed (SSE): every Request's events. An Operator reads all tenants, or one with tenant=;
 # a key with the admin Scope reads its own tenant. backlog 0-500 (default 100) newest events first.
 curl -N "$GW/v1/admin/events?backlog=20" -H "X-API-Key: $ADMIN_KEY"
@@ -149,6 +160,19 @@ An Audit log item is `{id, at, action, target, http_status, error_code, key_fing
 reads at most 2,000 stored entries, so a narrow filter can return a short (even empty) page with a `next_cursor`; keep
 following it until it is null.
 
+Fleet controls (Console v2 Phase E1) are desired state in Redis that each agent applies within one heartbeat interval:
+
+- **Concurrency** belongs to an agent id. Lowering it never cancels a Job: the Worker pulls nothing new until fewer
+  than the limit run. A Worker that starts again under the same id (a Helm pod) keeps it; one that draws a new id (the
+  default on Compose) starts with `worker.concurrency_limit`.
+- **Restart** drains the agent, waits until nothing is in flight or `timeout_seconds` (1-3600, default 300) passes, and
+  exits with code 0. A Manager hands its Requests to another Manager. Something must start the process again: the
+  Compose files' `restart: unless-stopped` and a Kubernetes Deployment do; a bare `das run` stays stopped. Undrain the
+  agent while it waits to cancel.
+- **Pause** stops Managers from dispatching new Jobs that require the Capability. They wait, without the
+  `limits.capability_wait` timeout, until it is resumed. Jobs already dispatched finish. During a rolling upgrade a
+  Manager older than Phase E ignores the pause.
+
 The Live feed reads `das:events:global` (and its per-tenant twins `das:tenant:{t}:events`), which the same Lua scripts
 that write a Request's own event stream append to, each trimmed to about 10,000 events. A frame's data is
 `{event_id, request_id, tenant, type, capabilities, data}`; `capabilities` is set on `job.transition`. Like the
@@ -162,11 +186,12 @@ Admin errors:
 |---|---|---|
 | 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name`; a Live feed or Audit log `tenant` from a key that is not an Operator, or a `backlog` outside 0-500; a bad Audit log filter, `limit` or `cursor` |
 | 400 | `invalid_request` (with `parameter`) | Drain body is not a JSON object, or `release_leases` is not a boolean |
-| 404 | `not_found` | Unknown dead letter or agent ID |
+| 404 | `not_found` | Unknown dead letter or agent ID; pausing a Capability no Worker advertises |
 | 409 | replay rule code (with `current_state`) | Replay refused: `record_not_pending`, `not_replayable`, `request_gone`, `request_state`, `job_state`, `stale_attempt`, or `lease_held` |
 | 409 | `budget_exceeded` | Replay refused: the Request failed by its budget (`budget_exceeded` or `budget_unenforceable`), so a replay would spend it again. Nothing was changed |
 | 409 | `record_not_pending` | Discard on a replayed record |
-| 409 | `agent_state` (with `status`) | Drain/undrain on an Unavailable agent or on a Gateway |
+| 400 | `invalid_request` (with `parameter`) | Fleet controls: `concurrency_limit` outside 1-100, `timeout_seconds` outside 1-3600, or a `note` over 500 characters |
+| 409 | `agent_state` (with `status`) | Drain/undrain/restart on an Unavailable agent or on a Gateway; concurrency on an agent that is not a Worker |
 | 504 | `agent_timeout` | The agent did not confirm within 5 s. Nothing was changed or resent |
 | 503 | `service_unavailable` | Redis or the control transport is unavailable |
 | 503 | `metrics_unavailable` | `GET /v1/admin/metrics`: `gateway.prometheus_url` is not set, or Prometheus did not answer within 3 s |

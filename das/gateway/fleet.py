@@ -107,32 +107,42 @@ def job_view(entry: Mapping[str, Any]) -> dict[str, Any]:
             "error")
     view = {k: entry.get(k) for k in keep}
     at = entry.get("at")
-    view["at"] = _iso_ms(int(at)) if isinstance(at, int | float) else None
+    view["at"] = iso_ms(int(at)) if isinstance(at, int | float) else None
     return view
 
 
-def _iso_ms(ms: int) -> str:
+def iso_ms(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=UTC).strftime("%Y-%m-%dT%H:%M:%S.") + f"{ms % 1000:03d}Z"
 
 
 def capability_catalog(
-    agents: Sequence[AgentRecord], depths: Mapping[str, float] | None
+    agents: Sequence[AgentRecord],
+    depths: Mapping[str, float] | None,
+    paused: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """One entry per Capability a Worker advertises (AG-4): its card, workers by status, load, queue depth.
 
     ``depths`` maps a capability to its queue depth (from Prometheus); ``None`` means unknown, and every entry then
     has ``queue_depth: null``. ``in_flight`` and ``concurrency`` add up the Available workers advertising the
-    capability, so a worker with several capabilities counts in each.
+    capability, so a worker with several capabilities counts in each. ``paused`` holds the mark of each paused
+    Capability (das-fleet-control Req 3.7); one that no Worker advertises is listed too, so it can be resumed.
     """
+    paused = paused or {}
     by_cap: dict[str, dict[str, Any]] = {}
+
+    def entry_of(cap: str) -> dict[str, Any]:
+        return by_cap.setdefault(cap, {
+            "capability": cap, "description": None, "workers": {"Available": 0, "Draining": 0, "Unavailable": 0},
+            "in_flight": 0, "concurrency": 0, "paused": paused.get(cap),
+        })
+
+    for cap in paused:
+        entry_of(cap)
     for agent in agents:
         if agent.role != "worker":
             continue
         for cap in agent.capabilities:
-            entry = by_cap.setdefault(cap, {
-                "capability": cap, "description": None, "workers": {"Available": 0, "Draining": 0, "Unavailable": 0},
-                "in_flight": 0, "concurrency": 0,
-            })
+            entry = entry_of(cap)
             entry["workers"][agent.status] = entry["workers"].get(agent.status, 0) + 1
             if entry["description"] is None and agent.capability_descriptions.get(cap):
                 entry["description"] = agent.capability_descriptions[cap]
@@ -252,7 +262,9 @@ def register_fleet_admin_routes(
     async def capabilities() -> Any:
         snap = await bounded(registry.snapshot())
         series = await prometheus.query("queue_depth")
-        return {"capabilities": capability_catalog(snap.agents, None if series is None else queue_depths(series))}
+        paused = await bounded(store.fleet_paused())
+        depths = None if series is None else queue_depths(series)
+        return {"capabilities": capability_catalog(snap.agents, depths, paused)}
 
     @router.get("/metrics")
     async def metrics(request: Request) -> Any:
@@ -270,6 +282,7 @@ __all__ = [
     "NAMED_QUERIES",
     "Prometheus",
     "capability_catalog",
+    "iso_ms",
     "job_stats",
     "job_view",
     "parse_jobs",
