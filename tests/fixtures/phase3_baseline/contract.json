@@ -3344,6 +3344,10 @@
       ],
       [
         "GET",
+        "/v1/admin/config/agents"
+      ],
+      [
+        "GET",
         "/v1/admin/config/schema"
       ],
       [

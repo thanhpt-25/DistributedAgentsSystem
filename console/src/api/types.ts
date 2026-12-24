@@ -270,3 +270,120 @@ export interface AuditPage {
   items: AuditEntry[]
   next_cursor: string | null
 }
+
+// ---- Config_Store (Console v2 Phase D2/D4)
+
+export type FieldMode = 'hot' | 'restart'
+export type ConfigScope = 'global' | 'role:gateway' | 'role:manager' | 'role:worker'
+
+/** GET /v1/admin/config/schema: the Agent_Config JSON Schema and the storable paths with their Field_Mode. */
+export interface ConfigSchema {
+  scopes: ConfigScope[]
+  keep: number
+  storable: Record<string, FieldMode>
+  schema: JsonSchema
+}
+
+export interface JsonSchema {
+  type?: string | string[]
+  properties?: Record<string, JsonSchema>
+  additionalProperties?: boolean | JsonSchema
+  patternProperties?: Record<string, JsonSchema>
+  items?: JsonSchema
+  anyOf?: JsonSchema[]
+  $ref?: string
+  $defs?: Record<string, JsonSchema>
+  enum?: unknown[]
+  const?: unknown
+  default?: unknown
+  minimum?: number
+  maximum?: number
+  exclusiveMinimum?: number
+  exclusiveMaximum?: number
+  description?: string
+  title?: string
+}
+
+export type ConfigDocument = Record<string, unknown>
+
+/** GET /v1/admin/config/{scope}. */
+export interface ConfigVersionView {
+  scope: ConfigScope
+  version: number
+  active: number
+  document: ConfigDocument
+}
+
+export interface ConfigHistoryItem {
+  version: number
+  parent: number
+  at: string
+  action: 'put' | 'rollback'
+  fingerprint: string | null
+  note: string | null
+  from_version: number | null
+}
+
+export interface ConfigHistory {
+  scope: ConfigScope
+  active: number
+  items: ConfigHistoryItem[]
+}
+
+export type FieldSource = 'env' | 'redis' | 'file' | 'default'
+
+export interface EffectiveField {
+  path: string
+  value: unknown
+  source: FieldSource
+  mode: FieldMode | null
+}
+
+/** GET /v1/admin/agents/{id}/config: what one agent runs with. */
+export interface AgentConfigReport {
+  agent_id: string
+  role: string
+  config_versions: Partial<Record<ConfigScope, number>>
+  pending_restart: string[]
+  fields: EffectiveField[]
+  /** Seconds since the agent last checked the Config_Store (GET /v1/admin/config/agents only). */
+  seen_seconds_ago?: number | null
+}
+
+// ---- tenants and keys (Console v2 Phase D3/D4)
+
+export type TenantSource = 'default' | 'config' | 'store'
+
+export interface TenantItem {
+  id: string
+  source: TenantSource
+}
+
+export interface TenantSettingsView {
+  tenant: string
+  source: TenantSource
+  version: number | null
+  document: ConfigDocument
+}
+
+export type KeyScope = 'submit' | 'read' | 'admin'
+export type KeyState = 'active' | 'expired' | 'revoked'
+
+export interface KeyItem {
+  fingerprint: string
+  tenant: string | null
+  scopes: string[]
+  operator: boolean
+  source: 'config' | 'store'
+  state: KeyState
+  created_at?: string | null
+  created_by?: string | null
+  expires_at?: string | null
+  revoked_at?: string | null
+  revoked_by?: string | null
+}
+
+/** POST /v1/admin/keys and .../rotate: the only answer that carries the key itself. */
+export interface IssuedKey extends KeyItem {
+  key: string
+}

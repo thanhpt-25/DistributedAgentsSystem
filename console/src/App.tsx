@@ -21,6 +21,8 @@ const AgentDetail = lazy(() => import('./pages/AgentDetail'))
 const Capabilities = lazy(() => import('./pages/Capabilities'))
 const LiveFeed = lazy(() => import('./pages/LiveFeed'))
 const Audit = lazy(() => import('./pages/Audit'))
+const Config = lazy(() => import('./pages/Config'))
+const Tenants = lazy(() => import('./pages/Tenants'))
 
 const Page = ({ children }: { children: ReactNode }) => <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>
 
@@ -72,6 +74,8 @@ export default function App({ client = queryClient }: { client?: QueryClient }) 
                     <Route path="live" element={<RequireAdmin><Page><LiveFeed /></Page></RequireAdmin>} />
                     <Route path="dlq" element={<RequireAdmin><Dlq /></RequireAdmin>} />
                     <Route path="audit" element={<RequireAdmin><Page><Audit /></Page></RequireAdmin>} />
+                    <Route path="config" element={<RequireOperator><Page><Config /></Page></RequireOperator>} />
+                    <Route path="tenants" element={<RequireAdmin><Page><Tenants /></Page></RequireAdmin>} />
                     <Route path="dlq/:id" element={<RequireAdmin><DlqDetail /></RequireAdmin>} />
                     <Route path="usage" element={<Usage />} />
                     <Route path="*" element={<Navigate to="/" replace />} />

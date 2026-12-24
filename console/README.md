@@ -32,6 +32,8 @@ Sign in with an API key. The console probes what the key may do and shows only t
 | Dead letters | inspect, replay, discard | `/v1/admin/dlq` |
 | Usage & cost | per-day charts, per-tenant and per-model tables, CSV export | `/v1/usage`, `/v1/admin/usage` |
 | Audit log (admin) | stored admin changes and refused admin calls: who (key fingerprint, Operator or not), what, target, status; filters in the URL, load more | `/v1/admin/audit` |
+| Configuration (Operator) | the Config_Store of one scope as a form generated from the schema: each field's mode (hot or restart), the value agents run and its source, fields an agent's environment sets read-only, a diff before saving (with `If-Match`), history with rollback, and the agents still on an older version | `/v1/admin/config/*` |
+| Tenants & keys (admin) | tenants (an Operator creates them and edits the settings of those the console created), keys with their state, issue, rotate and revoke; a new key is shown once in a dialog and never kept | `/v1/admin/tenants`, `/v1/admin/keys` |
 
 ### How the agents worked together (Request detail tabs)
 
@@ -90,8 +92,7 @@ uv run pytest tests/unit/test_console_static.py   # API paths exist in ROUTE_SCO
 
 The component tests (`src/**/*.test.tsx`) render a page inside the app's real providers and answer `fetch` from a table of
 routes (`src/test/gateway.tsx`); an unlisted call answers 404. The browser tests (`e2e/`) cover the critical flows end to end:
-sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, the Audit log, a read-only key, a Gateway
+sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, the Audit log, a configuration change, issuing and revoking a key, a read-only key, a Gateway
 outage during a reload, and the colour mode.
 
-Not covered, because the Gateway has no endpoint for it yet: Redis or RabbitMQ internals, and editing configuration
-(Phase D2 to D4). Use the observability stack (Grafana, Prometheus, Jaeger; linked in the sidebar) for metric history.
+Not covered, because the Gateway has no endpoint for it yet: Redis or RabbitMQ internals. Use the observability stack (Grafana, Prometheus, Jaeger; linked in the sidebar) for metric history.

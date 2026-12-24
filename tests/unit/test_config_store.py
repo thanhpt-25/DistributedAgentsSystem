@@ -355,3 +355,21 @@ def test_a_stored_override_may_name_a_key_the_file_does_not_hold(tmp_path):
         assert "client_limits.overrides[0].fingerprint" in str(exc.errors)  # type: ignore[attr-defined]
     else:
         raise AssertionError("a configured override must still match a configured key")
+
+
+async def test_config_agents_lists_every_report_with_when_it_was_last_seen(state_store, fake_redis):
+    from das.state.config_watch import REPORT_TTL
+
+    gateway = {"agent_id": "gw-1", "role": "gateway", "config_versions": {}}
+    await state_store.put_agent_config("gw-1", gateway, REPORT_TTL)
+    await state_store.put_agent_config("w-1", {"agent_id": "w-1", "role": "worker", "config_versions": {"global": 2}},
+                                       REPORT_TTL - 60)
+    async with await client_for(state_store, fake_redis) as c:
+        listed = await c.get("/v1/admin/config/agents", headers=h(OP))
+        refused = await c.get("/v1/admin/config/agents", headers=h(A_ADMIN))
+    items = listed.json()["items"]
+    assert [(i["agent_id"], i["role"]) for i in items] == [("gw-1", "gateway"), ("w-1", "worker")]
+    assert items[0]["seen_seconds_ago"] <= 1 and 59 <= items[1]["seen_seconds_ago"] <= 61
+    assert refused.status_code == 403
+    await state_store.touch_agent_config("w-1", REPORT_TTL)
+    assert await state_store.client.ttl(keys.agent_config("w-1")) > REPORT_TTL - 5

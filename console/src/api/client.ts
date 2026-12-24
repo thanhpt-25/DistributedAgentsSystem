@@ -87,7 +87,7 @@ export function buildQuery(query?: Query): string {
 }
 
 interface Options {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'PUT'
   query?: Query
   body?: unknown
   headers?: Record<string, string>

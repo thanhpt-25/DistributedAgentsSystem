@@ -123,7 +123,9 @@ class ConfigWatcher:
                 if stop.is_set():
                     break
                 try:
-                    await self.check()
+                    if not await self.check():
+                        # Still alive: the report's remaining TTL tells the console when this agent last checked in.
+                        await self._store.touch_agent_config(str(self._started.agent_id), REPORT_TTL)
                 except Exception as exc:  # noqa: BLE001 - Redis down: try again next time
                     log.warning("config store check failed", error=type(exc).__name__)
         finally:

@@ -26,6 +26,9 @@ function freshState() {
       { request_id: 'r-run', status: 'Running', created_at: ago(2), finished_at: null },
     ],
     audit: [],
+    // Console v2 Phase D4: one Config_Store scope with a version, and the keys the store holds.
+    config: { version: 1, document: { limits: { max_concurrency: 4 } }, history: [{ version: 1, parent: 0, at: ago(60), action: 'put', fingerprint: 'fp-root', note: 'first', from_version: null }] },
+    keys: [{ fingerprint: 'fp-store1', tenant: 'default', scopes: ['submit', 'read'], operator: false, source: 'store', state: 'active', created_at: ago(90), expires_at: null }],
     dlq: [{
       dead_letter_id: DLQ_ID, reason: 'retries_exhausted', status: 'Pending', request_id: 'r-done', job_id: 'j1', attempt: 3,
       capabilities: ['research'], last_error: 'LLM timeout after 30s', dead_lettered_at: ago(5), status_changed_at: null, discarded_at: null,
@@ -33,6 +36,59 @@ function freshState() {
   }
 }
 let state = freshState()
+
+const CONFIG_SCHEMA = {
+  scopes: ['global', 'role:gateway', 'role:manager', 'role:worker'], keep: 100,
+  storable: { limits: 'hot', 'transport.kind': 'restart' },
+  schema: {
+    type: 'object',
+    properties: {
+      limits: { type: 'object', properties: { max_concurrency: { type: 'integer', minimum: 1, default: 4 } } },
+      transport: { type: 'object', properties: { kind: { enum: ['rabbitmq', 'http', 'kafka'], default: 'rabbitmq' } } },
+    },
+  },
+}
+const agentConfig = (a) => ({
+  agent_id: a.agent_id, role: a.role, config_versions: { global: a.agent_id === 'worker-review' ? 0 : state.config.version },
+  pending_restart: [], seen_seconds_ago: 2,
+  fields: [{ path: 'limits.max_concurrency', value: state.config.document.limits?.max_concurrency ?? 4, source: 'redis', mode: 'hot' }],
+})
+
+/** GET and PUT /v1/admin/config/global and the key routes, as the Gateway answers them (das-config-store Req 3, 8). */
+async function configAndKeys(req, res, path) {
+  const c = state.config
+  if (req.method === 'GET') {
+    if (path === '/v1/admin/config/schema') return send(res, 200, CONFIG_SCHEMA)
+    if (path === '/v1/admin/config/agents') return send(res, 200, { items: state.agents.filter((a) => a.status !== 'Unavailable').map(agentConfig) })
+    if (path === '/v1/admin/config/global/history') return send(res, 200, { scope: 'global', active: c.version, items: c.history })
+    if (path === '/v1/admin/config/global') return send(res, 200, { scope: 'global', version: c.version, active: c.version, document: c.document })
+    if (path === '/v1/admin/tenants') return send(res, 200, { items: [{ id: 'default', source: 'default' }] })
+    if (path === '/v1/admin/tenants/default/settings') return send(res, 200, { tenant: 'default', source: 'default', version: null, document: {} })
+    if (path === '/v1/admin/keys') return send(res, 200, { tenant: null, items: state.keys })
+    return null
+  }
+  const body = await readBody(req)
+  if (req.method === 'PUT' && path === '/v1/admin/config/global') {
+    if (req.headers['if-match'] !== `"${c.version}"`) return send(res, 409, { error: 'version_conflict', current: c.version })
+    c.version += 1
+    c.document = body.document
+    c.history.unshift({ version: c.version, parent: c.version - 1, at: ago(0), action: 'put', fingerprint: 'fp-root', note: body.note ?? null, from_version: null })
+    recordAudit('PUT /v1/admin/config/{scope}', 'global', 200)
+    return send(res, 200, { scope: 'global', version: c.version })
+  }
+  if (req.method === 'POST' && path === '/v1/admin/keys') {
+    const record = { fingerprint: `fp-new${state.keys.length}`, tenant: body.tenant ?? 'default', scopes: body.scopes, operator: false, source: 'store', state: 'active', created_at: ago(0), expires_at: null }
+    state.keys.push(record)
+    return send(res, 201, { ...record, key: `das_e2e_once_${state.keys.length}` })
+  }
+  const revoke = path.match(/^\/v1\/admin\/keys\/([^/]+)\/revoke$/)
+  const record = revoke && state.keys.find((k) => k.fingerprint === revoke[1])
+  if (req.method === 'POST' && record) {
+    Object.assign(record, { state: 'revoked', revoked_at: ago(0) })
+    return send(res, 200, record)
+  }
+  return null
+}
 
 const agentView = (a) => ({ ...a, last_heartbeat: ago(0), drained: a.status === 'Draining' && a.in_flight === 0 })
 const listItem = (r) => ({ ...r, job_count: 2, token_usage: { input: 100, output: 50, total: 150 } })
@@ -160,6 +216,11 @@ async function api(req, res, url) {
   if (path.startsWith('/v1/admin/') && role !== 'operator') return send(res, 403, { error: 'forbidden', scope: 'admin' })
   const match = (re) => path.match(re)
   let m
+  if (path.startsWith('/v1/admin/config/') || path.startsWith('/v1/admin/tenants') || path.startsWith('/v1/admin/keys')) {
+    const handled = await configAndKeys(req, res, path)
+    if (handled !== null) return handled
+    return send(res, 404, { error: 'not_found' })
+  }
 
   if (req.method === 'GET') {
     if (path === '/v1/agents') return send(res, 200, state.agents.map(agentView))

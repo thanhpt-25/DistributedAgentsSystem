@@ -769,6 +769,30 @@ class StateStore:
         """Record the effective configuration an agent runs with (das-config-store Req 6.3)."""
         await self._r.set(keys.agent_config(agent_id), json.dumps(dict(report), separators=(",", ":")), ex=int(ttl))
 
+    async def touch_agent_config(self, agent_id: str, ttl: int) -> None:
+        """Restart the TTL of an agent's report (it checked in, nothing changed)."""
+        await self._r.expire(keys.agent_config(agent_id), int(ttl))
+
+    async def agent_configs(self, limit: int = 1000) -> list[tuple[dict[str, Any], int]]:
+        """Every agent's report with its remaining TTL in seconds, at most ``limit`` (Console v2 Phase D4)."""
+        names = []
+        async for name in self._r.scan_iter(match=keys.agent_config("*"), count=200):
+            names.append(_s(name))
+            if len(names) >= limit:
+                break
+        if not names:
+            return []
+        async with self._r.pipeline(transaction=False) as pipe:
+            for name in names:
+                pipe.get(name)
+                pipe.ttl(name)
+            replies = await pipe.execute()
+        out = []
+        for raw, ttl in zip(replies[0::2], replies[1::2], strict=True):
+            if raw is not None:
+                out.append((dict(json.loads(_s(raw))), int(ttl)))
+        return out
+
     async def agent_config(self, agent_id: str) -> dict[str, Any] | None:
         raw = await self._r.get(keys.agent_config(agent_id))
         return None if raw is None else dict(json.loads(_s(raw)))
