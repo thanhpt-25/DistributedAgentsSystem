@@ -424,7 +424,7 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 ### 7.7 Worker pools
 
 ```text
-┌ Worker pools                                                         [+ Tạo pool] ┐
+┌ Worker pools                                                                      ┐
 │ Pool       Capabilities        Desired  Ready  KEDA      Concurrency  Trạng thái  │
 │ research   research, analysis  4        4      2–8       4            ● Ổn định   │
 │ writing    writing             3 → 1    2      —         2            ◐ Đang drain 1 worker (Job còn 1) │
@@ -537,8 +537,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái E1b (branch `feat/phase-e1b-console`): trang chi tiết agent có mục Controls (concurrency, restart mềm), trang
   Capabilities có Pause/Resume kèm ai/khi nào/lý do, Overview cảnh báo khi có capability đang tạm dừng.
 - Trạng thái E2: spec ở Req 6–13 của `.kiro/specs/das-fleet-control/`. Chia thành E2a (controller, chart, API), E2b (trang
-  Worker pools), E2c (tạo/xóa pool, chờ quyết định riêng). Spec thay mục 5.5 ở ba điểm: RBAC giới hạn theo tên object (RBAC
+  Worker pools), E2c (tạo/xóa pool). Spec thay mục 5.5 ở ba điểm: RBAC giới hạn theo tên object (RBAC
   không lọc theo label), không cần quyền patch pod, rolling restart dùng restart mềm của E1 thay cho annotation.
+- Trạng thái E2a (branch `feat/phase-e2a-controller`): `das controller`, API `/v1/admin/pools`, chart `controller.enabled`
+  và kịch bản kind. E2b (branch `feat/phase-e2b-pools-page`): trang Worker pools. E2c **không làm**
+  (quyết định 2026-12-24): thêm và xóa pool qua Helm, vì quyền tạo Deployment không giới hạn được. Bỏ nút "Tạo pool" ở mục 7.7.
 - Thoát phase: kind suite (`tests/integration/k8s/`) có kịch bản scale lên/xuống trong khi Request đang chạy mà không
   Job nào bị mất hay vào DLQ; controller mất leader thì replica khác tiếp quản; controller tắt thì hệ thống vẫn chạy
   bình thường (chỉ không điều khiển được).

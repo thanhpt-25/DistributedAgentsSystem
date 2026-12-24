@@ -8,7 +8,7 @@ import { followEvents, followStream, type StreamState } from './events'
 import { appendCapped, LIVE_MAX, toLiveEvent } from '../lib/live'
 import type { AuditFilters } from '../lib/audit'
 import type {
-  Agent, AgentConfigReport, AgentControls, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, RestartRequest, SubmitBody, UsageReport,
+  Agent, AgentConfigReport, AgentControls, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, PoolSettings, RestartRequest, SubmitBody, UsageReport, WorkerPool, WorkerPools,
 } from './types'
 
 const POLL_MS = 5_000
@@ -256,6 +256,39 @@ export function useCapabilities() {
     queryFn: ({ signal }) => api<{ capabilities: Capability[] }>('/v1/admin/capabilities', { signal }),
     enabled: caps.operator,
     refetchInterval: POLL_MS,
+  })
+}
+
+// ---- Worker pools (Console v2 Phase E2, das-fleet-control Req 7 to 10); Operators only
+
+export const usePools = () =>
+  useQuery({
+    queryKey: ['pools'],
+    queryFn: ({ signal }) => api<WorkerPools>('/v1/admin/pools', { signal }),
+    refetchInterval: POLL_MS,
+  })
+
+/** A field left out keeps its value; `null` returns it to the Helm values. */
+export function useChangePool(name: string) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (v: { version: number; settings: PoolSettings }) =>
+      api<WorkerPool>(`/v1/admin/pools/${encodeURIComponent(name)}`, { method: 'PUT', headers: { 'If-Match': `"${v.version}"` }, body: v.settings }),
+    onSuccess: () => toast.success(`Change to pool ${name} requested`),
+    onError: (e) => toast.error(errorMessage(e)),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['pools'] }),
+  })
+}
+
+export function useRestartPool(name: string) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: () => api<WorkerPool>(`/v1/admin/pools/${encodeURIComponent(name)}/restart`, { method: 'POST' }),
+    onSuccess: () => toast.success(`Rolling restart of pool ${name} requested`),
+    onError: (e) => toast.error(errorMessage(e)),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ['pools'] }),
   })
 }
 

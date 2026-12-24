@@ -17,5 +17,5 @@
   - [x] 3.5 Routes, route scopes, audit (Req 10)
   - [x] 3.6 Chart: controller, Role, values schema; test of the rendered Role (Req 6.1, 7.8, 11)
   - [x] 3.7 kind scenarios, docs (Req 13)
-- [ ] 4. E2b: console page Worker pools (section 7.7 of the plan)
-- [ ] 5. E2c: create and delete Pools (Req 12; needs a decision)
+- [x] 4. E2b: console page Worker pools (section 7.7 of the plan)
+- 5. E2c: create and delete Pools: not built, decided on 2026-12-24 (Req 12)

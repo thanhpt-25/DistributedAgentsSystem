@@ -9,7 +9,7 @@ the running agents do. It ships in two parts:
   Capability, a soft restart. PRs: E1a backend, E1b console.
 - **E2** is the `das controller` role that changes the size of worker pools on Kubernetes. Q8 of the plan was decided on
   2026-12-24: Kubernetes only, because on Compose it would need the Docker socket, which is root on the host. PRs: E2a
-  controller, chart and API; E2b console; E2c creating and deleting pools, which needs its own decision (Req 12).
+  controller, chart and API; E2b console; E2c creating and deleting pools, decided against (Req 12).
 
 Everything here is optional state in Redis: with none of the keys below the system behaves exactly as before Phase E.
 Agents read this state themselves; the Gateway only writes it, so a Gateway needs no new privilege and no new RPC.
@@ -148,10 +148,11 @@ Request, Job, codec and event formats do not change.
 3. THE Fleet_Controller SHALL hold no API key, no LLM key and no RabbitMQ credential; it needs only Redis.
 4. A test SHALL compare the rendered Role with this list, so that a wider grant fails CI.
 
-### Requirement 12: Creating and deleting Pools (E2c, AG-11; not approved yet)
+### Requirement 12: Creating and deleting Pools (E2c, AG-11; decided against)
 
 Creating a Deployment lets the creator run any image with any Secret of the namespace, and Kubernetes RBAC cannot narrow
-`create` by name or label. E2a therefore controls only the Pools of the Helm values. E2c needs a decision first.
+`create` by name or label. E2a therefore controls only the Pools of the Helm values.
+Decided on 2026-12-24: the console does not create or delete Pools. They are added and removed through the Helm values.
 
 ### Requirement 13: Proof on a cluster (E2a)
 

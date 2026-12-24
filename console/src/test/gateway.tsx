@@ -73,6 +73,7 @@ export const OPERATOR: Record<string, Route> = {
   'GET /v1/admin/usage': { tenants: [emptyUsage('default'), emptyUsage('acme')] },
   'GET /v1/admin/dlq': { items: [] },
   'GET /v1/admin/capabilities': { capabilities: [] },
+  'GET /v1/admin/pools': { controller: null, max_replicas: null, pools: [] },
   'GET /v1/admin/events': () => sse([]),
   'GET /v1/admin/audit': { items: [], next_cursor: null },
   'GET /healthz': { overall: 'healthy' },

@@ -190,6 +190,51 @@ export interface Capability {
   paused?: CapabilityPause | null // absent from a Gateway older than Phase E
 }
 
+export type PoolPhase = 'stable' | 'growing' | 'draining' | 'restarting' | 'failed'
+
+/** What an Operator may set on a Worker pool: `replicas`, or the two bounds when KEDA scales it. Null: the Helm values. */
+export interface PoolSettings {
+  replicas?: number | null
+  min_replicas?: number | null
+  max_replicas?: number | null
+  concurrency_limit?: number | null
+}
+
+export interface PoolRestart {
+  requested_at: string | null
+  done: number | null
+  total: number | null
+  current: string | null
+}
+
+/** GET /v1/admin/pools/{name}; `observed` is null until the controller's first pass over the pool. */
+export interface WorkerPool {
+  name: string
+  capabilities: string[]
+  mode: 'replicas' | 'keda'
+  version: number
+  default: PoolSettings
+  desired: PoolSettings
+  observed: {
+    phase: PoolPhase
+    replicas: number | null
+    ready: number | null
+    min_replicas: number | null
+    max_replicas: number | null
+    error: string | null
+    at: string | null
+    restart: PoolRestart | null
+  } | null
+  members: { agent_id: string; status: AgentStatus; in_flight: number; concurrency_limit: number | null }[]
+}
+
+/** GET /v1/admin/pools; `controller` is null when no `das controller` runs (always so on Compose). */
+export interface WorkerPools {
+  controller: string | null
+  max_replicas: number | null
+  pools: WorkerPool[]
+}
+
 /** GET /v1/admin/metrics?name= */
 export interface MetricSeries {
   name: string
