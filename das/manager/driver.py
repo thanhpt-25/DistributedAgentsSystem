@@ -307,6 +307,7 @@ class RequestDriver:
         self._replans = 0  # how often the plan was replaced (Phase 6 Req 3.4); re-read on every reload
         self._cursor = "0-0"
         self._agents: tuple[AgentRecord, ...] = ()
+        self._paused: frozenset[str] = frozenset()  # Paused_Capabilities (das-fleet-control Req 3.5)
         self._finish: RunSummarizer | FinalizeFailed | None = None
         self._wake = asyncio.Event()
         self._cancel_requested = False
@@ -492,7 +493,7 @@ class RequestDriver:
         except Exception as exc:  # keep the last known agents
             log.warning("registry_snapshot_failed", error=type(exc).__name__)
             return
-        self._agents = tuple(snapshot.agents)
+        self._agents, self._paused = tuple(snapshot.agents), snapshot.paused
 
     async def _wait(self, timeout: float) -> None:
         if not self._wake.is_set() and timeout > 0:
@@ -521,7 +522,7 @@ class RequestDriver:
             self._fail_code = BUDGET_UNENFORCEABLE
             await self._fail(BUDGET_UNENFORCEABLE, budget_kind="unenforceable")
         snapshot = await self._retry(self.deps.registry.snapshot)
-        self._agents = tuple(snapshot.agents)
+        self._agents, self._paused = tuple(snapshot.agents), snapshot.paused
         capabilities = snapshot.advertised_capabilities()
         outcome = await self._until_release(
             self.deps.planner.plan(
@@ -806,7 +807,8 @@ class RequestDriver:
 
     async def _step_context(self) -> StepContext:
         return StepContext(now=await self._now(), config=self.deps.machine_config,
-                           agents=self._agents, price_table=self.deps.price_table)
+                           agents=self._agents, price_table=self.deps.price_table,
+                           paused=self._paused)
 
     async def _run_events(
         self,

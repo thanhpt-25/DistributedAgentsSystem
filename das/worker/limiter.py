@@ -9,6 +9,12 @@ import asyncio
 from collections import deque
 
 
+def _checked(limit: int) -> int:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("concurrency_limit must be an integer from 1 to 100")
+    return limit
+
+
 class InFlightLimiter:
     """Counting semaphore with capacity ``concurrency_limit``.
 
@@ -18,13 +24,7 @@ class InFlightLimiter:
     """
 
     def __init__(self, concurrency_limit: int) -> None:
-        if (
-            isinstance(concurrency_limit, bool)
-            or not isinstance(concurrency_limit, int)
-            or not (1 <= concurrency_limit <= 100)
-        ):
-            raise ValueError("concurrency_limit must be an integer from 1 to 100")
-        self._capacity = concurrency_limit
+        self._capacity = _checked(concurrency_limit)
         self._in_use = 0
         self._waiters: deque[asyncio.Future[None]] = deque()
 
@@ -70,6 +70,12 @@ class InFlightLimiter:
         if self._in_use <= 0:
             raise RuntimeError("InFlightLimiter released more times than acquired")
         self._in_use -= 1
+        self._wake_next()
+
+    def resize(self, concurrency_limit: int) -> None:
+        """Change the capacity in place (das-fleet-control Req 1.2, 1.3). Slots already taken stay taken: below them, no
+        slot is handed out until enough are released; above them, waiters get the new ones at once."""
+        self._capacity = _checked(concurrency_limit)
         self._wake_next()
 
     def _has_waiters(self) -> bool:

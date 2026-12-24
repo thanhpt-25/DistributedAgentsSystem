@@ -34,6 +34,8 @@ from das.registry.availability import (
 KEY_PREFIX = "das"
 AGENTS_KEY = f"{KEY_PREFIX}:agents"
 AGENT_KEY_PREFIX = f"{KEY_PREFIX}:agent:"
+#: Equal to ``das.state.keys.FLEET_PAUSED``.
+PAUSED_KEY = f"{KEY_PREFIX}:fleet:paused"
 
 
 def agent_key(agent_id: str) -> str:
@@ -62,6 +64,8 @@ class RegistrySnapshot(DasModel):
 
     agents: tuple[AgentRecord, ...]
     server_time: float
+    #: Capabilities an Operator paused (das-fleet-control Req 3.5), read in the same script as the agents.
+    paused: frozenset[str] = frozenset()
 
     def get(self, agent_id: str) -> AgentRecord | None:
         return next((a for a in self.agents if a.agent_id == agent_id), None)
@@ -137,6 +141,14 @@ end
 return 1
 """
 
+# KEYS: agent hash.  ARGV: concurrency_limit. An agent's own new limit (das-fleet-control
+# Req 1.4). Returns false for an unknown agent, else 1.
+_SET_CONCURRENCY = """
+if redis.call('EXISTS', KEYS[1]) == 0 then return false end
+redis.call('HSET', KEYS[1], 'concurrency_limit', ARGV[1])
+return 1
+"""
+
 # KEYS: agent hash, agents zset.  ARGV: agent_id.
 _DEREGISTER = """
 local n = redis.call('DEL', KEYS[1])
@@ -166,11 +178,11 @@ return marked
 """
 )
 
-# KEYS: agents zset.  ARGV: agent key prefix.
-# Returns {sec, usec, {hgetall...}, ...}.
+# KEYS: agents zset, paused capabilities hash.  ARGV: agent key prefix.
+# Returns {sec, usec, {paused capability...}, {hgetall...}, ...}.
 _SNAPSHOT = """
 local t = redis.call('TIME')
-local out = {t[1], t[2]}
+local out = {t[1], t[2], redis.call('HKEYS', KEYS[2])}
 for _, id in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
   local h = redis.call('HGETALL', ARGV[1] .. id)
   if #h > 0 then table.insert(out, h) end
@@ -225,6 +237,7 @@ class AgentRegistry:
         self._register = redis.register_script(_REGISTER)
         self._heartbeat = redis.register_script(_HEARTBEAT)
         self._set_status = redis.register_script(_SET_STATUS)
+        self._set_concurrency = redis.register_script(_SET_CONCURRENCY)
         self._deregister = redis.register_script(_DEREGISTER)
         self._sweep = redis.register_script(_SWEEP)
         self._snapshot = redis.register_script(_SNAPSHOT)
@@ -294,6 +307,10 @@ class AgentRegistry:
         )
         return bool(res)
 
+    async def set_concurrency(self, agent_id: str, limit: int) -> bool:
+        """Record the in-flight limit ``agent_id`` now runs with. Returns False if it isn't registered."""
+        return bool(await self._set_concurrency(keys=[agent_key(agent_id)], args=[str(int(limit))]))
+
     async def deregister(self, agent_id: str) -> bool:
         """Remove ``agent_id``. Returns True if it was registered."""
         n = await self._deregister(keys=[agent_key(agent_id), AGENTS_KEY], args=[agent_id])
@@ -301,12 +318,14 @@ class AgentRegistry:
 
     async def snapshot(self) -> RegistrySnapshot:
         """Every registered agent plus server time, read atomically."""
-        raw = await self._snapshot(keys=[AGENTS_KEY], args=[AGENT_KEY_PREFIX])
+        raw = await self._snapshot(keys=[AGENTS_KEY, PAUSED_KEY], args=[AGENT_KEY_PREFIX])
         server_time = int(_s(raw[0])) + int(_s(raw[1])) / 1_000_000
         if self._time_source is not None:
             server_time = await self._time_source()
-        agents = tuple(_record_from_flat(flat) for flat in raw[2:])
-        return RegistrySnapshot(agents=agents, server_time=server_time)
+        agents = tuple(_record_from_flat(flat) for flat in raw[3:])
+        return RegistrySnapshot(
+            agents=agents, server_time=server_time, paused=frozenset(_s(c) for c in raw[2])
+        )
 
     async def sweep(self, now: float | None = None) -> list[str]:
         """Mark Available/Draining agents with ``now - last_heartbeat >= 3 * interval``

@@ -301,6 +301,20 @@ CONFIG_CHANGED: Final = f"{PREFIX}:config:changed"
 CONFIG_KEEP: Final = 100
 
 
+#: Fleet control (Console v2 Phase E1, das-fleet-control): Capabilities Managers dispatch no new Job for.
+FLEET_PAUSED: Final = f"{PREFIX}:fleet:paused"
+
+
+def fleet_concurrency(agent_id: str) -> str:
+    """An Operator's in-flight limit for one Worker."""
+    return f"{PREFIX}:fleet:concurrency:{agent_id}"
+
+
+def fleet_restart(agent_id: str) -> str:
+    """The pending Restart_Request of one agent."""
+    return f"{PREFIX}:fleet:restart:{agent_id}"
+
+
 def config_active(scope: str) -> str:
     return f"{PREFIX}:config:{scope}:active"
 

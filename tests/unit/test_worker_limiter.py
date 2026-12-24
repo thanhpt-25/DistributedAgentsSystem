@@ -106,3 +106,26 @@ async def test_waiter_cancelled_after_handoff_passes_slot_on() -> None:
         await first
     await asyncio.wait_for(second, 1)
     assert limiter.in_use == 1
+
+
+async def test_resize_up_wakes_waiters_and_down_keeps_taken_slots() -> None:
+    """das-fleet-control Req 1.2, 1.3."""
+    limiter = InFlightLimiter(1)
+    assert limiter.try_acquire()
+    waiters = [asyncio.create_task(limiter.acquire()) for _ in range(2)]
+    await asyncio.sleep(0)
+    limiter.resize(3)
+    await asyncio.wait_for(asyncio.gather(*waiters), 1)
+    assert limiter.in_use == 3
+
+    limiter.resize(1)
+    assert limiter.in_use == 3 and limiter.capacity == 1
+    limiter.release()
+    limiter.release()
+    assert not limiter.try_acquire()  # one still runs, and one is the limit
+    limiter.release()
+    assert limiter.try_acquire() and not limiter.try_acquire()
+    for bad in (0, 101, True, "2"):
+        with pytest.raises(ValueError):
+            limiter.resize(bad)  # type: ignore[arg-type]
+    assert limiter.capacity == 1

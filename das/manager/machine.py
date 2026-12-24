@@ -203,6 +203,8 @@ class StepContext:
     config: MachineConfig = field(default_factory=MachineConfig)
     agents: tuple[AgentRecord, ...] = ()
     price_table: PriceTable | None = None
+    #: Capabilities an Operator paused: a Job requiring one is not dispatched (das-fleet-control Req 3.2).
+    paused: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -708,12 +710,18 @@ class _Work:
             self.effects.append(_answer_effect(record, self.results))
             self.dispatched.add(job_id)
             return True
+        if self.paused(job_id):
+            return False
         cap = choose_routing_capability(record.job.capabilities, self.ctx.agents)
         if cap is None:
             return False
         self.effects.append(_dispatch_effect(record, cap, self.jobs, self.results))
         self.dispatched.add(job_id)
         return True
+
+    def paused(self, job_id: str) -> bool:
+        """Whether the Job requires a Paused_Capability (das-fleet-control Req 3.2)."""
+        return not self.ctx.paused.isdisjoint(self.jobs[job_id].job.capabilities)
 
     def start_capability_wait(self, job_id: str) -> None:
         record = self.update(job_id, ready_since=self.now)
@@ -1107,7 +1115,11 @@ def _settle(w: _Work) -> None:
             w.remove_timer(key)
         else:
             since = record.ready_since if record.ready_since is not None else w.now
-            if w.now - since >= w.cfg.capability_wait:
+            if w.now - since < w.cfg.capability_wait:
+                continue
+            if w.paused(job_id):  # never fails for a pause: wait again (das-fleet-control Req 3.2)
+                w.start_capability_wait(job_id)
+            else:
                 w.fail(job_id, REASON_NO_CAPABLE_WORKER)
 
     # Failure propagation (Req 4.4): topo order carries the skip down chains.
