@@ -17,6 +17,7 @@ exists. Nothing in `values.yaml` is a secret.
 | `ConfigMap` | one per role, holding that role's agent configuration |
 | `ServiceAccount` | 1, unless `serviceAccount.create` is false |
 | KEDA `ScaledObject` | one per Worker Deployment, only with `keda.enabled` |
+| Controller `Deployment`, `ConfigMap`, `ServiceAccount`, `Role`, `RoleBinding` | 1 each, only with `controller.enabled` |
 
 Every pod sets `DAS__GRPC__ADVERTISE_HOST` from its own IP and `DAS__AGENT_ID` from its own name, and probes `/livez`
 (startup, liveness) and `/readyz` (readiness) on its health port. The advertise host has to be the pod IP: the Gateway
@@ -104,6 +105,7 @@ config:
 | `terminationGracePeriodSeconds` | Time a pod gets to stop, see the grace period rule |
 | `lifecycle` | `preStopDrain`, see below |
 | `keda` | Autoscaling of the Worker Deployments, see below |
+| `controller` | Changing the size of the Worker Deployments from the console, see below |
 | `serviceAccount` | `create`, `name`, `annotations` |
 
 `config` is rendered into one ConfigMap per role. Each file is built from defaults, then `config.common`, then
@@ -178,6 +180,36 @@ exists. While KEDA is on, the Deployments leave `replicas` to it, so `helm upgra
 Keep `keda.minReplicaCount` at 1 or more. A Manager dispatches a Job only when a registered Worker has its Capability,
 and fails it as `no capable worker` after `limits.capability_wait`. A pool scaled to zero therefore never lets its queue
 grow, and nothing would scale it back up.
+
+## Changing pool sizes from the console
+
+With `controller.enabled` the chart runs `das controller`, and an Operator can change the size of each entry of
+`workers` through the Admin API and the console. Until someone does, a pool has the `replicas` of the values (or KEDA's
+bounds). The controller drains the Workers that leave before it lowers a size.
+
+| Value | Meaning |
+|---|---|
+| `controller.enabled` | Run the controller, with its own ServiceAccount, Role and RoleBinding |
+| `controller.replicas` | Default 1. With more, one works and the others wait to take over |
+| `controller.maxReplicas` | The largest size an Operator may ask for |
+| `controller.drainTimeout` | Seconds a Worker may finish its Jobs before a smaller size or a restart goes ahead |
+| `controller.resources` | Resources of the controller's container |
+
+- The Role is the only Kubernetes right in the chart. It names every Deployment of `workers`: `get` on it and `patch` on
+  its `scale`, or with KEDA `get` and `patch` on its `ScaledObject`. It gives no access to Secrets, pods or another
+  Deployment, and none to the image or the environment of a Worker.
+- `secretEnv.controller` needs the Redis entry only.
+- While the controller is on, `helm upgrade` writes back the replica count of the running Deployment, so it does not reset
+  a size an Operator chose. A tool that renders with `helm template` (Argo CD) cannot look the count up and leaves
+  `replicas` out: turning the controller on that way takes each pool to 1 replica until the controller raises it again,
+  so do it while no Request runs. A size chosen in the console wins over `workers[].replicas` until it is returned to the Helm values.
+- The name of each Worker Deployment (`<release>-worker-<name>`) may have at most 47 characters, because the controller
+  tells the members of a pool by their pod names. The chart refuses to render otherwise.
+- With KEDA, `keda.minReplicaCount` must be at least 1 and `keda.maxReplicaCount` at most `controller.maxReplicas`.
+- To turn the controller off, first return each pool to its Helm size in the console and wait until it is stable, then run
+  `helm upgrade` with `controller.enabled=false`. Helm 4 may refuse with a conflict on `.spec.replicas`, because the
+  controller wrote it last; add `--force-conflicts` that once.
+- `helm uninstall` leaves the chosen sizes in Redis; a new install with the same Redis takes them up again.
 
 ## Draining a pod before it stops
 

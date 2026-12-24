@@ -42,7 +42,8 @@
       "properties": {
         "gateway": { "$ref": "#/definitions/envMap" },
         "manager": { "$ref": "#/definitions/envMap" },
-        "worker": { "$ref": "#/definitions/envMap" }
+        "worker": { "$ref": "#/definitions/envMap" },
+        "controller": { "$ref": "#/definitions/envMap" }
       }
     },
     "redis": {
@@ -142,6 +143,17 @@
         "pollingInterval": { "type": "integer", "minimum": 1 },
         "minReplicaCount": { "type": "integer", "minimum": 0 },
         "maxReplicaCount": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 1 },
+        "maxReplicas": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "drainTimeout": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "resources": { "type": "object" }
       }
     },
     "serviceAccount": {

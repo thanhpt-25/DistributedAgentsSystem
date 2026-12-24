@@ -148,6 +148,8 @@ class Cluster:
         ]
         if os.environ.get("DAS_KIND_NODE_IMAGE"):
             create += ["--image", os.environ["DAS_KIND_NODE_IMAGE"]]
+        if os.environ.get("DAS_KIND_CONFIG"):  # a machine whose kernel or container limits need kind settings
+            create += ["--config", os.environ["DAS_KIND_CONFIG"]]
         cluster.run(create, timeout=600)
         try:
             for image in [*DAS_IMAGES, *INFRA_IMAGES]:

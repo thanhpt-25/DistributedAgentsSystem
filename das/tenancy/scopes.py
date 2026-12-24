@@ -119,6 +119,11 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("POST", "/v1/admin/agents/{agent_id}/restart"): OPERATOR,
     ("POST", "/v1/admin/capabilities/{capability}/pause"): OPERATOR,
     ("POST", "/v1/admin/capabilities/{capability}/resume"): OPERATOR,
+    # operator: Console v2 Phase E2, worker pools (das-fleet-control Req 10.4)
+    ("GET", "/v1/admin/pools"): OPERATOR,
+    ("GET", "/v1/admin/pools/{name}"): OPERATOR,
+    ("PUT", "/v1/admin/pools/{name}"): OPERATOR,
+    ("POST", "/v1/admin/pools/{name}/restart"): OPERATOR,
     # public
     ("GET", "/healthz"): PUBLIC,
 }

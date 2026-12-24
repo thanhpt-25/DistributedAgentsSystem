@@ -157,6 +157,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_loadtest_parsers(sub)  # loadtest and loadtest-compare (Phase 7 Req 4)
 
+    from das.controller.command import add_controller_parser
+
+    add_controller_parser(sub, LOG_LEVELS)  # Console v2 Phase E2
+
     from das.ops.config_command import add_config_parser
 
     add_config_parser(sub)  # config export / import (Console v2 Phase D2)
@@ -895,7 +899,8 @@ async def run_agent(
                 supervisor=supervisor,
             )
             fleet = FleetWatcher(
-                store, agent_id, agent, drain=agent.drain, set_concurrency=agent.set_concurrency,
+                store, agent_id, agent, drain=agent.drain, undrain=agent.undrain,
+                set_concurrency=agent.set_concurrency,
                 interval=limits.heartbeat_interval, started=lambda: bool(agent.started), clock=ops_clock,
             )
 
@@ -1228,6 +1233,10 @@ def main(
         from das.ops.config_command import config_main
 
         return config_main(args, environ, fail=_fail, redis_factory=_redis_client)
+    if args.command == "controller":
+        from das.controller.command import controller_main
+
+        return controller_main(args, environ, fail=_fail)
     if args.command == "loadtest-compare":
         from das.loadtest.command import compare_main
 

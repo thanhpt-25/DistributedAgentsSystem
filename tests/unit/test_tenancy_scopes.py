@@ -110,6 +110,10 @@ EXPECTED: dict[tuple[str, str], object] = {
     ("POST", "/v1/admin/agents/{agent_id}/restart"): OPERATOR,
     ("POST", "/v1/admin/capabilities/{capability}/pause"): OPERATOR,
     ("POST", "/v1/admin/capabilities/{capability}/resume"): OPERATOR,
+    ("GET", "/v1/admin/pools"): OPERATOR,
+    ("GET", "/v1/admin/pools/{name}"): OPERATOR,
+    ("PUT", "/v1/admin/pools/{name}"): OPERATOR,
+    ("POST", "/v1/admin/pools/{name}/restart"): OPERATOR,
     ("GET", "/v1/admin/metrics"): OPERATOR,
     ("GET", "/healthz"): PUBLIC,
 }

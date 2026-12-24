@@ -126,7 +126,7 @@ Request, Job, codec and event formats do not change.
    that join later. The Concurrency_Override of one agent (Req 1) wins over the Pool's.
 2. `POST /v1/admin/pools/{name}/restart` SHALL restart the members one at a time with Restart_Requests (Req 2), waiting
    until each is Available again before the next.
-3. IF a member does not return within `controller.drainTimeout`, THEN the restart SHALL stop there and the Observed_Pool
+3. IF a member does not return within `controller.drainTimeout` plus 120 s (its drain, then its start), THEN the restart SHALL stop there and the Observed_Pool
    SHALL name the member. A new restart or a resize replaces a stopped one.
 
 ### Requirement 10: What an Operator sees (E2a)
@@ -142,7 +142,7 @@ Request, Job, codec and event formats do not change.
 ### Requirement 11: Least privilege (E2a)
 
 1. THE Fleet_Controller SHALL have its own ServiceAccount; every other pod keeps running without a token.
-2. Its Role SHALL be namespaced and name each object: `get` on the Pool Deployments, `get` and `patch` on their `scale`
+2. Its Role SHALL be namespaced and name each object: `get` on the Pool Deployments, `patch` on their `scale`
    subresource, and, only with KEDA, `get` and `patch` on their ScaledObjects. It SHALL have no access to Secrets, pods,
    or the Deployments' own spec, and no `create` or `delete`.
 3. THE Fleet_Controller SHALL hold no API key, no LLM key and no RabbitMQ credential; it needs only Redis.
