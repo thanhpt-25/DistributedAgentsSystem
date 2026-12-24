@@ -1,5 +1,5 @@
 // Overview: the screen an operator keeps open. Health, fleet, queue pressure, failures and spend.
-import { CCol, CRow } from '@coreui/react'
+import { CAlert, CCol, CRow } from '@coreui/react'
 import { useMemo, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAgents, useCapabilities, useDlqPending, useHealth, useLiveFeed, useRequestPage, useUsage } from '../api/hooks'
@@ -134,6 +134,17 @@ function CapabilityPressure() {
   )
 }
 
+/** A pause is easy to forget and its Jobs wait without failing, so it stays in view (das-fleet-control Req 5.3). */
+function PausedWarning() {
+  const paused = (useCapabilities().data?.capabilities ?? []).filter((c) => c.paused)
+  if (paused.length === 0) return null
+  return (
+    <CAlert color="warning">
+      Paused: {paused.map((c) => c.capability).join(', ')}. New Jobs that need {paused.length === 1 ? 'it' : 'them'} wait until someone resumes. <Link to="/capabilities">Capabilities</Link>
+    </CAlert>
+  )
+}
+
 /** The newest events of the Live feed (admins). */
 function LiveMini({ showTenant }: { showTenant: boolean }) {
   const { events } = useLiveFeed({ enabled: true, paused: false, backlog: LIVE_ROWS })
@@ -163,6 +174,7 @@ export default function Overview() {
     <>
       <PageHeader title="Overview" />
       {failure ? <ErrorAlert error={failure} /> : null}
+      <PausedWarning />
       <CRow className="g-3 mb-3">
         <FleetTiles health={health.data} fleet={agents.data ?? []} pending={pending.data} running={running.data} dlq={dlq.data} showDlq={caps.admin} />
         {merged && <UsageTiles merged={merged} />}

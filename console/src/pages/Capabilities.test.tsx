@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { OPERATOR, json, renderPage, stubGateway } from '../test/gateway'
 import Capabilities from './Capabilities'
@@ -37,5 +38,33 @@ describe('Capabilities', () => {
     stubGateway({ ...OPERATOR, 'GET /v1/admin/capabilities': catalog, 'GET /v1/admin/metrics': () => json({ error: 'metrics_unavailable' }, 503) })
     renderPage(<Capabilities />, { path: '/capabilities' })
     expect(await screen.findByText(/Rates and latencies need Prometheus/)).toBeInTheDocument()
+  })
+
+  it('pauses a capability with a note, after naming the Jobs in flight', async () => {
+    const calls = stubGateway({ ...OPERATOR, 'GET /v1/admin/capabilities': catalog, 'POST /v1/admin/capabilities/research/pause': { capability: 'research', paused: null } })
+    renderPage(<Capabilities />, { path: '/capabilities' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause research' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('hold 7 Jobs now')
+    await userEvent.type(within(dialog).getByLabelText('Note (optional)'), 'bad output')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Pause' }))
+    expect(await screen.findByText('research paused')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ note: 'bad output' })
+  })
+
+  it('shows who paused a capability and why, and resumes it', async () => {
+    const paused = { at: '2026-12-10T10:00:00.000Z', fingerprint: 'fp-ops', note: 'bad output' }
+    const calls = stubGateway({
+      ...OPERATOR,
+      'GET /v1/admin/capabilities': { capabilities: [{ ...catalog.capabilities[1], paused }] },
+      'POST /v1/admin/capabilities/research/resume': { capability: 'research', paused: null },
+    })
+    renderPage(<Capabilities />, { path: '/capabilities' })
+    expect(await screen.findByText('fp-ops')).toBeInTheDocument()
+    expect(screen.getByText(/bad output/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Resume research' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume' }))
+    expect(await screen.findByText('research resumed')).toBeInTheDocument()
+    expect(calls.some((c) => c.path === '/v1/admin/capabilities/research/resume')).toBe(true)
   })
 })

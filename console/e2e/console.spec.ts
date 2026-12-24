@@ -110,6 +110,38 @@ test('drains a worker, and the registry shows it draining', async ({ page }) => 
   await expect(row.getByText('Draining')).toBeVisible()
 })
 
+test('changes the concurrency of a worker and asks it to restart', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.goto('/#/agents/worker-research')
+  await page.getByRole('button', { name: 'Change concurrency' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('It holds 2 Jobs now')
+  await dialog.getByLabel('Jobs at once').fill('8')
+  await dialog.getByRole('button', { name: 'Apply' }).click()
+  await expect(page.getByText('override 8')).toBeVisible()
+  await expect(page.getByText('2/8')).toBeVisible()
+  await page.getByRole('button', { name: 'Restart' }).click()
+  await dialog.getByRole('button', { name: 'Restart' }).click()
+  await expect(page.getByText('restart requested', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Restart' })).toBeDisabled()
+})
+
+test('pauses a capability, warns on the Overview, and resumes it', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Capabilities' }).first().click()
+  await page.getByRole('button', { name: 'Pause research' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Note (optional)').fill('bad model output')
+  await dialog.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByRole('row', { name: /research/ })).toContainText('bad model output')
+  await page.getByRole('link', { name: 'Overview' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Paused: research' })).toBeVisible()
+  await page.goto('/#/capabilities')
+  await page.getByRole('button', { name: 'Resume research' }).click()
+  await dialog.getByRole('button', { name: 'Resume' }).click()
+  await expect(page.getByRole('button', { name: 'Pause research' })).toBeVisible()
+})
+
 test('replays a dead letter, which then leaves the pending queue', async ({ page }) => {
   await signIn(page, OPERATOR)
   await page.getByRole('link', { name: 'Dead letters' }).click()

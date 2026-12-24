@@ -8,7 +8,7 @@ import { followEvents, followStream, type StreamState } from './events'
 import { appendCapped, LIVE_MAX, toLiveEvent } from '../lib/live'
 import type { AuditFilters } from '../lib/audit'
 import type {
-  Agent, AgentConfigReport, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, SubmitBody, UsageReport,
+  Agent, AgentConfigReport, AgentControls, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, RestartRequest, SubmitBody, UsageReport,
 } from './types'
 
 const POLL_MS = 5_000
@@ -256,6 +256,64 @@ export function useCapabilities() {
     queryFn: ({ signal }) => api<{ capabilities: Capability[] }>('/v1/admin/capabilities', { signal }),
     enabled: caps.operator,
     refetchInterval: POLL_MS,
+  })
+}
+
+// ---- fleet control (Console v2 Phase E1, das-fleet-control Req 5); Operators only
+
+export function useAgentControls(id: string) {
+  const { caps } = useAuth()
+  return useQuery({
+    queryKey: ['agents', id, 'controls'],
+    queryFn: ({ signal }) => api<AgentControls>(`/v1/admin/agents/${encodeURIComponent(id)}/controls`, { signal }),
+    enabled: caps.operator,
+    refetchInterval: POLL_MS,
+  })
+}
+
+/** `null` removes the override: the agent returns to its configured limit. */
+export function useSetConcurrency(id: string) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (limit: number | null) =>
+      api<AgentControls>(`/v1/admin/agents/${encodeURIComponent(id)}/concurrency`, { method: 'PUT', body: { concurrency_limit: limit } }),
+    onSuccess: (_, limit) => {
+      toast.success(limit === null ? 'Returning to the configured limit' : `Concurrency limit ${limit} requested`)
+      void queryClient.invalidateQueries({ queryKey: ['agents'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+}
+
+export function useRestartAgent(id: string) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (timeoutSeconds: number) =>
+      api<{ restart: RestartRequest }>(`/v1/admin/agents/${encodeURIComponent(id)}/restart`, { method: 'POST', body: { timeout_seconds: timeoutSeconds } }),
+    onSuccess: () => {
+      toast.success('Restart requested')
+      void queryClient.invalidateQueries({ queryKey: ['agents'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+}
+
+export function usePauseCapability() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (v: { capability: string; command: 'pause' | 'resume'; note?: string }) =>
+      api<{ capability: string }>(`/v1/admin/capabilities/${encodeURIComponent(v.capability)}/${v.command}`, {
+        method: 'POST',
+        body: v.note ? { note: v.note } : undefined,
+      }),
+    onSuccess: (_, v) => {
+      toast.success(`${v.capability} ${v.command === 'pause' ? 'paused' : 'resumed'}`)
+      void queryClient.invalidateQueries({ queryKey: ['capabilities'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   })
 }
 
