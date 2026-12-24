@@ -51,6 +51,16 @@ describe('Overview', () => {
     expect(screen.getByRole('link', { name: 'Open live feed' })).toBeInTheDocument()
   })
 
+  it('warns while a capability is paused', async () => {
+    const cap = { description: null, workers: { Available: 1, Draining: 0, Unavailable: 0 }, in_flight: 0, concurrency: 4, queue_depth: null }
+    stubGateway({
+      ...OPERATOR,
+      'GET /v1/admin/capabilities': { capabilities: [{ ...cap, capability: 'code', paused: null }, { ...cap, capability: 'research', paused: { at: '2026-12-10T10:00:00.000Z', fingerprint: 'fp', note: null } }] },
+    })
+    renderPage(<Overview />)
+    expect(await screen.findByText(/Paused: research\. New Jobs that need it wait/)).toBeInTheDocument()
+  })
+
   it('shows neither to a read-only key', async () => {
     const calls = stubGateway({ ...READ_ONLY })
     renderPage(<Overview />)

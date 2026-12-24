@@ -11,6 +11,7 @@ import { num, shortId } from '../lib/format'
 import DataTable from '../ui/DataTable'
 import Load from '../ui/Load'
 import { CenteredSpinner, ErrorAlert, KeyValue, PageHeader, RelTime, Section, StatCard, StatusBadge } from '../ui/parts'
+import AgentControls from './AgentControls'
 import { ControlModal, type Control } from './Agents'
 
 const pct = percent
@@ -113,7 +114,10 @@ export default function AgentDetail() {
     <>
       <PageHeader title={`Agent ${id}`} actions={caps.operator ? <DrainButton agent={a} onControl={setControl} /> : null} />
       <CRow className="g-3 mb-3">
-        <CCol lg={5}><Section title="Agent"><Identity agent={a} /></Section></CCol>
+        <CCol lg={5}>
+          <Section title="Agent"><Identity agent={a} /></Section>
+          {caps.operator && a.role !== 'gateway' && <AgentControls id={id} agent={a} />}
+        </CCol>
         <CCol lg={7}><Section title="Capabilities" flush><Cards agent={a} /></Section></CCol>
       </CRow>
       {caps.operator ? <History id={id} /> : <p className="text-body-secondary small">The Jobs this agent ran are shown to Operator keys.</p>}

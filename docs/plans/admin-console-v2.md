@@ -534,6 +534,8 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái E1a (branch `feat/phase-e1-fleet-control`): backend của E1, spec `.kiro/specs/das-fleet-control/`. Gateway ghi
   trạng thái mong muốn vào Redis; `FleetWatcher` trong Manager/Worker áp dụng concurrency và restart mềm mỗi heartbeat;
   Manager đọc capability đang tạm dừng cùng lệnh đọc registry, Job chờ không bị fail. e2e mới `das-e2e-fleet`.
+- Trạng thái E1b (branch `feat/phase-e1b-console`): trang chi tiết agent có mục Controls (concurrency, restart mềm), trang
+  Capabilities có Pause/Resume kèm ai/khi nào/lý do, Overview cảnh báo khi có capability đang tạm dừng. E2 chờ Q8.
 - Thoát phase: kind suite (`tests/integration/k8s/`) có kịch bản scale lên/xuống trong khi Request đang chạy mà không
   Job nào bị mất hay vào DLQ; controller mất leader thì replica khác tiếp quản; controller tắt thì hệ thống vẫn chạy
   bình thường (chỉ không điều khiển được).

@@ -157,6 +157,28 @@ export interface AgentJobs {
   indexed: number
 }
 
+/** Desired state an Operator set for one agent (GET /v1/admin/agents/{id}/controls; das-fleet-control Req 1, 2). */
+export interface RestartRequest {
+  state: 'requested' | 'draining'
+  requested_at: string
+  timeout_seconds: number
+  fingerprint: string | null
+}
+
+export interface AgentControls {
+  agent_id: string
+  concurrency_limit: number | null // the limit in force, as the agent last reported it
+  concurrency_override: number | null
+  restart: RestartRequest | null
+}
+
+/** Who paused a Capability, when and why. */
+export interface CapabilityPause {
+  at: string
+  fingerprint: string | null
+  note: string | null
+}
+
 /** GET /v1/admin/capabilities */
 export interface Capability {
   capability: string
@@ -165,6 +187,7 @@ export interface Capability {
   in_flight: number
   concurrency: number
   queue_depth: number | null // null: Prometheus is not configured on the Gateway
+  paused?: CapabilityPause | null // absent from a Gateway older than Phase E
 }
 
 /** GET /v1/admin/metrics?name= */

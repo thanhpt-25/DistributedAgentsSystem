@@ -26,6 +26,8 @@ function freshState() {
       { request_id: 'r-run', status: 'Running', created_at: ago(2), finished_at: null },
     ],
     audit: [],
+    paused: {}, // Console v2 Phase E1: capability -> who paused it, and the desired state per agent
+    controls: {},
     // Console v2 Phase D4: one Config_Store scope with a version, and the keys the store holds.
     config: { version: 1, document: { limits: { max_concurrency: 4 } }, history: [{ version: 1, parent: 0, at: ago(60), action: 'put', fingerprint: 'fp-root', note: 'first', from_version: null }] },
     keys: [{ fingerprint: 'fp-store1', tenant: 'default', scopes: ['submit', 'read'], operator: false, source: 'store', state: 'active', created_at: ago(90), expires_at: null }],
@@ -191,8 +193,43 @@ const capabilityCatalog = () => {
       capability, description: capability === 'research' ? 'Find and read sources' : null,
       workers: { Available: count('Available'), Draining: count('Draining'), Unavailable: count('Unavailable') },
       in_flight: up.reduce((n, a) => n + a.in_flight, 0), concurrency: up.reduce((n, a) => n + (a.concurrency_limit ?? 0), 0), queue_depth: null,
+      paused: state.paused[capability] ?? null,
     }
   })
+}
+
+const controlsView = (a) => {
+  const c = state.controls[a.agent_id] ?? {}
+  return { agent_id: a.agent_id, concurrency_limit: a.concurrency_limit ?? null, concurrency_override: c.override ?? null, restart: c.restart ?? null }
+}
+
+/** The fleet control routes (das-fleet-control Req 1 to 3); the agent applies a new limit at once here. */
+async function fleetControl(req, res, path) {
+  let m
+  if ((m = path.match(/^\/v1\/admin\/agents\/([^/]+)\/(controls|concurrency|restart)$/))) {
+    const a = state.agents.find((x) => x.agent_id === m[1])
+    if (!a) return send(res, 404, { error: 'not_found' })
+    if (m[2] === 'controls') return send(res, 200, controlsView(a))
+    const body = await readBody(req)
+    const c = (state.controls[a.agent_id] ??= { configured: a.concurrency_limit })
+    if (m[2] === 'concurrency') {
+      c.override = body.concurrency_limit
+      a.concurrency_limit = body.concurrency_limit ?? c.configured
+      recordAudit('PUT /v1/admin/agents/{agent_id}/concurrency', a.agent_id, 200)
+      return send(res, 200, controlsView(a))
+    }
+    c.restart = { state: 'requested', requested_at: ago(0), timeout_seconds: body.timeout_seconds, fingerprint: 'fp-root' }
+    recordAudit('POST /v1/admin/agents/{agent_id}/restart', a.agent_id, 202)
+    return send(res, 202, { agent_id: a.agent_id, restart: c.restart })
+  }
+  if (req.method === 'POST' && (m = path.match(/^\/v1\/admin\/capabilities\/([^/]+)\/(pause|resume)$/))) {
+    const body = await readBody(req)
+    if (m[2] === 'pause') state.paused[m[1]] = { at: ago(0), fingerprint: 'fp-root', note: body?.note ?? null }
+    else delete state.paused[m[1]]
+    recordAudit(`POST /v1/admin/capabilities/{capability}/${m[2]}`, m[1], 200)
+    return send(res, 200, { capability: m[1], paused: state.paused[m[1]] ?? null })
+  }
+  return null
 }
 
 const agentJobs = (id) => ({
@@ -221,6 +258,9 @@ async function api(req, res, url) {
     if (handled !== null) return handled
     return send(res, 404, { error: 'not_found' })
   }
+
+  const controlled = await fleetControl(req, res, path)
+  if (controlled !== null) return controlled
 
   if (req.method === 'GET') {
     if (path === '/v1/agents') return send(res, 200, state.agents.map(agentView))
