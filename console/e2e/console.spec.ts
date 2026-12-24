@@ -164,6 +164,24 @@ test('the Audit log shows the replay, and filters it out by action', async ({ pa
   await expect(page).toHaveURL(/action=drain/)
 })
 
+test('makes a worker pool smaller, then restarts it', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Worker pools' }).click()
+  const row = page.getByRole('row', { name: /^research/ })
+  await expect(row).toContainText('stable')
+  await row.getByRole('button', { name: 'Change research' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Workers').fill('1')
+  await expect(dialog).toContainText('1 worker will leave')
+  await dialog.getByRole('button', { name: 'Apply' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('draining 1, 1 Job left')
+  await expect(row).toContainText('stable', { timeout: 10_000 }) // the next poll
+  await row.getByRole('button', { name: 'Rolling restart research' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Rolling restart' }).click()
+  await expect(row).toContainText('restarting, 0 of 1 done')
+})
+
 test('saves a configuration change after reviewing its diff, and keeps it in the history', async ({ page }) => {
   await signIn(page, OPERATOR)
   await page.getByRole('link', { name: 'Configuration' }).click()

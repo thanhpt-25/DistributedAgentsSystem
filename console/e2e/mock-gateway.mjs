@@ -28,6 +28,7 @@ function freshState() {
     audit: [],
     paused: {}, // Console v2 Phase E1: capability -> who paused it, and the desired state per agent
     controls: {},
+    pool: { version: 0, replicas: null, concurrency_limit: null, running: 2, restart: null }, // Phase E2: one Worker pool
     // Console v2 Phase D4: one Config_Store scope with a version, and the keys the store holds.
     config: { version: 1, document: { limits: { max_concurrency: 4 } }, history: [{ version: 1, parent: 0, at: ago(60), action: 'put', fingerprint: 'fp-root', note: 'first', from_version: null }] },
     keys: [{ fingerprint: 'fp-store1', tenant: 'default', scopes: ['submit', 'read'], operator: false, source: 'store', state: 'active', created_at: ago(90), expires_at: null }],
@@ -232,6 +233,41 @@ async function fleetControl(req, res, path) {
   return null
 }
 
+/** Each read moves the pool one step, as the controller would between two polls: the size follows, then the phase. */
+function poolView() {
+  const p = state.pool
+  const target = p.replicas ?? 2
+  const phase = p.running > target ? 'draining' : p.running < target ? 'growing' : p.restart ? 'restarting' : 'stable'
+  const members = Array.from({ length: p.running }, (_, i) => ({
+    agent_id: `das-worker-research-7d9f8c6b5-aaaa${i}`, status: i >= target ? 'Draining' : 'Available', in_flight: i >= target ? 1 : 2, concurrency_limit: p.concurrency_limit ?? 4,
+  }))
+  const observed = { phase, replicas: p.running, ready: Math.min(p.running, target), min_replicas: null, max_replicas: null, error: null, at: ago(0), restart: p.restart }
+  if (p.running !== target) p.running = target
+  return {
+    name: 'research', capabilities: ['research'], mode: 'replicas', version: p.version, default: { replicas: 2 },
+    desired: { replicas: p.replicas, concurrency_limit: p.concurrency_limit }, observed, members,
+  }
+}
+
+/** The Worker pool routes (das-fleet-control Req 7 to 10). */
+async function workerPools(req, res, path) {
+  const p = state.pool
+  if (req.method === 'GET' && path === '/v1/admin/pools') return send(res, 200, { controller: 'das-controller-1', max_replicas: 20, pools: [poolView()] })
+  if (req.method === 'PUT' && path === '/v1/admin/pools/research') {
+    const body = await readBody(req)
+    if (req.headers['if-match'] !== `"${p.version}"`) return send(res, 409, { error: 'version_conflict', current: p.version })
+    Object.assign(p, body, { version: p.version + 1 })
+    recordAudit('PUT /v1/admin/pools/{name}', 'research', 200)
+    return send(res, 200, { name: 'research', version: p.version })
+  }
+  if (req.method === 'POST' && path === '/v1/admin/pools/research/restart') {
+    p.restart = { requested_at: ago(0), done: 0, total: p.running, current: 'das-worker-research-7d9f8c6b5-aaaa0' }
+    recordAudit('POST /v1/admin/pools/{name}/restart', 'research', 202)
+    return send(res, 202, { name: 'research', version: p.version })
+  }
+  return send(res, 404, { error: 'not_found' })
+}
+
 const agentJobs = (id) => ({
   agent_id: id, indexed: 1,
   stats: { '1h': { jobs: 1, failed: 0, error_rate: 0, p95_ms: 40 }, '24h': { jobs: 1, failed: 0, error_rate: 0, p95_ms: 40 } },
@@ -259,6 +295,7 @@ async function api(req, res, url) {
     return send(res, 404, { error: 'not_found' })
   }
 
+  if (path.startsWith('/v1/admin/pools')) return workerPools(req, res, path)
   const controlled = await fleetControl(req, res, path)
   if (controlled !== null) return controlled
 
