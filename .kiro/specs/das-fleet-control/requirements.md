@@ -7,8 +7,9 @@ the running agents do. It ships in two parts:
 
 - **E1** needs no orchestrator and works on Compose and Kubernetes alike: concurrency of a running Worker, pausing a
   Capability, a soft restart. PRs: E1a backend, E1b console.
-- **E2** is the `das controller` role that reconciles worker pools to Kubernetes (scale, pool CRUD, rolling restart).
-  It depends on Q8 of the plan (Kubernetes only, or Compose too), so its requirements are written when E2 starts.
+- **E2** is the `das controller` role that changes the size of worker pools on Kubernetes. Q8 of the plan was decided on
+  2026-12-24: Kubernetes only, because on Compose it would need the Docker socket, which is root on the host. PRs: E2a
+  controller, chart and API; E2b console; E2c creating and deleting pools, which needs its own decision (Req 12).
 
 Everything here is optional state in Redis: with none of the keys below the system behaves exactly as before Phase E.
 Agents read this state themselves; the Gateway only writes it, so a Gateway needs no new privilege and no new RPC.
@@ -22,6 +23,11 @@ Request, Job, codec and event formats do not change.
   starts it again.
 - **Paused_Capability**: a Capability for which Managers dispatch no new Job.
 - **Fleet_Watcher**: the task in a Manager or Worker that applies the Concurrency_Override and Restart_Request.
+- **Pool**: one entry of `workers:` in the Helm values, which is one worker Deployment. Its members are the Workers whose
+  agent id is the name of a pod of that Deployment.
+- **Fleet_Controller**: the `das controller` process, the only DAS process that calls the Kubernetes API.
+- **Desired_Pool** / **Observed_Pool**: what an Operator asked of a Pool / what the Fleet_Controller last saw and did.
+- **Retire_Request**: the Fleet_Controller's request that one Worker drain because the Pool is about to shrink.
 
 ## Requirements
 
@@ -78,3 +84,78 @@ Request, Job, codec and event formats do not change.
    Jobs in flight, and show an override and a restart in progress.
 2. The Capabilities page SHALL offer Pause and Resume with a confirmation, and show who paused it, when and why.
 3. The Overview SHALL show a warning while any Capability is paused.
+
+### Requirement 6: Fleet_Controller (E2a)
+
+1. THE chart SHALL deploy the Fleet_Controller only with `controller.enabled: true`; the default is false, and the rendered
+   chart is then the same as before E2.
+2. THE Gateway SHALL never call Kubernetes. It writes the Desired_Pool to Redis; the Fleet_Controller reconciles it.
+3. WHEN several Fleet_Controllers run, only the holder of a lease in Redis SHALL act. WHEN the holder dies, another SHALL
+   take over within the lease duration (default 15 s) and continue from the state in Redis and Kubernetes alone.
+4. WHILE no Fleet_Controller runs, Requests, Jobs, and the controls of E1 SHALL work as before.
+5. A failure of Redis or of the Kubernetes API SHALL be logged, shown in the Observed_Pool and retried with backoff; it
+   SHALL never make the Fleet_Controller change a Pool it could not read.
+
+### Requirement 7: Scaling a Pool (E2a, AG-7)
+
+1. `PUT /v1/admin/pools/{name}` with `{"replicas": 1..controller.maxReplicas}` (default maximum 20) SHALL store the
+   Desired_Pool; `{"replicas": null}` SHALL return the Pool to the replicas of the Helm values. Zero is refused with
+   `400`: Jobs of a Capability without a Worker fail after `limits.capability_wait`, and a pause (Req 3) does not.
+2. THE body SHALL carry the version it read (`If-Match`), as the Config_Store does; a stale one answers `409`.
+3. WHEN a Pool grows, THE Fleet_Controller SHALL set the replicas at once.
+4. WHEN a Pool shrinks, THE Fleet_Controller SHALL first send a Retire_Request to the Workers with the fewest Jobs in
+   flight, wait until each is drained or `controller.drainTimeout` (default 600 s) passes, wait until Kubernetes reports
+   them not ready, and only then lower the replicas, so that Kubernetes removes those pods.
+5. No Job SHALL be lost, fail or reach the dead-letter queue because a Pool changed size, also when the timeout passes.
+6. WHEN the Desired_Pool changes during a shrink, THE Fleet_Controller SHALL withdraw the Retire_Requests no longer
+   needed, and those Workers SHALL take Jobs again. A Worker an Operator drained SHALL stay drained.
+7. WHEN the Fleet_Controller stops renewing a Retire_Request, it SHALL expire within 60 s and the Worker SHALL take Jobs
+   again.
+8. `helm upgrade` SHALL not undo the Desired_Pool: with the controller enabled the chart leaves `replicas` out.
+
+### Requirement 8: Pools that KEDA scales (E2a)
+
+1. WHERE `keda.enabled`, a Pool SHALL take `{"min_replicas", "max_replicas"}` instead of `replicas`, with
+   `1 <= min <= max <= controller.maxReplicas`; the other form answers `409 pool_mode`.
+2. THE Fleet_Controller SHALL patch only these two fields of the ScaledObject and SHALL never set the replicas itself.
+3. A shrink that KEDA decides is not drained by the Fleet_Controller; it ends through the graceful shutdown, as today.
+
+### Requirement 9: Concurrency and rolling restart of a Pool (E2a, AG-8, AG-9)
+
+1. `PUT /v1/admin/pools/{name}` SHALL accept `{"concurrency_limit": 1..100 | null}` for every member, including Workers
+   that join later. The Concurrency_Override of one agent (Req 1) wins over the Pool's.
+2. `POST /v1/admin/pools/{name}/restart` SHALL restart the members one at a time with Restart_Requests (Req 2), waiting
+   until each is Available again before the next.
+3. IF a member does not return within `controller.drainTimeout`, THEN the restart SHALL stop there and the Observed_Pool
+   SHALL name the member. A new restart or a resize replaces a stopped one.
+
+### Requirement 10: What an Operator sees (E2a)
+
+1. `GET /v1/admin/pools` and `GET /v1/admin/pools/{name}` SHALL show, per Pool, its Capabilities, mode (`replicas` or
+   `keda`), Desired_Pool, Observed_Pool (replicas, ready, phase, last error, time) and members.
+2. The phase SHALL be one of `stable`, `growing`, `draining`, `restarting`, `failed`.
+3. WHERE no Fleet_Controller has reported within three lease durations, THE answer SHALL say so (`"controller": null`),
+   and a write SHALL answer `409 controller_unavailable` instead of storing something nobody will apply. On Compose this
+   is always the case.
+4. Every route SHALL be Operator-only, in `ROUTE_SCOPES`, rate limited and audited.
+
+### Requirement 11: Least privilege (E2a)
+
+1. THE Fleet_Controller SHALL have its own ServiceAccount; every other pod keeps running without a token.
+2. Its Role SHALL be namespaced and name each object: `get` on the Pool Deployments, `get` and `patch` on their `scale`
+   subresource, and, only with KEDA, `get` and `patch` on their ScaledObjects. It SHALL have no access to Secrets, pods,
+   or the Deployments' own spec, and no `create` or `delete`.
+3. THE Fleet_Controller SHALL hold no API key, no LLM key and no RabbitMQ credential; it needs only Redis.
+4. A test SHALL compare the rendered Role with this list, so that a wider grant fails CI.
+
+### Requirement 12: Creating and deleting Pools (E2c, AG-11; not approved yet)
+
+Creating a Deployment lets the creator run any image with any Secret of the namespace, and Kubernetes RBAC cannot narrow
+`create` by name or label. E2a therefore controls only the Pools of the Helm values. E2c needs a decision first.
+
+### Requirement 13: Proof on a cluster (E2a)
+
+THE kind suite SHALL show, with Requests running: a Pool growing and shrinking with every Job succeeding on its first
+attempt and an empty dead-letter queue; a second Fleet_Controller taking over from a killed one during a shrink; the
+system completing Requests with no Fleet_Controller; a `helm upgrade` that keeps the Desired_Pool; and the Fleet_Controller
+being refused when it reads a Secret or patches another Deployment.

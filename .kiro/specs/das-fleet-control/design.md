@@ -46,4 +46,71 @@ A direct Job (Phase 8 Req 17) requires no Capability and is never paused.
 
 ## E2: `das controller`
 
-Section 5.5 of the plan. Not designed here yet; see Q8.
+```text
+Console -> Gateway --writes--> Redis: desired pool --reads--> Fleet_Controller --> Kubernetes: scale, ScaledObject
+                                 ^                                 |
+                                 +---- observed pool, lease -------+
+                                 +---- Retire_Request, Restart_Request, pool concurrency --> Workers (Fleet_Watcher)
+```
+
+### What differs from section 5.5 of the plan, and why
+
+| Plan | Here | Why |
+|---|---|---|
+| Role limited by the label `part-of=das` | Role limited by object names | RBAC has no label selector; `resourceNames` is what it offers |
+| Mark the pods to remove with `pod-deletion-cost` | Rely on readiness | A drained Worker already fails `/readyz` (`not_draining`), and a ReplicaSet removes pods that are not ready before it looks at the cost. This needs no right to patch pods |
+| Rolling restart by a Deployment annotation | Restart_Requests of E1, one member at a time | Patching a Deployment allows changing its image and its Secrets |
+| Pool CRUD in the same step | Split off as E2c | `create` on Deployments cannot be narrowed (Req 12) |
+
+### Redis keys
+
+| Key | Type | Content | Written by |
+|---|---|---|---|
+| `das:fleet:pool:{name}` | string | Desired_Pool: `version`, `replicas` or `min_replicas`/`max_replicas`, `concurrency_limit`, `restart` | Gateway (Lua, compares the version) |
+| `das:fleet:pool:{name}:observed` | string, TTL | Observed_Pool | Fleet_Controller |
+| `das:fleet:pools` | string, TTL | the Pools the chart declares, and the time of the last report | Fleet_Controller |
+| `das:fleet:controller` | string, TTL 15 s | id of the lease holder | Fleet_Controller (Lua: renew or release only its own) |
+| `das:fleet:retire:{agent_id}` | string, TTL 60 s | Retire_Request | Fleet_Controller, renewed each cycle |
+| `das:fleet:pool-concurrency:{agent_id}` | string, TTL | limit from the Pool, for one member | Fleet_Controller |
+
+### Reconcile loop
+
+`das/controller/plan.py` is pure: `plan(desired, observed Deployment, members, clock) -> actions`. The driver reads,
+calls it, and applies the actions; it keeps no state of its own, so a new leader continues a shrink from what it reads. Each
+action is idempotent, so two leaders for a moment (a paused process) can repeat an action but not contradict one another.
+
+Shrinking from 4 to 2:
+
+1. Choose 2 members: already retiring first, then not Available, then fewest Jobs in flight, then the newest.
+2. Write their Retire_Requests. The Fleet_Watcher drains; it undrains when the request goes away, but only if it was the one
+   that drained.
+3. When both are drained (or timed out) and the Deployment reports `readyReplicas <= 2`, patch `scale` to 2.
+4. Kubernetes removes the two pods that are not ready. If a third pod was not ready and went instead, a retired Worker is
+   left: its request expires and it takes Jobs again.
+
+A Worker that timed out still holds Jobs when its pod stops. They take the normal shutdown: finished within
+`shutdown_timeout`, else requeued (Phase 1 Req 11.3).
+
+### Membership
+
+In the chart the agent id is the pod name, so a member of Deployment `D` matches `D-<hash>-<5 characters>`. No read access to
+pods is needed. Kubernetes shortens long pod names, so with the controller enabled the chart refuses a Deployment name over 47
+characters.
+
+### Kubernetes client
+
+Four calls over `httpx`, which is already a dependency, with the token and CA that Kubernetes mounts; the token is read again
+for each call, because it rotates. No Kubernetes library is added.
+
+### Chart
+
+`controller.enabled`, `replicas` (default 1), `maxReplicas`, `drainTimeout`, `resources`. It adds a Deployment (the manager
+image, `das controller`), a ServiceAccount, a Role and a RoleBinding. A ConfigMap lists the Pools with the replicas of the values,
+which the controller uses while no Desired_Pool exists.
+
+### Open risks, to settle in E2a on kind
+
+- Turning the controller on in an existing release removes `replicas` from the manifest. Helm 4 applies server side, so
+  Kubernetes may reset the count to 1 until the controller raises it. If kind shows this, `docs/upgrading.md` gets a step that avoids it.
+- A container that exits is restarted with a growing delay when it exits often. Rolling restarts within 10 minutes of
+  each other are slower; Req 9.3 then reports a member that is late.

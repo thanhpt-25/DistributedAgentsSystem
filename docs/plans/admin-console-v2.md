@@ -535,7 +535,10 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   trạng thái mong muốn vào Redis; `FleetWatcher` trong Manager/Worker áp dụng concurrency và restart mềm mỗi heartbeat;
   Manager đọc capability đang tạm dừng cùng lệnh đọc registry, Job chờ không bị fail. e2e mới `das-e2e-fleet`.
 - Trạng thái E1b (branch `feat/phase-e1b-console`): trang chi tiết agent có mục Controls (concurrency, restart mềm), trang
-  Capabilities có Pause/Resume kèm ai/khi nào/lý do, Overview cảnh báo khi có capability đang tạm dừng. E2 chờ Q8.
+  Capabilities có Pause/Resume kèm ai/khi nào/lý do, Overview cảnh báo khi có capability đang tạm dừng.
+- Trạng thái E2: spec ở Req 6–13 của `.kiro/specs/das-fleet-control/`. Chia thành E2a (controller, chart, API), E2b (trang
+  Worker pools), E2c (tạo/xóa pool, chờ quyết định riêng). Spec thay mục 5.5 ở ba điểm: RBAC giới hạn theo tên object (RBAC
+  không lọc theo label), không cần quyền patch pod, rolling restart dùng restart mềm của E1 thay cho annotation.
 - Thoát phase: kind suite (`tests/integration/k8s/`) có kịch bản scale lên/xuống trong khi Request đang chạy mà không
   Job nào bị mất hay vào DLQ; controller mất leader thì replica khác tiếp quản; controller tắt thì hệ thống vẫn chạy
   bình thường (chỉ không điều khiển được).
@@ -592,6 +595,7 @@ có giá trị riêng.
 7. **Q7. Thứ tự với Phase 8**: làm Phase A song song với P2/P3 của Phase 8, hay đợi Phase 8 ổn định?
 8. **Q8. Orchestrator cần hỗ trợ khi scale**: chỉ Kubernetes (Helm chart hiện có), hay cả Docker Compose? Đề xuất: scale
    chỉ trên Kubernetes; Compose có concurrency, pause, restart mềm nhưng không scale (Docker socket = root trên host).
+   **Đã quyết 2026-12-24: chỉ Kubernetes.**
 9. **Q9. Tenant admin tự quản lý key và settings của tenant mình**, hay chỉ operator mới được sửa? Đề xuất: tenant
    admin tạo/thu hồi key trong tenant mình (không vượt scope của chính họ); settings (quota, budget) chỉ operator sửa.
 10. **Q10. Thứ tự ưu tiên env > Redis > file** có ổn không? Phương án khác là Redis > env, khi đó env không còn là lối
