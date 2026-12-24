@@ -9,9 +9,16 @@ metadata:
   labels:
     {{- include "das.componentLabels" (dict "root" $ "component" $component) | nindent 4 }}
 spec:
-  {{- /* With KEDA the replica count is its to set: a fixed value here would reset it on every helm upgrade. */}}
-  {{- if not $.Values.keda.enabled }}
+  {{- /* KEDA or the controller sets the replica count: a fixed value here would reset it on every helm upgrade. With the
+  controller, the count of the running Deployment is written back: Kubernetes sets 1 when a field Helm owned goes away,
+  which would stop Workers without draining them. `helm template` cannot look it up and leaves the field out. */}}
+  {{- if not (or $.Values.keda.enabled $.Values.controller.enabled) }}
   replicas: {{ default 1 $worker.replicas }}
+  {{- else if not $.Values.keda.enabled }}
+  {{- $live := lookup "apps/v1" "Deployment" $.Release.Namespace (printf "%s-%s" (include "das.fullname" $) $component) }}
+  {{- if $live }}
+  replicas: {{ $live.spec.replicas }}
+  {{- end }}
   {{- end }}
   selector:
     matchLabels:

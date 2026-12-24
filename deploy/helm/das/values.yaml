@@ -30,6 +30,8 @@ secretEnv:
     DAS__REDIS__URL: REDIS_URL
     DAS__RABBITMQ__URL: RABBITMQ_URL
     DAS__LLM__API_KEY: LLM_API_KEY
+  controller:             # Redis only
+    DAS__REDIS__URL: REDIS_URL
 
 # Credential-free connection values. Leave a URL empty when it carries credentials and comes from secretEnv.
 redis:
@@ -88,6 +90,15 @@ keda:
   # it as "no capable worker" after limits.capability_wait. A pool scaled to 0 would never see its queue grow.
   minReplicaCount: 1
   maxReplicaCount: 10
+
+# `das controller`: lets Operators change the size of the worker Deployments from the console (Kubernetes only). It gets
+# its own ServiceAccount, which may read and scale exactly the Deployments of `workers` and nothing else.
+controller:
+  enabled: false
+  replicas: 1             # more than one: the others wait, and take over within 15 s
+  maxReplicas: 20         # the largest size an Operator may ask for
+  drainTimeout: 600       # seconds a Worker may finish its Jobs before a smaller size or a restart goes ahead
+  resources: {}
 
 serviceAccount:
   create: true

@@ -84,12 +84,14 @@ secretEnv entry of the same name. Only the connection secrets are required; the 
 {{- $_ := set $plain "DAS__REDIS__MASTER_NAME" $root.Values.redis.masterName -}}
 {{- $_ := set $plain "DAS__REDIS__DB" (toString (int $root.Values.redis.db)) -}}
 {{- else if $root.Values.redis.url -}}{{- $_ := set $plain "DAS__REDIS__URL" $root.Values.redis.url -}}{{- end -}}
-{{- if and $root.Values.rabbitmq.url (ne .role "gateway") -}}{{- $_ := set $plain "DAS__RABBITMQ__URL" $root.Values.rabbitmq.url -}}{{- end -}}
+{{- if and $root.Values.rabbitmq.url (not (has .role (list "gateway" "controller"))) -}}{{- $_ := set $plain "DAS__RABBITMQ__URL" $root.Values.rabbitmq.url -}}{{- end -}}
 {{- if and $root.Values.rabbitmq.managementUrl (eq .role "manager") -}}{{- $_ := set $plain "DAS__RABBITMQ__MANAGEMENT_URL" $root.Values.rabbitmq.managementUrl -}}{{- end -}}
+{{- if ne .role "controller" }}
 - name: DAS__GRPC__ADVERTISE_HOST
   valueFrom:
     fieldRef:
       fieldPath: status.podIP
+{{- end }}
 - name: DAS__AGENT_ID
   valueFrom:
     fieldRef:
@@ -287,6 +289,28 @@ credentials: the passwords come from the Secret (DAS__REDIS__PASSWORD, DAS__REDI
 {{- end -}}
 
 {{/*
+What the controller needs of the values (das-fleet-control design, "Membership"): it tells the Workers of a Pool by the
+names of their pods, which Kubernetes shortens for a long Deployment name, and it never lets a Pool go to zero.
+*/}}
+{{- define "das.refuseController" -}}
+{{- if .Values.controller.enabled -}}
+{{- $max := int .Values.controller.maxReplicas -}}
+{{- if and .Values.keda.enabled (or (lt (int .Values.keda.minReplicaCount) 1) (gt (int .Values.keda.maxReplicaCount) $max)) -}}
+{{- fail "controller.enabled needs keda.minReplicaCount of at least 1 and keda.maxReplicaCount of at most controller.maxReplicas" -}}
+{{- end -}}
+{{- range $worker := .Values.workers -}}
+{{- $name := printf "%s-worker-%s" (include "das.fullname" $) $worker.name -}}
+{{- if gt (len $name) 47 -}}
+{{- fail (printf "with controller.enabled the Deployment name %s must have at most 47 characters: shorten the release name or workers.name" $name) -}}
+{{- end -}}
+{{- if gt (int (default 1 $worker.replicas)) $max -}}
+{{- fail (printf "workers %s asks for more replicas than controller.maxReplicas" $worker.name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Refuse to render a grace period shorter than the graceful shutdown (das-multi-tenant Req 10.4).
 A pod gets SIGTERM, then SIGKILL after terminationGracePeriodSeconds; the agents need limits.shutdown_timeout to
 finish what they run, and 10 seconds of margin for the rest of the shutdown.
@@ -294,6 +318,7 @@ finish what they run, and 10 seconds of margin for the rest of the shutdown.
 {{- define "das.validate" -}}
 {{- include "das.refuseSecrets" . -}}
 {{- include "das.refuseRedis" . -}}
+{{- include "das.refuseController" . -}}
 {{- $shutdown := int (dig "common" "limits" "shutdown_timeout" 30 (.Values.config | default dict)) -}}
 {{- $minimum := add $shutdown 10 | int -}}
 {{- $grace := int .Values.terminationGracePeriodSeconds -}}

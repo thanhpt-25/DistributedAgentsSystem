@@ -73,6 +73,10 @@ USAGE_RETENTION_DAYS: Final = (30, 3650)
 #: (das-fleet-control Req 1.5, 2.6), in seconds.
 FLEET_OVERRIDE_TTL: Final = 30 * 86_400
 FLEET_RESTART_TTL: Final = 300
+#: A Retire_Request the Fleet_Controller stops renewing ends after this long (Req 7.7), in seconds.
+FLEET_RETIRE_TTL: Final = 60
+#: An Observed_Pool outlives a controller outage, because it carries the progress of a shrink or a restart.
+FLEET_OBSERVED_TTL: Final = 7 * 86_400
 
 # Owner-checked PEXPIRE / DEL of a single-key lock (IndexBackfill, Req 15.10).
 _RENEW_LOCK_LUA: Final = (
@@ -846,6 +850,77 @@ class StateStore:
         """Every Paused_Capability with its mark."""
         raw = await self._r.hgetall(keys.FLEET_PAUSED)
         return {_s(c): dict(json.loads(_s(m))) for c, m in raw.items()}
+
+    # ------------------------------------------------------------------ worker pools (Console v2 Phase E2)
+
+    async def _json(self, key: str) -> dict[str, Any] | None:
+        raw = await self._r.get(key)
+        return None if raw is None else dict(json.loads(_s(raw)))
+
+    async def fleet_pool_put(self, name: str, expected: int, document: Mapping[str, Any]) -> tuple[bool, int]:
+        """Store a Desired_Pool if ``expected`` is its version (das-fleet-control Req 7.2). Returns
+        ``(True, new version)`` or ``(False, current version)``."""
+        reply = await self._run("fleet_pool_put", [keys.fleet_pool(name)], [int(expected), json.dumps(dict(document))])
+        return _s(reply[0]) == "OK", int(reply[1])
+
+    async def fleet_pool(self, name: str) -> dict[str, Any] | None:
+        return await self._json(keys.fleet_pool(name))
+
+    async def fleet_pool_observed(self, name: str) -> dict[str, Any] | None:
+        return await self._json(keys.fleet_pool_observed(name))
+
+    async def fleet_set_pool_observed(self, name: str, observed: Mapping[str, Any]) -> None:
+        await self._r.set(keys.fleet_pool_observed(name), json.dumps(dict(observed)), ex=FLEET_OBSERVED_TTL)
+
+    async def fleet_pools(self) -> dict[str, Any] | None:
+        """What the running Fleet_Controller manages, ``None`` when none has reported lately (Req 10.3)."""
+        return await self._json(keys.FLEET_POOLS)
+
+    async def fleet_set_pools(self, report: Mapping[str, Any], ttl: int) -> None:
+        await self._r.set(keys.FLEET_POOLS, json.dumps(dict(report)), ex=int(ttl))
+
+    async def fleet_lease(self, owner: str, ttl_ms: int) -> bool:
+        """Take or renew the Fleet_Controller lease; ``False`` while another controller holds it (Req 6.3)."""
+        if await self._r.set(keys.FLEET_CONTROLLER, owner, nx=True, px=int(ttl_ms)):
+            return True
+        return int(await self._r.eval(_RENEW_LOCK_LUA, 1, keys.FLEET_CONTROLLER, owner, int(ttl_ms))) == 1
+
+    async def fleet_release_lease(self, owner: str) -> None:
+        await self._r.eval(_RELEASE_LOCK_LUA, 1, keys.FLEET_CONTROLLER, owner)
+
+    async def fleet_retire(self, agent_id: str) -> None:
+        """Send or renew a Retire_Request."""
+        await self._r.set(keys.fleet_retire(agent_id), "1", ex=FLEET_RETIRE_TTL)
+
+    async def fleet_unretire(self, agent_id: str) -> None:
+        await self._r.delete(keys.fleet_retire(agent_id))
+
+    async def fleet_retiring(self, agent_id: str) -> bool:
+        return bool(await self._r.exists(keys.fleet_retire(agent_id)))
+
+    async def fleet_set_pool_concurrency(self, agent_id: str, limit: int | None) -> None:
+        key = keys.fleet_pool_concurrency(agent_id)
+        if limit is None:
+            await self._r.delete(key)
+        else:
+            await self._r.set(key, int(limit), ex=FLEET_OVERRIDE_TTL)
+
+    async def fleet_pool_concurrency(self, agent_id: str) -> int | None:
+        raw = await self._r.get(keys.fleet_pool_concurrency(agent_id))
+        return None if raw is None else int(_s(raw))
+
+    async def fleet_mark_started(self, agent_id: str) -> None:
+        """An agent process starts: note the server time in milliseconds."""
+        await self._r.set(keys.fleet_started(agent_id), await self.server_time_ms(), ex=FLEET_OVERRIDE_TTL)
+
+    async def fleet_member_state(self, agent_id: str) -> tuple[bool, dict[str, Any] | None, int, int | None]:
+        """``(retiring, Restart_Request, started ms, pool concurrency)`` of one Pool member, in one round trip."""
+        retire, restart, started, limit = await self._r.mget(
+            keys.fleet_retire(agent_id), keys.fleet_restart(agent_id), keys.fleet_started(agent_id),
+            keys.fleet_pool_concurrency(agent_id),
+        )
+        return (retire is not None, None if restart is None else dict(json.loads(_s(restart))),
+                0 if started is None else int(_s(started)), None if limit is None else int(_s(limit)))
 
     # ------------------------------------------------------------------ tenants and keys (Console v2 Phase D3)
 

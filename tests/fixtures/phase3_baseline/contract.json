@@ -3428,6 +3428,22 @@
       ],
       [
         "GET",
+        "/v1/admin/pools"
+      ],
+      [
+        "GET",
+        "/v1/admin/pools/{name}"
+      ],
+      [
+        "PUT",
+        "/v1/admin/pools/{name}"
+      ],
+      [
+        "POST",
+        "/v1/admin/pools/{name}/restart"
+      ],
+      [
+        "GET",
         "/v1/admin/tenants"
       ],
       [

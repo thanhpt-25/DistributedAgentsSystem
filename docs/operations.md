@@ -123,6 +123,13 @@ curl -s -X POST $GW/v1/admin/capabilities/research/pause -H "X-API-Key: $ADMIN_K
   -H 'Content-Type: application/json' -d '{"note": "provider quota"}'
 curl -s -X POST $GW/v1/admin/capabilities/research/resume -H "X-API-Key: $ADMIN_KEY"
 
+# Operator, Worker pools (Kubernetes, with controller.enabled in the chart): their size and limit, and a rolling
+# restart (202). If-Match carries the version that GET returned; null returns a field to the Helm values
+curl -s $GW/v1/admin/pools -H "X-API-Key: $ADMIN_KEY"
+curl -s -X PUT $GW/v1/admin/pools/research -H "X-API-Key: $ADMIN_KEY" -H 'If-Match: "0"' \
+  -H 'Content-Type: application/json' -d '{"replicas": 4, "concurrency_limit": 8}'
+curl -s -X POST $GW/v1/admin/pools/research/restart -H "X-API-Key: $ADMIN_KEY"
+
 # Live feed (SSE): every Request's events. An Operator reads all tenants, or one with tenant=;
 # a key with the admin Scope reads its own tenant. backlog 0-500 (default 100) newest events first.
 curl -N "$GW/v1/admin/events?backlog=20" -H "X-API-Key: $ADMIN_KEY"
@@ -173,6 +180,10 @@ Fleet controls (Console v2 Phase E1) are desired state in Redis that each agent 
   `limits.capability_wait` timeout, until it is resumed. Jobs already dispatched finish. During a rolling upgrade a
   Manager older than Phase E ignores the pause.
 
+- **Worker pools** (Phase E2) are the Worker Deployments of the Helm chart, and `das controller` applies their size; see
+  [Kubernetes](#kubernetes-helm-chart). On Compose no controller runs: the list is empty, a change answers 409
+  `controller_unavailable`, and the three controls above still work.
+
 The Live feed reads `das:events:global` (and its per-tenant twins `das:tenant:{t}:events`), which the same Lua scripts
 that write a Request's own event stream append to, each trimmed to about 10,000 events. A frame's data is
 `{event_id, request_id, tenant, type, capabilities, data}`; `capabilities` is set on `job.transition`. Like the
@@ -191,6 +202,11 @@ Admin errors:
 | 409 | `budget_exceeded` | Replay refused: the Request failed by its budget (`budget_exceeded` or `budget_unenforceable`), so a replay would spend it again. Nothing was changed |
 | 409 | `record_not_pending` | Discard on a replayed record |
 | 400 | `invalid_request` (with `parameter`) | Fleet controls: `concurrency_limit` outside 1-100, `timeout_seconds` outside 1-3600, or a `note` over 500 characters |
+| 400 | `invalid_request` (with `parameter`) | Worker pools: a size outside 1 to `controller.maxReplicas`, `min_replicas` over `max_replicas`, or an unknown field |
+| 409 | `controller_unavailable` | Worker pools: no `das controller` reports to this Redis. Nothing was changed |
+| 409 | `pool_mode` (with `mode`) | Worker pools: `replicas` for a pool that KEDA scales, or bounds for one it does not |
+| 409 | `version_conflict` (with `current`) | Worker pools: someone changed the pool since the version in `If-Match`. Read it again |
+| 428 | `precondition_required` | Worker pools: `PUT` without `If-Match` |
 | 409 | `agent_state` (with `status`) | Drain/undrain/restart on an Unavailable agent or on a Gateway; concurrency on an agent that is not a Worker |
 | 504 | `agent_timeout` | The agent did not confirm within 5 s. Nothing was changed or resent |
 | 503 | `service_unavailable` | Redis or the control transport is unavailable |
@@ -220,6 +236,14 @@ Docker Compose stays a supported way to run DAS. The chart in `deploy/helm/das/`
 ```bash
 helm install das deploy/helm/das -f my-values.yaml
 ```
+
+With `controller.enabled` the chart also runs `das controller`, which lets an Operator change the size of a Worker pool while Requests run:
+
+- A smaller size drains the Workers that leave first, waits for their Jobs (up to `controller.drainTimeout`, default 600 s), and only then lowers the replica count, so Kubernetes stops the drained ones.
+- A rolling restart restarts one member at a time and waits until it is back. If one does not come back within `controller.drainTimeout` plus 2 minutes, the restart stops there with the phase `failed`; the next size change or restart replaces it.
+- With `keda.enabled` an Operator changes KEDA's bounds, not the replica count.
+- Several replicas elect one leader by a lease in Redis. When it dies another continues within about 20 s; while none runs, Jobs are not affected and the last size stays.
+- Its ServiceAccount can read and scale exactly the Deployments of `workers` (with KEDA: read and patch their ScaledObjects) and nothing else: no Secrets, no pods, no other Deployment.
 
 The chart's own [README](../deploy/helm/das/README.md) covers the prerequisites, the Secret keys, the values, tenants, the grace period rule, KEDA, draining and how to test it. CI renders the chart for two values files with `helm lint`, `helm template` and `kubeconform -strict`, and the `k8s` job installs it on a throwaway kind cluster. If you protect a branch, the required status checks are the job names of the workflow: `Fast_Job`, `Client_Job (Python 3.10)`, `Client_Job (Python 3.11)`, `Client_Job (Python 3.12)`, `Client_Job (Python 3.13)`, `Console_Job`, `Integration_Job`, `E2E_Job` and `Kind_Job`.
 

@@ -72,6 +72,7 @@ Console -> Gateway --writes--> Redis: desired pool --reads--> Fleet_Controller -
 | `das:fleet:controller` | string, TTL 15 s | id of the lease holder | Fleet_Controller (Lua: renew or release only its own) |
 | `das:fleet:retire:{agent_id}` | string, TTL 60 s | Retire_Request | Fleet_Controller, renewed each cycle |
 | `das:fleet:pool-concurrency:{agent_id}` | string, TTL | limit from the Pool, for one member | Fleet_Controller |
+| `das:fleet:started:{agent_id}` | string, TTL | when a member last started after a Restart_Request, so the controller knows it returned | Worker (Fleet_Watcher) |
 
 ### Reconcile loop
 
@@ -110,7 +111,8 @@ which the controller uses while no Desired_Pool exists.
 
 ### Open risks, to settle in E2a on kind
 
-- Turning the controller on in an existing release removes `replicas` from the manifest. Helm 4 applies server side, so
-  Kubernetes may reset the count to 1 until the controller raises it. If kind shows this, `docs/upgrading.md` gets a step that avoids it.
+- Settled: turning the controller on in an existing release removed `replicas` from the manifest, and on kind Kubernetes set
+  the count to 1 at once, which stopped a Worker without a drain. The chart now writes back the count of the running
+  Deployment (`lookup`). Tools that render with `helm template` cannot look it up: see the chart README.
 - A container that exits is restarted with a growing delay when it exits often. Rolling restarts within 10 minutes of
   each other are slower; Req 9.3 then reports a member that is late.

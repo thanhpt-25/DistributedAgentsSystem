@@ -37,6 +37,7 @@ SCRIPT_NAMES: Final = (
     "key_put",
     "key_revoke",
     "tenant_create",
+    "fleet_pool_put",
 )
 
 

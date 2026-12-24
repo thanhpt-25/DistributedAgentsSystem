@@ -315,6 +315,36 @@ def fleet_restart(agent_id: str) -> str:
     return f"{PREFIX}:fleet:restart:{agent_id}"
 
 
+#: Worker pools (Console v2 Phase E2, das-fleet-control Req 6 to 10). The Pools the running Fleet_Controller manages
+#: (it expires with the controller), and the lease of the controller that acts.
+FLEET_POOLS: Final = f"{PREFIX}:fleet:pools"
+FLEET_CONTROLLER: Final = f"{PREFIX}:fleet:controller"
+
+
+def fleet_pool(name: str) -> str:
+    """The Desired_Pool, written only by ``fleet_pool_put.lua``."""
+    return f"{PREFIX}:fleet:pool:{name}"
+
+
+def fleet_pool_observed(name: str) -> str:
+    return f"{PREFIX}:fleet:pool:{name}:observed"
+
+
+def fleet_retire(agent_id: str) -> str:
+    """The Retire_Request of a Worker whose Pool is about to shrink."""
+    return f"{PREFIX}:fleet:retire:{agent_id}"
+
+
+def fleet_pool_concurrency(agent_id: str) -> str:
+    """The in-flight limit one Worker gets from its Pool."""
+    return f"{PREFIX}:fleet:pool-concurrency:{agent_id}"
+
+
+def fleet_started(agent_id: str) -> str:
+    """When the current process of an agent started: how a rolling restart knows that a member came back."""
+    return f"{PREFIX}:fleet:started:{agent_id}"
+
+
 def config_active(scope: str) -> str:
     return f"{PREFIX}:config:{scope}:active"
 
