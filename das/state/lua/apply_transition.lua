@@ -12,7 +12,8 @@
 --     inbox_cursor = string|null, request_fields = [[field, value]...],
 --     usage = [[result_field, usage_json]...], tag = dlid|null,
 --     replays_applied = [dlid...], dead_letter_reverts = [dlid...], job_count = int|null,
---     reviews = [[timers_member, review_json]...] }
+--     reviews = [[timers_member, review_json]...],
+--     briefs = [[field, brief_json]...], debug = [[result_field, debug_json]...] }
 -- Job_Results are written with HSETNX, so the first stored result for an
 -- (job_id, attempt) is never replaced (Req 2.8, 6.5). A usage entry is appended only
 -- when the HSETNX of the result with the same field stored a new result (Req 9.2, 9.5),
@@ -22,6 +23,9 @@
 -- :reviews hash under '{job_id}:{attempt}', with 'at' set here, and appends a job.reviewed Event, only when this
 -- batch's ZREM of its timers member removed it. The ZREMs run before the Job writes, so the job.reviewed Event comes
 -- before the job.transition the verdict causes.
+-- A briefs entry (das-trace-debug Req 4.1) is written to the :briefs hash with HSETNX, so a republish of an attempt
+-- keeps the first. A debug entry (Req 5.2) is written to the :debug hash with HSETNX only when the HSETNX of the
+-- result with the same field stored a new result, the rule of a usage entry.
 -- tag (Dead_Letter_ID) is written on every transition entry of the batch (Req 13.4).
 -- replays_applied are removed from pending_replays; dead_letter_reverts move their
 -- Dead_Letter_Record Replayed -> Pending (compare-and-set, Req 13.15).
@@ -68,6 +72,8 @@ local usage = pairs_of('usage')
 local replays_applied = list('replays_applied')
 local reverts = list('dead_letter_reverts')
 local reviews = pairs_of('reviews')
+local briefs = pairs_of('briefs')
+local debug_records = pairs_of('debug')
 for _, pair in ipairs(jobs) do
   cjson.decode(pair[2])
 end
@@ -79,6 +85,12 @@ for i, pair in ipairs(reviews) do
     error('apply_transition: review record needs job_id, attempt, verdict and effect')
   end
   review_records[i] = rec
+end
+for _, pair in ipairs(briefs) do
+  cjson.decode(pair[2])
+end
+for _, pair in ipairs(debug_records) do
+  cjson.decode(pair[2])
 end
 for _, pair in ipairs(timers_add) do
   if not tonumber(pair[2]) then error('apply_transition: timer score must be a number') end
@@ -148,6 +160,14 @@ for _, pair in ipairs(usage) do
 end
 if #accepted > 0 then
   append_usage(KEYS[7], KEYS[1], cjson.encode(accepted))
+end
+for _, pair in ipairs(debug_records) do
+  if stored[pair[1]] then
+    redis.call('HSETNX', debug_key(KEYS[1]), pair[1], pair[2])
+  end
+end
+for _, pair in ipairs(briefs) do
+  redis.call('HSETNX', briefs_key(KEYS[1]), pair[1], pair[2])
 end
 for _, pair in ipairs(timers_add) do
   redis.call('ZADD', KEYS[6], pair[2], pair[1])

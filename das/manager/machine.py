@@ -67,6 +67,7 @@ from das.models import (
     RequestStatus,
 )
 from das.models.results import OUTPUT_TRUNCATED, TokenUsage
+from das.models.debug import BriefRecord, JobDebugRecord
 from das.models.review import REVIEW_FEEDBACK_LIMIT, ReviewEffect, ReviewRecord
 from das.models.usage import UsageRecord
 from das.ops.cost import PriceTable
@@ -289,6 +290,8 @@ class ReplayRequested:
 class PublishConfirmed:
     job_id: str
     attempt: int
+    #: das-trace-debug Req 4.1: the brief that was sent, noted by the driver; stored with the Dispatched write.
+    brief: BriefRecord | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -540,6 +543,8 @@ class Decision:
             or u.replays_applied
             or u.dead_letter_reverts
             or u.reviews
+            or u.briefs
+            or u.debug
         ) and not self.effects
 
 
@@ -621,6 +626,8 @@ class _Work:
         self.dispatched: set[str] = set()
         self.new_usage: list[UsageRecord] = []
         self.new_reviews: list[ReviewRecord] = []  # das-trace-debug Req 2.1
+        self.new_briefs: list[BriefRecord] = []  # das-trace-debug Req 4.1
+        self.new_debug: list[JobDebugRecord] = []  # das-trace-debug Req 5.2
         self.tag: str | None = None
         self.replays_applied: list[str] = []
         self.dead_letter_reverts: list[str] = []
@@ -781,6 +788,8 @@ class _Work:
             replays_applied=tuple(self.replays_applied),
             dead_letter_reverts=tuple(self.dead_letter_reverts),
             reviews=tuple(self.new_reviews),
+            briefs=tuple(self.new_briefs),
+            debug=tuple(self.new_debug),
         )
         return Decision(
             updates=batch,
@@ -865,6 +874,9 @@ def _on_result(
     if record.state not in (JobState.READY, JobState.DISPATCHED):
         return
     job_id = result.job_id
+    if result.has_debug:  # das-trace-debug Req 5.2, 5.3: stored apart, behind the result's own HSETNX
+        w.new_debug.append(JobDebugRecord(job_id=job_id, attempt=result.attempt, handoff=result.handoff))
+        result = result.without_debug()
     w.results[key] = result
     w.new_results.append(result)
     # Only accepted results produce usage (Req 9.2, 9.5, 13.10).
@@ -949,6 +961,8 @@ def _on_publish_confirmed(w: _Work, event: PublishConfirmed) -> None:
         return
     w.update(event.job_id, state=JobState.DISPATCHED, publish_failures=0)
     w.remove_job_timers(event.job_id)
+    if event.brief is not None and (event.brief.job_id, event.brief.attempt) == (event.job_id, event.attempt):
+        w.new_briefs.append(event.brief)
 
 
 def _on_publish_failed(w: _Work, event: PublishFailed) -> None:

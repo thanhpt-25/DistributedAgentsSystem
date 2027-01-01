@@ -101,7 +101,7 @@ from das.clock import Clock, SystemClock
 from das.codec import new_message
 from das.llm.base import Completion
 from das.manager.attempts import AttemptHook
-from das.manager.brief import FULL_GOAL_CHARS, job_brief, job_requirements, utc_date
+from das.manager.brief import FULL_GOAL_CHARS, JobBrief, job_brief, job_requirements, utc_date
 from das.manager.final_result import build_final_result
 from das.manager.lease import HeldLeases, LeaseKeeper
 from das.manager.machine import (
@@ -162,6 +162,7 @@ from das.models import (
     Lease,
     RequestStatus,
 )
+from das.models.debug import BRIEF_ROLE_LIMIT, BriefRecord
 from das.models.results import TokenUsage
 from das.models.usage import UsageRecord
 from das.observability import bind_job, bind_request, get_logger
@@ -276,6 +277,27 @@ class _Stop(Exception):
         self.outcome = outcome
 
 
+def brief_record(effect: PublishDispatch, brief: JobBrief | None) -> BriefRecord | None:
+    """What the Console needs to rebuild the brief that was sent (das-trace-debug Req 4.1): built from the same brief,
+    so the same clock read; ``None`` for a dispatch without a brief, or one whose record cannot be built."""
+    if brief is None:
+        return None
+    try:
+        return BriefRecord(
+            job_id=effect.job_id,
+            attempt=effect.attempt,
+            role=brief.role[:BRIEF_ROLE_LIMIT],
+            now=brief.now,
+            goal_chars=len(brief.goal),
+            request_text_sent=brief.request_text is not None,
+            review_feedback=effect.review_feedback is not None,
+            retry_after_truncation=effect.retry_after_truncation,
+        )
+    except ValueError as exc:  # never lose a dispatch over a debug record
+        log.warning("brief_record_invalid", job_id=effect.job_id, error=type(exc).__name__)
+        return None
+
+
 def _has_writes(batch: TransitionBatch) -> bool:
     return bool(
         batch.jobs
@@ -286,6 +308,9 @@ def _has_writes(batch: TransitionBatch) -> bool:
         or batch.usage
         or batch.replays_applied
         or batch.dead_letter_reverts
+        or batch.reviews
+        or batch.briefs
+        or batch.debug
         or batch.inbox_cursor is not None
     )
 
@@ -977,7 +1002,7 @@ class RequestDriver:
                 span.fail(type(exc).__name__)
                 return PublishFailed(effect.job_id, effect.attempt, error=str(exc))
             log.info("job_dispatched", attempt=effect.attempt, destination=effect.destination)
-            return PublishConfirmed(effect.job_id, effect.attempt)
+            return PublishConfirmed(effect.job_id, effect.attempt, brief_record(effect, brief))
 
     async def _publish_dead_letter(self, effect: PublishDeadLetter) -> None:
         """Route the exhausted Job's dispatch to the Dead_Letter_Queue (Req 6.3)."""

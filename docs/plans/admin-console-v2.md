@@ -511,8 +511,8 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   - C8 (tùy chọn, không thuộc Phase C): tab Logs với Loki tùy chọn qua OTLP (LG-1, LG-2), chỉ làm khi Neo yêu cầu.
 - Không đổi bản ghi Job, Job_Result đã lưu hay Job dispatch: dữ liệu mới nằm trong key mới theo Request, nên Manager bản
   cũ vẫn đọc được mọi Request. Thay đổi wire duy nhất là hai field optional của Job_Result, Worker chỉ gửi khi
-  `worker.report_debug` bật (Manager bản cũ từ chối field lạ, nên nâng cấp mọi Manager trước). Mặc định của
-  `worker.report_debug` là câu hỏi D1 trong design.
+  `worker.report_debug` bật (Manager bản cũ từ chối field lạ, nên nâng cấp mọi Manager trước). Quyết định D1
+  (2027-01-01): `worker.report_debug` mặc định bật; thứ tự nâng cấp ghi trong `docs/upgrading.md`.
 - Thoát phase: e2e Compose có một Request bị rework và một handoff bị rút gọn, kiểm qua API; wire-format baseline vẫn
   byte-identical; test redaction chứng minh không secret nào lọt vào view, event hay log; biến thể hỏng trong tenancy
   e2e cho `job.reviewed` và `trace_url`.
@@ -521,7 +521,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   được sample) trong RequestView và snapshot SSE, `gateway.trace_url`, dòng Trace trong tab Summary. Đã merge (#26).
 - Trạng thái C2 (branch `feat/phase-c2-review-verdicts`): reducer ghi `ReviewRecord` cho mỗi verdict áp dụng,
   `apply_transition` lưu vào `das:req:{rid}:reviews` và phát `job.reviewed` trước transition mà verdict gây ra (chỉ khi
-  xóa được marker review); `reviews` trong job detail (`model` chỉ cho Operator).
+  xóa được marker review); `reviews` trong job detail (`model` chỉ cho Operator). Đã merge (#27).
+- Trạng thái C3 (branch `feat/phase-c3-brief-handoff`): driver ghi `BriefRecord` của mỗi dispatch cùng lần ghi
+  Dispatched (`das:req:{rid}:briefs`, HSETNX); Worker có `worker.report_debug` (hot, mặc định bật) gửi Handoff_Report
+  trong Job_Result, Manager tách ra lưu `das:req:{rid}:debug` chỉ khi kết quả được lưu; `brief`, `handoff` trong job
+  detail.
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 

@@ -82,8 +82,10 @@ The model is the one of the review call's Usage_Record, `None` when the provider
 `job_brief` is pure, and the driver already builds the brief from the stored Request at every publish, with the
 routing Capability of the dispatch effect and `brief.full_goal_chars`. It builds the Brief_Record from that same brief
 and adds it to the `apply_transition` batch that records the dispatch, as `briefs = [[field, json]...]`, written with
-`HSETNX`: a republish of the same attempt keeps the first record. To settle in C3: where that write sits relative to
-the publish, and that the brief and its record take `now` from one clock read.
+`HSETNX`: a republish of the same attempt keeps the first record. Settled in C3: the driver builds the record right
+after the publish is confirmed, from the brief it just sent (so both take `now` from one clock read), and hands it to
+the reducer in `PublishConfirmed`; the write that records the Job Dispatched stores it. A publish that fails stores
+none, because nothing was sent, and a direct Job is never dispatched (Req 4.4).
 
 The Gateway rebuilds the view: `goal` is `prompt[:min(goal_chars, 2000)]`, `goal_cut` is `goal_chars < len(prompt)`,
 `done_when` and `requirements` come from the plan (`job_requirements`), `review_feedback` from the Job record when the
@@ -126,7 +128,7 @@ already loads `?detail=true`.
 | Field | Mode | Default | Meaning |
 |---|---|---|---|
 | `gateway.trace_url` | restart | unset | Template of the Trace_Link, e.g. `http://localhost:16686/trace/{trace_id}` |
-| `worker.report_debug` | hot | open question D1 | Send the Handoff_Report and LLM_Call_Summaries |
+| `worker.report_debug` | hot | `true` (D1) | Send the Handoff_Report and LLM_Call_Summaries |
 
 ## Upgrade
 
@@ -138,8 +140,8 @@ the rollout.
 
 ## Open questions for Neo
 
-- **D1. Default of `worker.report_debug`.** Recommended: `true`. Neo is the only operator today (Q5 still open), and
-  the upgrade note covers the order. With `false`, nothing of C3 or C4 shows until someone turns it on. Before C3.
+- **D1. Default of `worker.report_debug`.** Decided 2027-01-01: `true`. Neo is the only operator today (Q5 still
+  open), and the upgrade note covers the order. With `false`, nothing of C3 or C4 shows until someone turns it on.
 - **D2. `trace_url` for Operators only.** Recommended: yes, because Jaeger holds every tenant's traces. A tenant's key
   still sees `trace_id`. Before C1.
 

@@ -44,6 +44,7 @@ from das.models.dlq import (
     ReplayHistoryEntry,
     RequestTransitionEntry,
 )
+from das.models.debug import BRIEF_RECORD_LIMIT, BriefRecord, JobDebugRecord
 from das.models.review import ReviewRecord
 from das.models.usage import UsageRecord
 from das.observability import get_logger
@@ -309,6 +310,12 @@ class TransitionBatch:
     # Console v2 Phase C (das-trace-debug Req 2.1, 2.2): the verdicts applied in this batch. Each is stored, and its
     # ``job.reviewed`` event appended, only when this batch's ZREM removes the attempt's review marker.
     reviews: Sequence[ReviewRecord] = ()
+    # das-trace-debug Req 4.1: the briefs of the dispatches this batch records, written with HSETNX so a republish of
+    # an attempt keeps the first.
+    briefs: Sequence[BriefRecord] = ()
+    # das-trace-debug Req 5.2: what the Manager took out of Job_Results in ``results``; each is stored only when its
+    # result is new, the rule of ``usage``.
+    debug: Sequence[JobDebugRecord] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1355,6 +1362,18 @@ class StateStore:
             if review.at is not None:
                 raise ValueError("a review record gets its time from the script")
             review_pairs.append([member, review.model_dump_json()])
+        brief_pairs: list[list[str]] = []
+        for brief in batch.briefs:
+            data = brief.model_dump_json()
+            if len(data.encode()) > BRIEF_RECORD_LIMIT:
+                raise ValueError(f"brief record of {brief.job_id}:{brief.attempt} is over {BRIEF_RECORD_LIMIT} bytes")
+            brief_pairs.append([keys.review_field(brief.job_id, brief.attempt), data])
+        debug_pairs: list[list[str]] = []
+        for debug_record in batch.debug:
+            f = keys.result_field(debug_record.job_id, debug_record.attempt)
+            if f not in result_fields:
+                raise ValueError(f"debug record for {f} has no Job_Result in the batch")
+            debug_pairs.append([f, debug_record.model_dump_json()])
         payload = {
             "jobs": [[jid, rec.model_dump_json()] for jid, rec in batch.jobs.items()],
             "results": [
@@ -1370,6 +1389,8 @@ class StateStore:
             "dead_letter_reverts": list(batch.dead_letter_reverts),
             "job_count": batch.job_count,
             "reviews": review_pairs,
+            "briefs": brief_pairs,
+            "debug": debug_pairs,
         }
         reply = await self._run(
             "apply_transition",
@@ -1963,6 +1984,32 @@ class StateStore:
             out[(record.job_id, record.attempt)] = record
         return out
 
+    async def load_briefs(self, rid: str) -> dict[tuple[str, int], BriefRecord]:
+        """Every Brief_Record of a Request by ``(job_id, attempt)`` (das-trace-debug Req 4.2); unreadable ones are left
+        out."""
+        raw = await self._r.hgetall(keys.briefs(rid))
+        out: dict[tuple[str, int], BriefRecord] = {}
+        for value in raw.values():
+            try:
+                record = BriefRecord.model_validate_json(value)
+            except ValueError:
+                continue
+            out[(record.job_id, record.attempt)] = record
+        return out
+
+    async def load_debug(self, rid: str) -> dict[tuple[str, int], JobDebugRecord]:
+        """Every Job_Debug_Record of a Request by ``(job_id, attempt)`` (das-trace-debug Req 5.4); unreadable ones are
+        left out."""
+        raw = await self._r.hgetall(keys.debug(rid))
+        out: dict[tuple[str, int], JobDebugRecord] = {}
+        for value in raw.values():
+            try:
+                record = JobDebugRecord.model_validate_json(value)
+            except ValueError:
+                continue
+            out[(record.job_id, record.attempt)] = record
+        return out
+
     async def delete_request(self, rid: str) -> None:
         """Remove the Request record and everything stored with it, including its
         transition log, which is never deleted any other way (Req 13.8).
@@ -1974,7 +2021,7 @@ class StateStore:
         async with self._r.pipeline(transaction=True) as pipe:
             if fp:
                 pipe.srem(keys.client_active(_s(fp)), rid)
-            pipe.delete(*keys.request_keys(rid), keys.reviews(rid))
+            pipe.delete(*keys.request_keys(rid), *keys.trace_debug_keys(rid))
             pipe.zrem(keys.REQUESTS_PENDING, rid)
             pipe.zrem(keys.LEASES_EXPIRY, rid)
             pipe.zrem(keys.REQUESTS_INDEX, rid)

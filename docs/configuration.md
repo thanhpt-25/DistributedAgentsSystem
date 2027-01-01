@@ -142,7 +142,8 @@ at start, `role:{role}` over `global`, with the environment still winning:
     env > role:{role} > global > file > default
 
 Only an allowlist of fields can be stored (`GET /v1/admin/config/schema` returns it with each field's mode): `limits`
-tuning, `planner`, `review`, `brief`, `worker.handoff_bytes` and `capability_descriptions`, the non-secret `llm` model
+tuning, `planner`, `review`, `brief`, `worker.handoff_bytes`, `worker.report_debug` and `capability_descriptions`, the
+non-secret `llm` model
 and sampling settings, `tools`, `pricing`, `retention`, `client_limits`, `events`, `webhook`, `usage` and two `gateway`
 fields. The role, addresses, transports, ports, keys, secrets, tenants, metrics, tracing, the sandbox and a Worker's
 capabilities never come from Redis. A `hot` field reaches running agents within one heartbeat (they listen on

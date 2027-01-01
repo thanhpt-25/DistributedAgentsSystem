@@ -279,6 +279,11 @@ async def test_the_driver_reviews_every_job_and_reworks_once(state_store: StateS
     assert sorted((j, n, r.verdict, r.effect, r.model) for (j, n), r in reviews.items()) == [
         ("a", 1, "rework", "rework", "m-1"), ("a", 2, "pass", "succeeded", "m-1"), ("b", 1, "pass", "succeeded", "m-1"),
     ]
+    # Req 4.1: the brief of the rework's dispatch says it carried the feedback.
+    briefs = await state_store.load_briefs(rid)
+    assert sorted((j, n, b.review_feedback) for (j, n), b in briefs.items()) == [
+        ("a", 1, False), ("a", 2, True), ("b", 1, False),
+    ]
 
 
 async def test_without_a_reviewer_the_result_stands(state_store: StateStore, fake_redis) -> None:
