@@ -32,4 +32,5 @@ async def test_the_other_fields_of_the_view_are_unchanged(state_store: StateStor
         "request_id", "status", "priority", "jobs", "transitions", "token_usage", "estimated_cost",
         "replay_history", "budget", "webhook",
     }
-    assert phase_5 <= set(body) and set(body) - phase_5 == {"replans"}
+    # Phase 6 added replans; Console v2 Phase C the trace fields (das-trace-debug Req 1).
+    assert phase_5 <= set(body) and set(body) - phase_5 == {"replans", "trace_id", "trace_sampled", "trace_url"}

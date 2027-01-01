@@ -62,6 +62,7 @@ STORABLE: Final[Mapping[str, FieldMode]] = {
     "usage": "restart",
     "gateway.prometheus_url": "restart",
     "gateway.audit_retention_days": "restart",
+    "gateway.trace_url": "restart",  # Console v2 Phase C (das-trace-debug Req 1.4)
 }
 
 ROLES: Final = ("gateway", "manager", "worker")

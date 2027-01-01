@@ -3,10 +3,10 @@
 ## Tasks
 
 - [x] 0. C0: this spec; decision Q4 and the Phase C plan recorded in `docs/plans/admin-console-v2.md`
-- [ ] 1. C1: the trace (Req 1)
-  - [ ] 1.1 `trace_id`, `trace_sampled` in `request_view`, and in the event stream's snapshot (Req 1.1, 1.2, 1.5, 1.6)
-  - [ ] 1.2 `gateway.trace_url`: schema, validator, storable field, `trace_url` for Operators (Req 1.3, 1.4, 8.1)
-  - [ ] 1.3 Console: "Open trace" and "Trace not sampled" (Req 9.4)
+- [x] 1. C1: the trace (Req 1)
+  - [x] 1.1 `trace_id`, `trace_sampled` in `request_view`, and in the event stream's snapshot (Req 1.1, 1.2, 1.5, 1.6)
+  - [x] 1.2 `gateway.trace_url`: schema, validator, storable field, `trace_url` for Operators (Req 1.3, 1.4, 8.1)
+  - [x] 1.3 Console: "Open trace" and "Trace not sampled" (Req 9.4)
 - [ ] 2. C2: verdicts (Req 2, 3)
   - [ ] 2.1 Key `:reviews` in `request_keys` and `purge_request_keys` (Req 2.5)
   - [ ] 2.2 `ReviewNote` in the reducer's Decision, the review model in `ReviewOutcome`; property test: at most one note

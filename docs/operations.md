@@ -34,6 +34,12 @@ Every published port binds to `127.0.0.1` only:
 | Grafana | http://127.0.0.1:3000 | Log in with `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`. The Prometheus data source and the `DAS Overview` dashboard are provisioned |
 | Jaeger (trace backend) | http://127.0.0.1:16686 | UI and query API. OTLP ports 4317/4318 are reachable only on the `das` Compose network |
 
+**Trace links.** `GET /v1/requests/{id}` carries the Request's `trace_id` and `trace_sampled` (the sampled flag of its
+trace context; an unsampled trace is in no trace backend). Set `gateway.trace_url` (`DAS__GATEWAY__TRACE_URL`) to a URL
+with `{trace_id}` in it, for example `http://127.0.0.1:16686/trace/{trace_id}` for the Jaeger above, and the view also
+carries `trace_url`, which the console shows as "Open trace". Only Operators get it, and only for a sampled trace,
+because Jaeger holds every tenant's traces. It needs a Gateway restart, like `gateway.prometheus_url`.
+
 ## Ops_Port endpoints (metrics, liveness, readiness)
 
 Every agent (Gateway, Manager, Worker) serves an internal HTTP Ops_Port on `health_port` (default 8081). None of these endpoints needs an API key. The Gateway keeps its public API and `/healthz` on `http_port` (8080), which answers 404 for the paths below.

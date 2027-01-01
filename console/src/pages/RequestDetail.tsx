@@ -1,7 +1,7 @@
 // One Request: state, Jobs, transitions, usage, budget, webhook, final result, and a live Event_Stream tail; the Flow,
 // Timeline and Messages tabs show how its agents worked together (plan Phase A), loaded only when opened.
 import { CAlert, CButton, CCol, CListGroup, CListGroupItem, CNav, CNavItem, CNavLink, CProgress, CRow } from '@coreui/react'
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCancelRequest, useEventFeed, useRequest } from '../api/hooks'
 import type { Budget, RequestView, Transition } from '../api/types'
@@ -72,6 +72,18 @@ function BudgetCard({ budget }: { budget: Budget }) {
   )
 }
 
+/** The Request's trace (das-trace-debug Req 9.4): a link when the Gateway gives one, a note when the trace was not
+ * sampled, nothing otherwise. */
+function traceRow(view: RequestView): [string, ReactNode][] {
+  if (view.trace_url) {
+    return [['Trace', <a key="trace" href={view.trace_url} target="_blank" rel="noopener noreferrer">Open trace</a>]]
+  }
+  if (view.trace_id && view.trace_sampled === false) {
+    return [['Trace', <span key="trace" className="text-body-secondary">Trace not sampled</span>]]
+  }
+  return []
+}
+
 function SummaryCard({ view, done }: { view: RequestView; done: boolean }) {
   const first = view.transitions[0]?.at
   const last = view.transitions.at(-1)?.at
@@ -85,6 +97,7 @@ function SummaryCard({ view, done }: { view: RequestView; done: boolean }) {
           ['Replans', num(view.replans)],
           ['Jobs', num(view.jobs.length)],
           ['Elapsed', first ? duration(first, done && last ? last : new Date().toISOString()) : '–'],
+          ...traceRow(view),
         ]}
       />
     </Section>

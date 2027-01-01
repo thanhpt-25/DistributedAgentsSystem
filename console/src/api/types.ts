@@ -93,6 +93,11 @@ export interface RequestView {
   status: RequestStatus
   priority: Priority
   replans: number
+  /** Console v2 Phase C (das-trace-debug Req 1): absent from a Gateway older than Phase C. */
+  trace_id?: string | null
+  trace_sampled?: boolean
+  /** The link to the trace, only for an Operator and a sampled trace when the Gateway has `gateway.trace_url`. */
+  trace_url?: string | null
   jobs: JobView[]
   transitions: Transition[]
   final_result?: { summary: string | null; jobs: JobReport[]; failures: unknown[]; error?: string | null }
