@@ -13,6 +13,7 @@ from typing import Any, Final, Literal
 from das.client.budget import Budget, budget_status, budget_view
 from das.models.job import TransitionEntry
 from das.models.plan import JobPlan
+from das.models.review import ReviewRecord
 from das.models.request import RequestStatus
 from das.models.usage import UsageRecord
 from das.ops.cost import PriceTable
@@ -21,6 +22,7 @@ EventType = Literal[
     "request.created",
     "request.planned",
     "job.transition",
+    "job.reviewed",
     "request.reopened",
     "request.replanned",
     "request.completed",
@@ -31,6 +33,7 @@ EVENT_TYPES: Final[tuple[EventType, ...]] = (
     "request.created",
     "request.planned",
     "job.transition",
+    "job.reviewed",  # Console v2 Phase C, das-trace-debug Req 3.1
     "request.reopened",
     "request.replanned",  # Phase 6 Req 3.6
     "request.completed",
@@ -86,6 +89,20 @@ def transition_event_data(entry: TransitionEntry) -> dict[str, Any]:
         "attempt": entry.attempt,
         "worker_id": entry.worker_id,
         "at": entry.at.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+    }
+
+
+def reviewed_event_data(record: ReviewRecord) -> dict[str, Any]:
+    """``job.reviewed`` data (das-trace-debug Req 3.1, 3.3): the verdict and its effect, never the feedback.
+
+    Written by ``apply_transition.lua``; this function is the reference for its shape."""
+    at = record.at.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z") if record.at else None
+    return {
+        "job_id": record.job_id,
+        "attempt": record.attempt,
+        "verdict": record.verdict,
+        "effect": record.effect,
+        "at": at,
     }
 
 

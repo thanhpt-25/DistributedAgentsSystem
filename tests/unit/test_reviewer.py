@@ -274,6 +274,11 @@ async def test_the_driver_reviews_every_job_and_reworks_once(state_store: StateS
     assert [(p.attempt, p.review_feedback) for p in a_dispatches] == [(1, None), (2, "be precise")]
     stored = await state_store.load_snapshot(rid, include_usage=True)
     assert stored is not None and sum(u.operation == "review" for u in stored.usage or ()) == 3
+    # Console v2 Phase C (das-trace-debug Req 2.1): every applied verdict is stored, with its effect and the model.
+    reviews = await state_store.load_reviews(rid)
+    assert sorted((j, n, r.verdict, r.effect, r.model) for (j, n), r in reviews.items()) == [
+        ("a", 1, "rework", "rework", "m-1"), ("a", 2, "pass", "succeeded", "m-1"), ("b", 1, "pass", "succeeded", "m-1"),
+    ]
 
 
 async def test_without_a_reviewer_the_result_stands(state_store: StateStore, fake_redis) -> None:

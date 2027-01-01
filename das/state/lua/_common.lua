@@ -210,6 +210,12 @@ local function webhook_key(req_key)
   return req_key .. ':webhook'
 end
 
+-- Console v2 Phase C (das-trace-debug Req 2.1): Review_Records, derived like the Event_Stream so the KEYS of
+-- apply_transition and purge_request keep their earlier layout.
+local function reviews_key(req_key)
+  return req_key .. ':reviews'
+end
+
 local function outbox_key(req_key)
   return key_prefix(req_key) .. ':webhooks:due'
 end

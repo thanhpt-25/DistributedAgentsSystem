@@ -92,6 +92,7 @@ from das.gateway.validation import validate_prompt
 from das.gateway.webhooks import webhook_senders
 from das.models import ControlPayload, RequestStatus
 from das.models.agent import AgentRecord
+from das.models.review import ReviewRecord
 from das.observability import bind_request, get_logger
 from das.observability.metrics import GatewayMetrics, MetricsRecorder, NoopRecorder
 from das.observability.trace_context import TraceContext
@@ -212,10 +213,34 @@ def _transition_views(snap: StoredRequest) -> list[dict[str, Any]]:
     return [view for _, view in heapq.merge(jobs, reqs, key=lambda item: item[0])]
 
 
-def _job_detail(snap: StoredRequest, job_id: str) -> dict[str, Any]:
+def review_views(
+    reviews: Mapping[tuple[str, int], ReviewRecord], job_id: str, *, operator: bool
+) -> list[dict[str, Any]]:
+    """The Review_Records of one Job, oldest attempt first (das-trace-debug Req 2.4); the review ``model`` only for an
+    Operator (Req 8.1)."""
+    views = []
+    for (jid, _), record in sorted(reviews.items(), key=lambda item: item[0][1]):
+        if jid != job_id:
+            continue
+        view = record.model_dump(mode="json", exclude={"job_id"})
+        view.setdefault("at", None)
+        if not operator:
+            view.pop("model", None)
+        views.append(view)
+    return views
+
+
+def _job_detail(
+    snap: StoredRequest,
+    job_id: str,
+    reviews: Mapping[tuple[str, int], ReviewRecord] | None = None,
+    *,
+    operator: bool = False,
+) -> dict[str, Any]:
     """What one Job was asked and what its Worker answered, for ``?detail=true``.
 
-    ``result`` is the Job_Result of the Job's current attempt, ``None`` until a Worker has answered."""
+    ``result`` is the Job_Result of the Job's current attempt, ``None`` until a Worker has answered. ``reviews``
+    (Console v2 Phase C) are the reviewer's verdicts on its attempts."""
     rec = snap.jobs[job_id]
     res = snap.results.get((job_id, rec.attempt)) if rec.attempt >= 1 else None
     return {
@@ -226,6 +251,7 @@ def _job_detail(snap: StoredRequest, job_id: str) -> dict[str, Any]:
         "worker_id": rec.worker_id,
         "reason": rec.reason,
         "result": res.model_dump(mode="json", exclude={"request_id", "job_id", "worker_id"}) if res else None,
+        "reviews": review_views(reviews or {}, job_id, operator=operator),
     }
 
 
@@ -250,6 +276,8 @@ def request_view(
     *,
     detail: bool = False,
     trace_url: str | None = None,
+    reviews: Mapping[tuple[str, int], ReviewRecord] | None = None,
+    operator: bool = False,
 ) -> dict[str, Any]:
     """Status body for ``GET /v1/requests/{id}`` (1.2, 13.9; Phase 2 Req 9.8, 10.3, 13.2).
 
@@ -272,7 +300,11 @@ def request_view(
         "replans": snap.replans,  # Phase 6 Req 3.6: 0 for a Request never replanned
         **trace_view(snap.trace_context, trace_url),  # das-trace-debug Req 1.1 to 1.3
         "jobs": [
-            {"job_id": jid, "state": rec.state.value, **(_job_detail(snap, jid) if detail else {})}
+            {
+                "job_id": jid,
+                "state": rec.state.value,
+                **(_job_detail(snap, jid, reviews, operator=operator) if detail else {}),
+            }
             for jid, rec in snap.jobs.items()
         ],
         "transitions": _transition_views(snap),
@@ -312,6 +344,11 @@ def _duration_seconds(finished_at_ms: int | None, created_at_ms: int | None) -> 
     if finished_at_ms is None or created_at_ms is None:
         return 0.0
     return max(0, finished_at_ms - created_at_ms) / 1000.0
+
+
+def _wants_detail(request: Request) -> bool:
+    """``?detail=true`` on ``GET /v1/requests/{id}``."""
+    return request.query_params.get("detail") == "true"
 
 
 def _store_context(tracer: Tracer) -> TraceContext | None:
@@ -574,8 +611,13 @@ def create_app(
         if snap is None or not can_see(request.state.principal, snap.tenant):
             return _error(status.HTTP_404_NOT_FOUND, NOT_FOUND)
         return request_view(
-            snap, price_table, detail=request.query_params.get("detail") == "true",
+            snap,
+            price_table,
+            detail=_wants_detail(request),
             trace_url=operator_trace_url(request.state.principal),
+            # das-trace-debug Req 2.4: the Review_Records, read after the snapshot; only the detail view shows them.
+            reviews=await _bounded(store.load_reviews(request_id)) if _wants_detail(request) else None,
+            operator=request.state.principal.operator,
         )
 
     @v1.post(

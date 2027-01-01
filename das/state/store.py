@@ -44,6 +44,7 @@ from das.models.dlq import (
     ReplayHistoryEntry,
     RequestTransitionEntry,
 )
+from das.models.review import ReviewRecord
 from das.models.usage import UsageRecord
 from das.observability import get_logger
 from das.observability.trace_context import TraceContext
@@ -305,6 +306,9 @@ class TransitionBatch:
     # Dead_Letter_IDs whose record goes back Replayed -> Pending (Req 13.15).
     dead_letter_reverts: Sequence[str] = ()
     job_count: int | None = None
+    # Console v2 Phase C (das-trace-debug Req 2.1, 2.2): the verdicts applied in this batch. Each is stored, and its
+    # ``job.reviewed`` event appended, only when this batch's ZREM removes the attempt's review marker.
+    reviews: Sequence[ReviewRecord] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1343,6 +1347,14 @@ class StateStore:
             usage_pairs.append([f, _usage_json(rec)])
         if batch.job_count is not None and batch.job_count < 0:
             raise ValueError("job_count must be non-negative")
+        review_pairs: list[list[str]] = []
+        for review in batch.reviews:
+            member = TimerKey("review", review.job_id, review.attempt).member
+            if member not in removed:
+                raise ValueError(f"review record for {member} does not remove its marker")
+            if review.at is not None:
+                raise ValueError("a review record gets its time from the script")
+            review_pairs.append([member, review.model_dump_json()])
         payload = {
             "jobs": [[jid, rec.model_dump_json()] for jid, rec in batch.jobs.items()],
             "results": [
@@ -1357,6 +1369,7 @@ class StateStore:
             "replays_applied": list(batch.replays_applied),
             "dead_letter_reverts": list(batch.dead_letter_reverts),
             "job_count": batch.job_count,
+            "reviews": review_pairs,
         }
         reply = await self._run(
             "apply_transition",
@@ -1937,6 +1950,19 @@ class StateStore:
 
     # ------------------------------------------------------------------ removal
 
+    async def load_reviews(self, rid: str) -> dict[tuple[str, int], ReviewRecord]:
+        """Every Review_Record of a Request by ``(job_id, attempt)`` (das-trace-debug Req 2.4); ``{}`` when it has
+        none. A record that does not parse is left out: the Gateway shows what it can read."""
+        raw = await self._r.hgetall(keys.reviews(rid))
+        out: dict[tuple[str, int], ReviewRecord] = {}
+        for value in raw.values():
+            try:
+                record = ReviewRecord.model_validate_json(value)
+            except ValueError:
+                continue
+            out[(record.job_id, record.attempt)] = record
+        return out
+
     async def delete_request(self, rid: str) -> None:
         """Remove the Request record and everything stored with it, including its
         transition log, which is never deleted any other way (Req 13.8).
@@ -1948,7 +1974,7 @@ class StateStore:
         async with self._r.pipeline(transaction=True) as pipe:
             if fp:
                 pipe.srem(keys.client_active(_s(fp)), rid)
-            pipe.delete(*keys.request_keys(rid))
+            pipe.delete(*keys.request_keys(rid), keys.reviews(rid))
             pipe.zrem(keys.REQUESTS_PENDING, rid)
             pipe.zrem(keys.LEASES_EXPIRY, rid)
             pipe.zrem(keys.REQUESTS_INDEX, rid)

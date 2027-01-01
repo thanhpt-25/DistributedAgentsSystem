@@ -518,7 +518,10 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   e2e cho `job.reviewed` và `trace_url`.
 - Trạng thái C0 (branch `feat/phase-c0-trace-debug-spec`): spec và cập nhật tài liệu này. Đã merge (#25).
 - Trạng thái C1 (branch `feat/phase-c1-trace-link`): `trace_id`, `trace_sampled`, `trace_url` (chỉ Operator, chỉ trace
-  được sample) trong RequestView và snapshot SSE, `gateway.trace_url`, dòng Trace trong tab Summary.
+  được sample) trong RequestView và snapshot SSE, `gateway.trace_url`, dòng Trace trong tab Summary. Đã merge (#26).
+- Trạng thái C2 (branch `feat/phase-c2-review-verdicts`): reducer ghi `ReviewRecord` cho mỗi verdict áp dụng,
+  `apply_transition` lưu vào `das:req:{rid}:reviews` và phát `job.reviewed` trước transition mà verdict gây ra (chỉ khi
+  xóa được marker review); `reviews` trong job detail (`model` chỉ cho Operator).
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 

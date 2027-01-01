@@ -18,6 +18,9 @@ curl -s -X POST $GW/v1/requests -H "X-API-Key: $KEY" \
 # Check progress
 curl -s $GW/v1/requests/REQUEST_ID -H "X-API-Key: $KEY"
 
+# The same, with each Job's instruction, attempt, Worker, Job_Result and the reviewer's verdicts (`reviews`)
+curl -s "$GW/v1/requests/REQUEST_ID?detail=true" -H "X-API-Key: $KEY"
+
 # Cancel: 202 {"status": "Cancelled"}
 curl -s -X POST $GW/v1/requests/REQUEST_ID/cancel -H "X-API-Key: $KEY"
 
@@ -116,7 +119,7 @@ data: {"request_id":"REQUEST_ID","event_id":"1794402380695-0","type":"request.ca
 - The first frame is always a `snapshot`: the same body as `GET /v1/requests/{id}`, without `final_result`, plus `event_id`, the id of the newest event it reflects (`null` if there is none yet).
 - The snapshot, like `GET /v1/requests/{id}`, carries `trace_id` (`null` without a stored trace context), `trace_sampled`, and `trace_url` (`null` unless the caller is an Operator, the trace was sampled and the Gateway sets `gateway.trace_url`; see [Trace links](operations.md#observability-stack-prometheus-grafana-jaeger)).
 - Every later frame is one event, in order: `event:` is its type, `id:` its event id, and `data:` the object `{request_id, event_id, type, data}`.
-- The types are `request.created`, `request.planned` (Job ids, Capabilities, and dependencies; never instructions), `job.transition`, `request.reopened` (a Replay reopened a failed Request), `request.replanned` (only with `limits.max_replans` above 0: the Manager replaced the Jobs that failed with a new plan instead of failing the Request; it carries `replans`, `failed_jobs`, and `new_jobs`), and the terminal `request.completed`, `request.failed`, and `request.cancelled`. A terminal event carries `status`, `error`, the token `usage`, and `budget` when the Request has one. Events never contain the prompt, Job instructions, or results.
+- The types are `request.created`, `request.planned` (Job ids, Capabilities, and dependencies; never instructions), `job.transition`, `job.reviewed` (the reviewer's verdict on one attempt: `job_id`, `attempt`, `verdict` and its `effect`, `succeeded`, `rework` or `failed`; it comes before the `job.transition` it causes and never carries the feedback), `request.reopened` (a Replay reopened a failed Request), `request.replanned` (only with `limits.max_replans` above 0: the Manager replaced the Jobs that failed with a new plan instead of failing the Request; it carries `replans`, `failed_jobs`, and `new_jobs`), and the terminal `request.completed`, `request.failed`, and `request.cancelled`. A terminal event carries `status`, `error`, the token `usage`, and `budget` when the Request has one. Events never contain the prompt, Job instructions, or results.
 - **Resuming:** without `Last-Event-ID` the stream sends the snapshot and then only newer events. With `Last-Event-ID: <event id>` (a browser `EventSource` sends it on reconnect) it sends the snapshot and then every event after that id. If the id is not valid, or is older than the oldest event kept (the newest `events.max_len` are kept), the snapshot has `"resync": true` and the stream continues after the snapshot's own id: rebuild your state from the snapshot.
 - A `: keepalive` comment is sent after `events.keepalive` seconds of silence.
 - The stream ends after the terminal event. A Request that is already finished gets its snapshot, and any events after `Last-Event-ID`, and then the stream closes.
