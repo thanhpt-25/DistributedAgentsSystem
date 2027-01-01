@@ -15,6 +15,7 @@ Key                             Type    Content
 ``das:req:{rid}:pending_replays`` set   Dead_Letter_IDs replayed but not yet applied
 ``das:req:{rid}:events``        stream  Event_Stream of the Request (Phase 4)
 ``das:req:{rid}:webhook``       hash    Webhook_Delivery of the Request (Phase 4)
+``das:req:{rid}:reviews``       hash    ``{job_id}:{attempt}`` -> ReviewRecord JSON (Console v2 Phase C)
 ``das:lease:{rid}``             hash    owner, epoch, expires_at, last_owner
 ``das:leases:expiry``           zset    rid scored by expires_at
 ``das:requests:pending``        zset    Pending rid scored by creation time
@@ -178,6 +179,19 @@ def pending_replays(rid: str) -> str:
 def events(rid: str) -> str:
     """Event_Stream of one Request (Phase 4 Req 6.1)."""
     return f"{PREFIX}:req:{rid}:events"
+
+
+def reviews(rid: str) -> str:
+    """Review_Records of one Request (Console v2 Phase C, das-trace-debug Req 2.1).
+
+    Not in :func:`request_keys`: the scripts derive it from the request key, as they do the Event_Stream's, so the
+    KEYS of ``apply_transition`` and ``purge_request`` keep their Phase 8 layout."""
+    return f"{PREFIX}:req:{rid}:reviews"
+
+
+def review_field(job_id: str, attempt: int) -> str:
+    """Field of a Review_Record in :func:`reviews`."""
+    return f"{job_id}:{attempt}"
 
 
 def webhook(rid: str) -> str:

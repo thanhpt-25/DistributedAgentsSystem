@@ -67,6 +67,7 @@ from das.models import (
     RequestStatus,
 )
 from das.models.results import OUTPUT_TRUNCATED, TokenUsage
+from das.models.review import REVIEW_FEEDBACK_LIMIT, ReviewEffect, ReviewRecord
 from das.models.usage import UsageRecord
 from das.ops.cost import PriceTable
 from das.ops.replay import skipped_to_reset
@@ -538,6 +539,7 @@ class Decision:
             or u.usage
             or u.replays_applied
             or u.dead_letter_reverts
+            or u.reviews
         ) and not self.effects
 
 
@@ -618,6 +620,7 @@ class _Work:
         self.effects: list[Effect] = []
         self.dispatched: set[str] = set()
         self.new_usage: list[UsageRecord] = []
+        self.new_reviews: list[ReviewRecord] = []  # das-trace-debug Req 2.1
         self.tag: str | None = None
         self.replays_applied: list[str] = []
         self.dead_letter_reverts: list[str] = []
@@ -777,6 +780,7 @@ class _Work:
             tag=self.tag,
             replays_applied=tuple(self.replays_applied),
             dead_letter_reverts=tuple(self.dead_letter_reverts),
+            reviews=tuple(self.new_reviews),
         )
         return Decision(
             updates=batch,
@@ -1018,11 +1022,13 @@ def _on_review(w: _Work, event: ReviewVerdict) -> None:
     job_id = event.job_id
     if event.verdict == "fail":
         w.fail(job_id, f"{REVIEW_FAILED}: {event.feedback}" if event.feedback else REVIEW_FAILED)
+        _note_review(w, event, "failed")
         return
     if event.verdict == "rework" and record.review_feedback is None and w.budget_kind() is None:
         w.update(job_id, review_feedback=event.feedback or "the result does not meet the instruction", reason=None)
         w.remove_job_timers(job_id)
         w.enter_ready(job_id, record.attempt + 1)
+        _note_review(w, event, "rework")
         return
     if event.verdict == "rework":
         w.warnings.append(f"job {job_id} attempt {event.attempt}: a second rework verdict counts as a pass")
@@ -1030,6 +1036,22 @@ def _on_review(w: _Work, event: ReviewVerdict) -> None:
         w.warnings.append(f"job {job_id} attempt {event.attempt}: review error counts as a pass: {event.feedback}")
     w.update(job_id, state=JobState.SUCCEEDED, reason=None)
     w.remove_job_timers(job_id)
+    _note_review(w, event, "succeeded")
+
+
+def _note_review(w: _Work, event: ReviewVerdict, effect: ReviewEffect) -> None:
+    """The Review_Record of an applied verdict (das-trace-debug Req 2.1): stored only together with the removal of the
+    attempt's marker, which this step makes (Req 2.2)."""
+    w.new_reviews.append(
+        ReviewRecord(
+            job_id=event.job_id,
+            attempt=event.attempt,
+            verdict=event.verdict,
+            effect=effect,
+            feedback=event.feedback[:REVIEW_FEEDBACK_LIMIT],
+            model=event.usage.model if event.usage is not None else None,
+        )
+    )
 
 
 def _replay_violation(w: _Work, event: ReplayRequested) -> str | None:

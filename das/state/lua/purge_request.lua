@@ -7,7 +7,8 @@
 --   otherwise -> every key of the Request and every index entry is removed: DELETED
 --   (including its Active_Set member, Phase 4 Req 3.5, and its outbox entry, Req 8.2)
 -- KEYS[1..11] request_keys(rid): request, jobs, results, inbox, timers, transitions,
---   lease, usage, pending_replays, events, webhook (Phase 4)
+--   lease, usage, pending_replays, events, webhook (Phase 4); the :reviews hash (Console v2 Phase C) is derived
+--   from KEYS[1]
 -- KEYS[12] das:requests:index, KEYS[13..17] das:requests:by_status:{Pending, Running,
 --   Completed, Failed, Cancelled}, KEYS[18] das:requests:finished,
 -- KEYS[19] das:requests:inbox_purge, KEYS[20] das:requests:pending, KEYS[21] das:leases:expiry
@@ -43,6 +44,7 @@ client_active_remove(KEYS[1], rid)
 local tenant = tenant_of(KEYS[1])  -- Phase 5 Req 3.9: read before the DEL removes the request hash
 redis.call('DEL', KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5], KEYS[6], KEYS[7],
   KEYS[8], KEYS[9], KEYS[10], KEYS[11])
+redis.call('DEL', reviews_key(KEYS[1]))  -- Console v2 Phase C (das-trace-debug Req 2.5)
 for i = 12, 21 do
   redis.call('ZREM', KEYS[i], rid)
   local twin = tenant_twin(KEYS[i], tenant)  -- the index and by_status keys have one; the others none

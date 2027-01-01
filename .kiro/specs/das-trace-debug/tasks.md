@@ -7,14 +7,14 @@
   - [x] 1.1 `trace_id`, `trace_sampled` in `request_view`, and in the event stream's snapshot (Req 1.1, 1.2, 1.5, 1.6)
   - [x] 1.2 `gateway.trace_url`: schema, validator, storable field, `trace_url` for Operators (Req 1.3, 1.4, 8.1)
   - [x] 1.3 Console: "Open trace" and "Trace not sampled" (Req 9.4)
-- [ ] 2. C2: verdicts (Req 2, 3)
-  - [ ] 2.1 Key `:reviews` in `request_keys` and `purge_request_keys` (Req 2.5)
-  - [ ] 2.2 `ReviewNote` in the reducer's Decision, the review model in `ReviewOutcome`; property test: at most one note
-        per marker, none for a stale or duplicate verdict, none on a budget stop (Req 2.1 to 2.3)
-  - [ ] 2.3 `apply_transition`: `batch.reviews` behind the `ZREM` gate, `job.reviewed` before the transitions
+- [x] 2. C2: verdicts (Req 2, 3)
+  - [x] 2.1 Key `:reviews`, removed with the Request by `purge_request` and `delete_request` (Req 2.5)
+  - [x] 2.2 `ReviewRecord` in the reducer's `TransitionBatch`, the model from the review's Usage_Record; tests: one
+        record per marker, none for a stale or duplicate verdict, none on a budget stop (Req 2.1 to 2.3)
+  - [x] 2.3 `apply_transition`: `batch.reviews` behind the `ZREM` gate, `job.reviewed` before the transitions
         (Req 2.2, 3.1, 3.2)
-  - [ ] 2.4 `reviews` in the Job detail; event type in `das/client/events.py` and `docs/api.md` (Req 2.4, 3.5)
-  - [ ] 2.5 Tests: wire baselines unchanged, contract additive, a Manager of the earlier version loads the Request
+  - [x] 2.4 `reviews` in the Job detail; event type in `das/client/events.py` and `docs/api.md` (Req 2.4, 3.5)
+  - [x] 2.5 Tests: wire baselines unchanged, contract additive, a Manager of the earlier version loads the Request
         (Req 7.1 to 7.3)
 - [ ] 3. C3: brief and handoff (Req 4, 5)
   - [ ] 3.1 Keys `:briefs`, `:debug`; Brief_Record written with the dispatch (Req 4.1)

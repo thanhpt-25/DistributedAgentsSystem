@@ -29,8 +29,10 @@ Nothing new is kept in process memory, and no new service, route or transport me
 | `das:req:{rid}:briefs` | hash | `{job_id}:{attempt}` | Brief_Record JSON | `apply_transition` (C3) |
 | `das:req:{rid}:debug` | hash | `{job_id}:{attempt}` | Job_Debug_Record JSON | `apply_transition` (C3, C4) |
 
-All three join `request_keys` and `purge_request_keys`, so retention, purge and discard treat them like `:results`
-(Req 2.5). None is read by a Manager: they are written only, so a Manager never depends on them to run a Request.
+The scripts derive these keys from the request key, as they do the Event_Stream's and the webhook's, so the KEYS of
+`apply_transition` and `purge_request` and the eleven keys of `request_keys` keep their earlier layout; `purge_request`
+and `delete_request` remove them with the Request (Req 2.5). None is read by a Manager: they are written only, so a
+Manager never depends on them to run a Request.
 
 ### Records
 
@@ -61,17 +63,17 @@ checks the scheme and the one `{trace_id}`. The event stream's snapshot is the s
 
 ## C2: verdicts
 
-The reducer's `_on_review` already decides the Effect. It adds a `ReviewNote(job_id, attempt, verdict, effect,
-feedback, model)` to the Decision, and the driver puts it in the `apply_transition` batch:
+The reducer's `_on_review` already decides the Effect. It adds a `ReviewRecord(job_id, attempt, verdict, effect,
+feedback, model)` to the Decision's `TransitionBatch.reviews`, which the driver writes as it is:
 
 ```text
 batch.reviews = [[timer_member, review_json]...]     -- member "review:{job}:{attempt}"
 ```
 
 The script writes `HSET reviews {job}:{attempt}` and appends `job.reviewed` only when this batch's `ZREM` of that
-timers member removed it, the gate that already guards the review's usage entry. It appends the event before the
-`job.transition` entries of the batch (Req 3.2). `at` is the script's `TIME`. `ReviewOutcome` gains the model of the
-review call; it is `None` when the provider failed.
+timers member removed it, the gate that already guards the review's usage entry. The `ZREM`s now run before the Job
+writes, so the event comes before the `job.transition` entries of the batch (Req 3.2). `at` is the script's `TIME`.
+The model is the one of the review call's Usage_Record, `None` when the provider failed and no completion came back.
 
 ## C3: brief and handoff
 
