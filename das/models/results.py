@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from das.models.base import DasModel, WithOutputSchema
+from das.models.debug import HandoffReport
 from das.models.job import JobState
 
 
@@ -51,13 +52,26 @@ class JobResultPayload(DasModel):
     duration_ms: int = Field(ge=0)
     #: Phase 8 Req 11.2: the Worker's short summary of ``content``, moved out of it; left out of the bytes when unset.
     summary: str | None = Field(default=None, max_length=SUMMARY_LIMIT)
+    #: Console v2 Phase C (das-trace-debug Req 5.1): sent only with ``worker.report_debug``; the Manager takes it out
+    #: before storing the result (Req 5.3). Left out of the bytes when unset.
+    handoff: HandoffReport | None = None
 
     @model_serializer(mode="wrap")
     def _omit_absent_summary(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
-        if data.get("summary") is None:
-            data.pop("summary", None)
+        for name in ("summary", "handoff"):
+            if data.get(name) is None:
+                data.pop(name, None)
         return data
+
+    @property
+    def has_debug(self) -> bool:
+        """Whether the result carries what the Manager stores apart from it (Req 5.2)."""
+        return self.handoff is not None
+
+    def without_debug(self) -> JobResultPayload:
+        """The result as it is stored: without the Worker's debug fields (Req 5.3)."""
+        return self.model_copy(update={"handoff": None}) if self.has_debug else self
 
 
 class JobDispatchPayload(WithOutputSchema):

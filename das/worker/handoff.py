@@ -9,9 +9,10 @@ marker) and a note. ``read_result_tool`` pages through the full text of this dis
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, Final
 
+from das.models.debug import ShownAs
 from das.models.results import SUMMARY_LIMIT
 from das.tools.registry import Tool
 from das.tools.types import ToolError, ToolSpec
@@ -89,14 +90,25 @@ def is_long(content: str, limit: int) -> bool:
     return len(content.encode()) > limit
 
 
+def dependency_shown(content: str, summary: str | None, limit: int | None) -> tuple[ShownAs, str]:
+    """How a dependency result reaches the Job (Req 11.4), and the part of it shown: in full when it fits ``limit``
+    (or there is no limit), else its summary, else its first ``limit`` bytes."""
+    if limit is None or not is_long(content, limit):
+        return "full", content
+    if summary:
+        return "summary", summary
+    return "head", content.encode()[:limit].decode(errors="ignore")
+
+
 def render_dependency(dep_id: str, content: str, summary: str | None, limit: int | None, can_read: bool) -> str:
     """One dependency's part of the prompt (Req 11.4): in full when it fits ``limit`` (or there is no limit)."""
-    if limit is None or not is_long(content, limit):
+    kind, part = dependency_shown(content, summary, limit)
+    if kind == "full":
         return f"Result of dependency job {dep_id}:\n{content}"
-    if summary:
-        shown, what = summary, "its summary"
+    if kind == "summary":
+        shown, what = part, "its summary"
     else:
-        shown, what = content.encode()[:limit].decode(errors="ignore") + f"\n{CUT_MARKER}", f"its first {limit} bytes"
+        shown, what = part + f"\n{CUT_MARKER}", f"its first {limit} bytes"
     how = (
         f'call read_result with job_id "{dep_id}" and an offset to read it'
         if can_read
@@ -108,8 +120,11 @@ def render_dependency(dep_id: str, content: str, summary: str | None, limit: int
     )
 
 
-def read_result_tool(dependency_results: Mapping[str, str]) -> Tool:
-    """``read_result(job_id, offset)`` over this dispatch's dependencies; any other Job_ID is refused (Req 11.5)."""
+def read_result_tool(
+    dependency_results: Mapping[str, str], on_read: Callable[[str], None] | None = None
+) -> Tool:
+    """``read_result(job_id, offset)`` over this dispatch's dependencies; any other Job_ID is refused (Req 11.5).
+    ``on_read`` is told the Job_ID of every page read (das-trace-debug Req 5.1)."""
     results = dict(dependency_results)
 
     async def run(arguments: dict[str, Any]) -> str:
@@ -119,6 +134,8 @@ def read_result_tool(dependency_results: Mapping[str, str]) -> Tool:
         offset = arguments.get("offset", 0)
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ToolError("offset must be an integer >= 0")
+        if on_read is not None:
+            on_read(job_id)
         text = results[job_id]
         page = text[offset:offset + PAGE]
         end = offset + len(page)
@@ -135,14 +152,16 @@ def _int_argument(arguments: dict[str, Any], name: str, default: int, lo: int, h
     return value
 
 
-def read_request_tool(request_text: str) -> Tool:
+def read_request_tool(request_text: str, on_read: Callable[[], None] | None = None) -> Tool:
     """``read_request(offset, length)`` over this dispatch's own Request prompt (Req 19.3): no argument names a Request,
-    so no other one can be read."""
+    so no other one can be read. ``on_read`` is told of every page read (das-trace-debug Req 5.1)."""
     text = request_text
 
     async def run(arguments: dict[str, Any]) -> str:
         offset = _int_argument(arguments, "offset", 0, 0)
         length = _int_argument(arguments, "length", REQUEST_PAGE, 1, REQUEST_PAGE_MAX)
+        if on_read is not None:
+            on_read()
         page = text[offset:offset + length]
         end = offset + len(page)
         tail = f"\n[next offset {end} of {len(text)}]" if end < len(text) else f"\n[end of request, {len(text)}]"
@@ -159,6 +178,7 @@ __all__ = [
     "READ_RESULT",
     "REQUEST_PAGE",
     "REQUEST_PAGE_MAX",
+    "dependency_shown",
     "is_long",
     "read_request_tool",
     "read_result_tool",

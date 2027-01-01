@@ -1,6 +1,6 @@
 # Upgrading
 
-Upgrade notes up to Phase 5. The Phase 6 and 7 notes are in [agents.md](agents.md#upgrading-to-phase-6). Back to the [README](../README.md).
+Upgrade notes up to Phase 5, and for Console v2 Phase C. The Phase 6 and 7 notes are in [agents.md](agents.md#upgrading-to-phase-6). Back to the [README](../README.md).
 
 ## Upgrading from v1
 
@@ -28,3 +28,16 @@ What does not carry over: **usage from before the upgrade is not in any report**
 ### Not in Phase 5
 
 Redis replication, Sentinel or Cluster; a key-management API, or keys stored in Redis (keys and tenants come from the configuration); per-tenant worker pools or queues; SSO or OAuth; billing integration; tool use or code execution; HTTP or Kafka transports; and per-tenant token or cost metrics in Prometheus (use the usage reports).
+
+## Upgrading to Console v2 Phase C
+
+Phase C stores what the Console shows about each Job: the reviewer's verdicts, the brief each dispatch was sent and,
+with `worker.report_debug` (on by default), the Worker's report of how it was handed its dependency results. The new
+data goes to new keys, so Job records, Job_Results and dispatches keep their earlier shape.
+
+1. **Upgrade every Gateway and Manager first, in any order.** A Gateway of an earlier version ignores the new keys; a
+   Phase C Gateway shows `null` where a Request has none.
+2. **Then upgrade the Workers.** A Job_Result with a report fails to parse in a Manager of an earlier version, so a
+   Phase C Worker must only send one once every Manager runs Phase C. Where every Deployment rolls at once, as with
+   `helm upgrade`, set `worker.report_debug` to `false` for the rollout and turn it on with the Config_Store
+   afterwards (it is a `hot` field).

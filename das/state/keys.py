@@ -16,6 +16,8 @@ Key                             Type    Content
 ``das:req:{rid}:events``        stream  Event_Stream of the Request (Phase 4)
 ``das:req:{rid}:webhook``       hash    Webhook_Delivery of the Request (Phase 4)
 ``das:req:{rid}:reviews``       hash    ``{job_id}:{attempt}`` -> ReviewRecord JSON (Console v2 Phase C)
+``das:req:{rid}:briefs``        hash    ``{job_id}:{attempt}`` -> BriefRecord JSON (Console v2 Phase C)
+``das:req:{rid}:debug``         hash    ``{job_id}:{attempt}`` -> JobDebugRecord JSON (Console v2 Phase C)
 ``das:lease:{rid}``             hash    owner, epoch, expires_at, last_owner
 ``das:leases:expiry``           zset    rid scored by expires_at
 ``das:requests:pending``        zset    Pending rid scored by creation time
@@ -190,8 +192,24 @@ def reviews(rid: str) -> str:
 
 
 def review_field(job_id: str, attempt: int) -> str:
-    """Field of a Review_Record in :func:`reviews`."""
+    """Field of a Review_Record in :func:`reviews`, a Brief_Record in :func:`briefs` and a Job_Debug_Record in
+    :func:`debug`."""
     return f"{job_id}:{attempt}"
+
+
+def briefs(rid: str) -> str:
+    """Brief_Records of one Request (das-trace-debug Req 4.1); derived in the scripts like :func:`reviews`."""
+    return f"{PREFIX}:req:{rid}:briefs"
+
+
+def debug(rid: str) -> str:
+    """Job_Debug_Records of one Request (das-trace-debug Req 5.2); derived in the scripts like :func:`reviews`."""
+    return f"{PREFIX}:req:{rid}:debug"
+
+
+def trace_debug_keys(rid: str) -> tuple[str, str, str]:
+    """The Phase C hashes of one Request, removed with it (das-trace-debug Req 2.5)."""
+    return reviews(rid), briefs(rid), debug(rid)
 
 
 def webhook(rid: str) -> str:

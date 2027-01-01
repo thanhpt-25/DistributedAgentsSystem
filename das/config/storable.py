@@ -45,6 +45,7 @@ STORABLE: Final[Mapping[str, FieldMode]] = {
     "review": "hot",
     "brief": "hot",
     "worker.handoff_bytes": "hot",
+    "worker.report_debug": "hot",
     "worker.capability_descriptions": "restart",
     "llm.model": "restart",
     "llm.capability_models": "restart",

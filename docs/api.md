@@ -18,7 +18,8 @@ curl -s -X POST $GW/v1/requests -H "X-API-Key: $KEY" \
 # Check progress
 curl -s $GW/v1/requests/REQUEST_ID -H "X-API-Key: $KEY"
 
-# The same, with each Job's instruction, attempt, Worker, Job_Result and the reviewer's verdicts (`reviews`)
+# The same, with each Job's instruction, attempt, Worker, Job_Result, the reviewer's verdicts (`reviews`), the brief
+# its current attempt was sent (`brief`) and how its dependency results were handed to it (`handoff`)
 curl -s "$GW/v1/requests/REQUEST_ID?detail=true" -H "X-API-Key: $KEY"
 
 # Cancel: 202 {"status": "Cancelled"}

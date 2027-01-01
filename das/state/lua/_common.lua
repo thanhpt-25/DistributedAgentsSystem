@@ -216,6 +216,15 @@ local function reviews_key(req_key)
   return req_key .. ':reviews'
 end
 
+-- das-trace-debug Req 4.1, 5.2: Brief_Records and Job_Debug_Records, derived the same way.
+local function briefs_key(req_key)
+  return req_key .. ':briefs'
+end
+
+local function debug_key(req_key)
+  return req_key .. ':debug'
+end
+
 local function outbox_key(req_key)
   return key_prefix(req_key) .. ':webhooks:due'
 end

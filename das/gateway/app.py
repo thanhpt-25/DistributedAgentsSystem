@@ -90,8 +90,10 @@ from das.gateway.submit import (
 )
 from das.gateway.validation import validate_prompt
 from das.gateway.webhooks import webhook_senders
+from das.manager.brief import job_requirements
 from das.models import ControlPayload, RequestStatus
 from das.models.agent import AgentRecord
+from das.models.debug import BriefRecord, JobDebugRecord
 from das.models.review import ReviewRecord
 from das.observability import bind_request, get_logger
 from das.observability.metrics import GatewayMetrics, MetricsRecorder, NoopRecorder
@@ -230,19 +232,57 @@ def review_views(
     return views
 
 
+#: Characters of the goal the Job detail shows (das-trace-debug Req 4.2).
+BRIEF_GOAL_LIMIT: Final = 2_000
+
+
+def brief_view(snap: StoredRequest, job_id: str, record: BriefRecord | None) -> dict[str, Any] | None:
+    """The brief of the Job's current attempt, rebuilt from the stored Request and its Brief_Record (das-trace-debug
+    Req 4.2); ``None`` without a record: before the first dispatch, for a direct Job and for a dispatch written by a
+    Manager of an earlier version (Req 4.4)."""
+    if record is None:
+        return None
+    rec = snap.jobs[job_id]
+    requirements = job_requirements(snap.plan, job_id) if snap.plan is not None else None
+    return {
+        "role": record.role,
+        "now": record.now,
+        "goal": snap.prompt[: min(record.goal_chars, BRIEF_GOAL_LIMIT)],
+        "goal_chars": record.goal_chars,
+        "goal_cut": record.goal_chars < len(snap.prompt),
+        "request_text_sent": record.request_text_sent,
+        "done_when": list(rec.job.done_when) if rec.job.done_when is not None else None,
+        "requirements": list(requirements) if requirements else None,
+        "review_feedback": rec.review_feedback if record.review_feedback else None,
+        "retry_after_truncation": record.retry_after_truncation,
+    }
+
+
+def handoff_view(record: JobDebugRecord | None) -> dict[str, Any] | None:
+    """The Worker's Handoff_Report of the Job's current attempt (das-trace-debug Req 5.4), ``None`` without one."""
+    if record is None or record.handoff is None:
+        return None
+    view: dict[str, Any] = record.handoff.model_dump(mode="json")
+    return view
+
+
 def _job_detail(
     snap: StoredRequest,
     job_id: str,
     reviews: Mapping[tuple[str, int], ReviewRecord] | None = None,
     *,
     operator: bool = False,
+    briefs: Mapping[tuple[str, int], BriefRecord] | None = None,
+    debug: Mapping[tuple[str, int], JobDebugRecord] | None = None,
 ) -> dict[str, Any]:
     """What one Job was asked and what its Worker answered, for ``?detail=true``.
 
     ``result`` is the Job_Result of the Job's current attempt, ``None`` until a Worker has answered. ``reviews``
-    (Console v2 Phase C) are the reviewer's verdicts on its attempts."""
+    (Console v2 Phase C) are the reviewer's verdicts on its attempts; ``brief`` and ``handoff`` what its current
+    attempt was told and handed."""
     rec = snap.jobs[job_id]
     res = snap.results.get((job_id, rec.attempt)) if rec.attempt >= 1 else None
+    current = (job_id, rec.attempt)
     return {
         "instruction": rec.job.instruction,
         "capabilities": list(rec.job.capabilities),
@@ -252,6 +292,8 @@ def _job_detail(
         "reason": rec.reason,
         "result": res.model_dump(mode="json", exclude={"request_id", "job_id", "worker_id"}) if res else None,
         "reviews": review_views(reviews or {}, job_id, operator=operator),
+        "brief": brief_view(snap, job_id, (briefs or {}).get(current)),  # das-trace-debug Req 4.2
+        "handoff": handoff_view((debug or {}).get(current)),  # das-trace-debug Req 5.4
     }
 
 
@@ -278,6 +320,8 @@ def request_view(
     trace_url: str | None = None,
     reviews: Mapping[tuple[str, int], ReviewRecord] | None = None,
     operator: bool = False,
+    briefs: Mapping[tuple[str, int], BriefRecord] | None = None,
+    debug: Mapping[tuple[str, int], JobDebugRecord] | None = None,
 ) -> dict[str, Any]:
     """Status body for ``GET /v1/requests/{id}`` (1.2, 13.9; Phase 2 Req 9.8, 10.3, 13.2).
 
@@ -303,7 +347,7 @@ def request_view(
             {
                 "job_id": jid,
                 "state": rec.state.value,
-                **(_job_detail(snap, jid, reviews, operator=operator) if detail else {}),
+                **(_job_detail(snap, jid, reviews, operator=operator, briefs=briefs, debug=debug) if detail else {}),
             }
             for jid, rec in snap.jobs.items()
         ],
@@ -618,6 +662,9 @@ def create_app(
             # das-trace-debug Req 2.4: the Review_Records, read after the snapshot; only the detail view shows them.
             reviews=await _bounded(store.load_reviews(request_id)) if _wants_detail(request) else None,
             operator=request.state.principal.operator,
+            # das-trace-debug Req 4.2, 5.4: the Brief_Records and Job_Debug_Records, read the same way.
+            briefs=await _bounded(store.load_briefs(request_id)) if _wants_detail(request) else None,
+            debug=await _bounded(store.load_debug(request_id)) if _wants_detail(request) else None,
         )
 
     @v1.post(

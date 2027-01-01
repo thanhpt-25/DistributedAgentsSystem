@@ -26,6 +26,7 @@ from das.sandbox.runner import REQUEST_FILE
 from das.tools.loop import ToolLoop, ToolLoopAborted, ToolObserver, ToolRoundsExceeded
 from das.tools.registry import Tool, ToolRegistry
 from das.tools.types import ToolSpec, Turn
+from das.worker.debug import JobDebugRecorder, current_recorder, recording
 from das.worker.handoff import (
     DEFAULT_HANDOFF_BYTES,
     is_long,
@@ -170,6 +171,7 @@ class JobExecutor:
         max_tool_result_bytes: int = 16_384,
         tool_observer: ToolObserver | None = None,
         handoff_bytes: int | None = DEFAULT_HANDOFF_BYTES,
+        report_debug: bool = False,
     ) -> None:
         if not worker_id:
             raise ValueError("worker_id must be non-empty")
@@ -190,6 +192,8 @@ class JobExecutor:
         self._tool_observer = tool_observer
         #: Phase 8 Req 11: dependency results longer than this are shortened; ``None`` shows them in full.
         self._handoff_bytes = handoff_bytes
+        #: das-trace-debug Req 5.1: ``worker.report_debug``, add a Handoff_Report to the Job_Result.
+        self._report_debug = report_debug
         self._worker_id = worker_id
         self._job_timeout = float(job_timeout)
         self._clock: Clock = clock or SystemClock()
@@ -197,13 +201,19 @@ class JobExecutor:
         #: The model that answered each attempt, until its result headers are built (Req 2.5).
         self._models: OrderedDict[tuple[str, str, int], str] = OrderedDict()
 
-    def retune(self, *, job_timeout: float, handoff_bytes: int | None) -> None:
+    def retune(self, *, job_timeout: float, handoff_bytes: int | None, report_debug: bool | None = None) -> None:
         """Apply new ``hot`` limits (Console v2 Phase D2b, das-config-store Req 5.3): a Job started after this call
         uses them; a running Job keeps the ones it started with."""
         if isinstance(job_timeout, bool) or not job_timeout > 0:
             raise ValueError("job_timeout must be a positive number of seconds")
         self._job_timeout = float(job_timeout)
         self._handoff_bytes = handoff_bytes
+        if report_debug is not None:
+            self._report_debug = report_debug
+
+    @property
+    def report_debug(self) -> bool:
+        return self._report_debug
 
     @property
     def job_timeout(self) -> float:
@@ -243,6 +253,14 @@ class JobExecutor:
     async def execute(
         self, job: JobDispatchPayload, cancel: asyncio.Event, routing_capability: str | None = None
     ) -> JobResultPayload:
+        """Run the attempt; with ``worker.report_debug``, inside its own :class:`JobDebugRecorder`
+        (das-trace-debug Req 5.1)."""
+        with recording(JobDebugRecorder() if self._report_debug else None):
+            return await self._execute(job, cancel, routing_capability)
+
+    async def _execute(
+        self, job: JobDispatchPayload, cancel: asyncio.Event, routing_capability: str | None = None
+    ) -> JobResultPayload:
         """Run the completion, racing it against the timeout and the cancel event.
 
         ``routing_capability`` is the Capability whose queue the dispatch came from; its Capability_Model, when one
@@ -269,6 +287,9 @@ class JobExecutor:
             job, self._handoff_bytes, can_read=reader is not None, can_read_request=request_reader is not None,
             request_file=bool(bound),
         )
+        recorder = current_recorder()
+        if recorder is not None:
+            recorder.note_prompt(job, self._handoff_bytes)
         messages = [ChatMessage(role="user", content=content)]
         limit = self.output_limit(job)
         readers = (*bound, *(r for r in (reader, request_reader) if r is not None))
@@ -331,13 +352,15 @@ class JobExecutor:
             return None
         if not any(is_long(content, limit) for content in job.dependency_results.values()):
             return None
-        return read_result_tool(job.dependency_results)
+        recorder = current_recorder()
+        return read_result_tool(job.dependency_results, recorder.note_result_read if recorder is not None else None)
 
     def _request_reader(self, job: JobDispatchPayload) -> Tool | None:
         """``read_request`` when the dispatch carries the whole Request and the provider can call tools (Req 19.3)."""
         if not job.request_text or not self._provider.supports_tools:
             return None
-        return read_request_tool(job.request_text)
+        recorder = current_recorder()
+        return read_request_tool(job.request_text, recorder.note_request_read if recorder is not None else None)
 
     def _bound_tools(self, job: JobDispatchPayload) -> tuple[Tool, ...]:
         """The Job's tools that take the request text (``run_python``: as a file), bound to this Job's (Req 19.6): the
@@ -481,6 +504,7 @@ class JobExecutor:
     ) -> JobResultPayload:
         self._remember(job, model)
         elapsed = self._clock.monotonic() - start
+        recorder = current_recorder()
         return JobResultPayload(
             request_id=job.request_id,
             job_id=job.job_id,
@@ -492,6 +516,7 @@ class JobExecutor:
             usage=usage or TokenUsage.zero(),
             duration_ms=max(0, int(round(elapsed * 1000))),
             summary=summary,
+            handoff=recorder.handoff() if recorder is not None else None,  # das-trace-debug Req 5.1
         )
 
 

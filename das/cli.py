@@ -468,6 +468,7 @@ def _job_executor(
     tools_config: Any = None,
     tool_observer: Any = None,
     handoff_bytes: int | None = None,
+    report_debug: bool = False,
 ) -> Any:
     """The Worker's JobExecutor: the Capability_Models of ``llm.capability_models`` (Phase 6 Req 2.2), and the enabled
     tools with the ``tools`` section's limits and the metrics observer of their calls (Req 5.5, 5.12)."""
@@ -481,7 +482,7 @@ def _job_executor(
         limits["handoff_bytes"] = handoff_bytes
     return JobExecutor(
         llm, agent_id, job_timeout=job_timeout, capability_models=models, tools=tools, tool_observer=tool_observer,
-        **limits,
+        report_debug=report_debug, **limits,
     )
 
 
@@ -637,7 +638,8 @@ def _hot_apply(role: str, *, agent: Any = None, llm: Any = None, executor: Any =
         if role == "manager":
             agent.apply_config(new)
         elif executor is not None and new.worker is not None:
-            executor.retune(job_timeout=new.limits.job_timeout, handoff_bytes=new.worker.handoff_bytes)
+            executor.retune(job_timeout=new.limits.job_timeout, handoff_bytes=new.worker.handoff_bytes,
+                            report_debug=new.worker.report_debug)
 
     return apply
 
@@ -887,6 +889,7 @@ async def run_agent(
                 llm, settings.agent_id, limits.job_timeout, config.llm,
                 tools=tool_registry, tools_config=config.tools, tool_observer=worker_metrics,
                 handoff_bytes=config.worker.handoff_bytes,
+                report_debug=config.worker.report_debug,  # das-trace-debug Req 5.1
             )
             hot_apply = _hot_apply(role, llm=llm, executor=executor)
             agent = Worker(

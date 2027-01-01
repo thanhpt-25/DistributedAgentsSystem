@@ -16,13 +16,13 @@
   - [x] 2.4 `reviews` in the Job detail; event type in `das/client/events.py` and `docs/api.md` (Req 2.4, 3.5)
   - [x] 2.5 Tests: wire baselines unchanged, contract additive, a Manager of the earlier version loads the Request
         (Req 7.1 to 7.3)
-- [ ] 3. C3: brief and handoff (Req 4, 5)
-  - [ ] 3.1 Keys `:briefs`, `:debug`; Brief_Record written with the dispatch (Req 4.1)
-  - [ ] 3.2 `worker.report_debug` (hot), `JobDebugRecorder` in a `ContextVar`, Handoff_Report from
+- [x] 3. C3: brief and handoff (Req 4, 5)
+  - [x] 3.1 Keys `:briefs`, `:debug`; Brief_Record written with the dispatch (Req 4.1)
+  - [x] 3.2 `worker.report_debug` (hot), `JobDebugRecorder` in a `ContextVar`, Handoff_Report from
         `render_dependency` and the reader tools (Req 5.1, 5.5, 7.4)
-  - [ ] 3.3 `JobResultPayload.handoff` (left out when unset); ingest strips it into `batch.debug` behind the result's
+  - [x] 3.3 `JobResultPayload.handoff` (left out when unset); ingest strips it into `batch.debug` behind the result's
         `HSETNX` (Req 5.2, 5.3)
-  - [ ] 3.4 `brief`, `handoff` in the Job detail (Req 4.2 to 4.4, 5.4)
+  - [x] 3.4 `brief`, `handoff` in the Job detail (Req 4.2 to 4.4, 5.4)
 - [ ] 4. C4: LLM calls (Req 6)
   - [ ] 4.1 LLM_Call_Summaries from the provider and tool loop hooks, the cap of 32 (Req 6.1, 6.2, 6.6)
   - [ ] 4.2 Stored with the Handoff_Report; size limits in the Manager (Req 6.3, 8.5)

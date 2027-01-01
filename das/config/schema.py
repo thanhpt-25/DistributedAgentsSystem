@@ -405,6 +405,9 @@ class WorkerConfig(_Section):
     capability_descriptions: dict[Capability, CapabilityDescription] = Field(default_factory=dict, max_length=50)
     #: Typed handoffs (Phase 8 Req 11.4): a dependency result longer than this many bytes reaches a Job shortened.
     handoff_bytes: int = Field(default=6_144, ge=1_024, le=1_048_576)
+    #: Console v2 Phase C (das-trace-debug Req 5.1, decision D1): add a Handoff_Report to every Job_Result. A Manager
+    #: of an earlier version refuses such a result, so upgrade every Manager before the Workers (docs/upgrading.md).
+    report_debug: bool = True
 
     @field_validator("capabilities")
     @classmethod
