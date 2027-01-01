@@ -17,7 +17,7 @@ trả lại bao nhiêu lần và vì sao, lúc nào replan, LLM call nào chậm
 |---|---|---|
 | A | Communication view của một Request (DAG + swimlane + message inspector), chỉ từ API đã có | Không |
 | B | Agent detail, capability catalog, fleet live feed | Có (3 endpoint + 1 event stream toàn cục) |
-| C | Trace và debug: verdict của reviewer, handoff, liên kết Jaeger/log | Có (lưu verdict, trace_id, Loki) |
+| C | Trace và debug: verdict của reviewer, brief, handoff, LLM call, liên kết Jaeger | Có (lưu verdict, brief, handoff, LLM call, trace_id; không Loki, xem Q4) |
 | D | Config_Store trong Redis: cấu hình, tenant, key sửa được trên UI (có version, diff, rollback, audit) | Có, thay đổi lớn nhất về state |
 | E | Điều khiển đội agent: scale worker pool, đổi concurrency, restart, tạm dừng capability | Có (Fleet_Controller mới) |
 | F | Chất lượng: kết quả eval, xu hướng; hoàn thiện UX, a11y, hiệu năng | Có (ít) |
@@ -106,7 +106,7 @@ Không có chat trực tiếp giữa agent. Giao tiếp là các thông điệp 
 4. Tenant admin tự phục vụ trong phạm vi tenant của mình mà không thấy dữ liệu tenant khác.
 
 **Trong phạm vi**: nâng cấp `console/`, các endpoint Gateway cần thiết, event stream toàn cục, lưu verdict và audit,
-tích hợp Jaeger/Prometheus/Loki ở mức deep-link hoặc proxy chỉ đọc, **Config_Store trong Redis** (cấu hình, tenant,
+tích hợp Jaeger/Prometheus ở mức deep-link hoặc proxy chỉ đọc (Loki chỉ nếu làm bước tùy chọn C8, xem Q4), **Config_Store trong Redis** (cấu hình, tenant,
 key) và **Fleet_Controller** điều khiển worker pool trên Kubernetes.
 
 **Ngoài phạm vi (v2)**: thay Grafana (vẫn dùng cho lịch sử metric dài hạn); IDE chỉnh prompt/plan; tự viết thuật toán
@@ -169,8 +169,12 @@ lượng. Cột P là phase dự kiến.
 
 | Mã | Story | Tiêu chí chấp nhận | P |
 |---|---|---|---|
-| LG-1 | Xem log liên quan một Request | Tab Logs trong Request detail, lọc theo level/role; dữ liệu từ Loki (đề xuất) theo `request_id`; secret đã redact sẵn ở nguồn | C |
-| LG-2 | Xem log một agent | Tab Logs trong Agent detail, tail trực tiếp | C |
+| LG-1 | Xem log liên quan một Request | Tab Logs trong Request detail, lọc theo level/role; dữ liệu từ Loki (đề xuất) theo `request_id`; secret đã redact sẵn ở nguồn | C8 (tùy chọn) |
+| LG-2 | Xem log một agent | Tab Logs trong Agent detail, tail trực tiếp | C8 (tùy chọn) |
+
+Quyết định Q4 (2027-01-01): chưa thêm Loki, nên LG-1 và LG-2 không thuộc Phase C. Trong lúc chờ, tab Summary của
+Request detail hiện cho Operator lệnh lọc log theo `request_id` trên Compose và Kubernetes để copy. Nếu sau này cần tab
+Logs thì làm bước tùy chọn C8 (Req 11 của `.kiro/specs/das-trace-debug/`).
 
 ### 4.5 Cấu hình (CF)
 
@@ -233,8 +237,13 @@ lượng. Cột P là phase dự kiến.
   tỉ lệ lỗi/p95 lấy từ Prometheus.
 - **Proxy Prometheus chỉ đọc**: `GET /v1/admin/metrics` với danh sách truy vấn **đặt tên trước** (không nhận PromQL tự
   do từ trình duyệt), operator-only.
-- **Logs**: thêm Loki + Promtail vào observability stack (`deploy/`), console deep-link hoặc gọi qua endpoint proxy có
-  lọc `request_id`/tenant. Không tự xây kho log trong Redis.
+- **Logs** (quyết định Q4, 2027-01-01): **không thêm kho log** trong Phase C. Thứ developer cần để debug cộng tác
+  (verdict, brief, handoff, LLM call) là dữ liệu có cấu trúc, lưu trong Redis theo Request qua Lua như mọi state khác,
+  cộng nút mở trace Jaeger. Kế hoạch cũ (Loki + Promtail trong `deploy/`) bị bỏ vì thêm một dịch vụ có state vào cả
+  Compose lẫn Helm, và ở Compose collector phải đọc Docker socket, đúng loại quyền root trên host đã tránh ở Q8. Nếu sau
+  này cần tab Logs: bước tùy chọn C8, Loki tùy chọn, agent đẩy log qua OTLP khi có `logging.otlp_endpoint`, Gateway
+  proxy bằng truy vấn đặt tên trước khi có `gateway.loki_url` (503 khi chưa đặt, như metrics), không collector, không
+  quyền host.
 - **Audit**: ngoài dòng log, `AuditMiddleware` ghi thêm vào Redis stream `das:audit` (+ twin theo tenant) có retention.
 
 ### 5.4 Config_Store trong Redis (quyết định Q2)
@@ -294,7 +303,7 @@ nginx (console image) ──/v1, /healthz──► Gateway (FastAPI)
                                           ├─ Redis: requests, jobs, events/{id}, events:global*, audit*, agent index*
                                           │        config:{scope}*, keys:{hash}*, fleet:pool:{name}*
                                           ├─ Prometheus (proxy truy vấn đặt tên trước)*
-                                          └─ Loki (proxy theo request_id)*
+                                          └─ Loki (proxy theo request_id)* (chỉ khi làm C8, xem Q4)
 Manager / Worker ── đọc config active*, cờ pause/restart/concurrency* từ Redis
 das controller* ── đọc fleet desired state ── Kubernetes API (scale, Deployment, KEDA)
 oauth2-proxy* (tùy chọn, trước nginx)      * = mới trong v2
@@ -317,7 +326,7 @@ Trạng thái: **có** = dùng được ngay; **một phần** = có dữ liệu
 | `GET /v1/admin/events` (SSE) | Live feed toàn hệ thống | thiếu | CM-5 | admin (tenant) / operator (tất cả) |
 | `GET /v1/requests` thêm lọc `capability`, `worker`, `error`, tìm theo id | Tìm kiếm | một phần | TR-4 | read |
 | `GET /v1/admin/metrics?name=...` | Số liệu đặt tên trước từ Prometheus | thiếu | AG-2, AG-4, QL-2 | operator |
-| `GET /v1/admin/logs?request_id=&agent_id=` | Log từ Loki | thiếu | LG-1, LG-2 | admin / operator |
+| `GET /v1/admin/logs?request_id=&agent_id=` | Log từ Loki | không làm trong Phase C (Q4); chỉ nếu làm C8 | LG-1, LG-2 | admin / operator |
 | `GET /v1/admin/audit` | Audit truy vấn được | thiếu | AC-2 | admin / operator |
 | `GET /v1/admin/config/{scope}` (`?version=`), `PUT` (với `If-Match`) | Đọc/ghi cấu hình theo scope, có version | thiếu | CF-1, CF-2, CF-5 | GET operator / admin (tenant mình); PUT operator |
 | `GET /v1/admin/config/{scope}/history`, `POST .../rollback` | Lịch sử, diff, rollback | thiếu | CF-4 | operator |
@@ -481,13 +490,33 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   khi lưu Job_Result. Còn thiếu so với tiêu chí thoát: e2e Compose 2 Gateway và biến thể hỏng trong tenancy e2e (đã có
   unit test cách ly tenant qua Gateway thật + fakeredis).
 
-### Phase C: Trace và debug (≈ 3 tuần)
+### Phase C: Trace và debug (≈ 18–20 ngày-người, khoảng 4 tuần)
 
-- Backend: lưu verdict + `job.reviewed`; `brief` và `handoff` trong job detail; `trace_id` trong RequestView; Loki trong
-  observability stack + `GET /v1/admin/logs`.
-- Frontend: badge review, cạnh handoff, tab Logs, nút Trace, chi tiết LLM call.
-- Thoát phase: wire-format baseline vẫn byte-identical cho dispatch không có field mới; không secret nào xuất hiện trong
-  log/payload trả về (test redaction).
+- Quyết định Q4 (2027-01-01): **chưa thêm Loki**. Phase C dựng từ dữ liệu có cấu trúc trong Redis cộng liên kết Jaeger,
+  không thêm dịch vụ nào vào Compose hay Helm. Phân tích và so sánh bốn lựa chọn: Claude Doc "DAS: chốt Q4 (Loki) và kế
+  hoạch Phase C".
+- Spec: `.kiro/specs/das-trace-debug/` (requirements, design, tasks). Mỗi bước một PR:
+  - C0: spec và ghi quyết định Q4 vào tài liệu này.
+  - C1: `trace_id`, `trace_sampled` trong RequestView; `gateway.trace_url` dạng mẫu có `{trace_id}`, link chỉ cho Operator;
+    nút "Open trace" (TR-1). ≈ 2 ngày.
+  - C2: lưu verdict của reviewer theo từng lần (`das:req:{rid}:reviews`) và event `job.reviewed`, ghi trong cùng
+    `apply_transition` với việc áp dụng verdict (CM-6). ≈ 3 ngày.
+  - C3: brief (`das:req:{rid}:briefs`, dựng lại từ prompt và plan đã lưu) và Handoff_Report do Worker báo trong
+    Job_Result, Manager tách ra lưu vào `das:req:{rid}:debug` (CM-3, CM-7). ≈ 3–4 ngày.
+  - C4: tóm tắt từng LLM call của Job (model, fallback, token, cost theo Price_Table, thời lượng, retry, tool call), tối
+    đa 32 call mỗi lần (TR-2). ≈ 3 ngày.
+  - C5: console: badge review trên node DAG, brief, handoff, bảng LLM call trong inspector, nhãn cạnh handoff, cập nhật
+    theo `job.reviewed`, lệnh lọc log để copy trong tab Summary. ≈ 4 ngày.
+  - C6: thoát phase và docs. ≈ 2 ngày.
+  - C8 (tùy chọn, không thuộc Phase C): tab Logs với Loki tùy chọn qua OTLP (LG-1, LG-2), chỉ làm khi Neo yêu cầu.
+- Không đổi bản ghi Job, Job_Result đã lưu hay Job dispatch: dữ liệu mới nằm trong key mới theo Request, nên Manager bản
+  cũ vẫn đọc được mọi Request. Thay đổi wire duy nhất là hai field optional của Job_Result, Worker chỉ gửi khi
+  `worker.report_debug` bật (Manager bản cũ từ chối field lạ, nên nâng cấp mọi Manager trước). Mặc định của
+  `worker.report_debug` là câu hỏi D1 trong design.
+- Thoát phase: e2e Compose có một Request bị rework và một handoff bị rút gọn, kiểm qua API; wire-format baseline vẫn
+  byte-identical; test redaction chứng minh không secret nào lọt vào view, event hay log; biến thể hỏng trong tenancy
+  e2e cho `job.reviewed` và `trace_url`.
+- Trạng thái C0 (branch `feat/phase-c0-trace-debug-spec`): spec và cập nhật tài liệu này.
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 
@@ -551,7 +580,7 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trang Quality (eval runs, reviewer stats), so sánh hai Request, a11y (WCAG 2.2 AA cho các trang chính), tối ưu hiệu
   năng, Helm chart cho console (hiện chưa có).
 
-Tổng ước lượng: khoảng 22–25 tuần-người (tăng từ 13–15 vì Q1 và Q2). Thứ tự đề xuất: A → B → D → E → C → F, vì điều
+Tổng ước lượng: khoảng 22–25 tuần-người (tăng từ 13–15 vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4 tuần, không gồm C8). Thứ tự đề xuất: A → B → D → E → C → F, vì điều
 khiển (E) cần audit và Config_Store (D) làm nền, còn C phụ thuộc Phase 8 P2 ổn định. Có thể dừng sau A hoặc B mà vẫn
 có giá trị riêng.
 
@@ -591,7 +620,8 @@ có giá trị riêng.
 2. ~~Q2. Nguồn sự thật cho tenant, key, cấu hình~~ **Đã quyết (2026-12-09): chuyển sang Redis.** Thiết kế ở mục 5.4,
    Phase D.
 3. **Q3. Đăng nhập**: API key là đủ, hay cần SSO (Google/GitHub/OIDC công ty)?
-4. **Q4. Logs**: chấp nhận thêm Loki vào observability stack không?
+4. ~~Q4. Logs: chấp nhận thêm Loki vào observability stack không?~~ **Đã quyết (2027-01-01): chưa thêm Loki.** Phase C
+   dựng từ dữ liệu có cấu trúc trong Redis và liên kết Jaeger; tab Logs là bước tùy chọn C8 (mục 5.3, Phase C).
 5. **Q5. Người dùng chính**: chủ yếu là bạn (debug collaboration) hay sẽ có team vận hành/khách hàng tenant? Câu trả lời
    đổi thứ tự ưu tiên giữa Phase B (vận hành) và Phase C (debug).
 6. **Q6. Ngôn ngữ UI**: giữ tiếng Anh như hiện tại, hay thêm tiếng Việt (i18n)?
