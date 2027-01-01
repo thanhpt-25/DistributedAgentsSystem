@@ -363,6 +363,18 @@
             ],
             "default": null,
             "title": "Prometheus Url"
+          },
+          "trace_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Trace Url"
           }
         },
         "title": "GatewayConfig",
@@ -2064,6 +2076,7 @@
     "DAS__GATEWAY__AUDIT_RETENTION_DAYS",
     "DAS__GATEWAY__CURSOR_SECRET",
     "DAS__GATEWAY__PROMETHEUS_URL",
+    "DAS__GATEWAY__TRACE_URL",
     "DAS__GRPC__ADVERTISE_HOST",
     "DAS__GRPC__ADVERTISE_PORT",
     "DAS__GRPC__BIND",

@@ -140,6 +140,24 @@ describe('Request detail', () => {
     expect(calls.length).toBeGreaterThan(0)
   })
 
+  it('links an Operator to the trace of the request', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': view({ trace_id: 'a'.repeat(32), trace_sampled: true, trace_url: 'http://jaeger/trace/x' }) })
+    const link = await screen.findByRole('link', { name: 'Open trace' })
+    expect(link).toHaveAttribute('href', 'http://jaeger/trace/x')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('says when the trace was not sampled and shows nothing without a trace', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': view({ trace_id: 'a'.repeat(32), trace_sampled: false, trace_url: null }) })
+    expect(await screen.findByText('Trace not sampled')).toBeInTheDocument()
+  })
+
+  it('shows no trace row without a link or an unsampled trace', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': view({ trace_id: 'a'.repeat(32), trace_sampled: true, trace_url: null }) })
+    expect(await screen.findByText('Replans')).toBeInTheDocument()
+    expect(screen.queryByText('Trace')).not.toBeInTheDocument()
+  })
+
   it('explains why a failed request failed', async () => {
     renderDetail({
       'GET /v1/requests/r-1': view({

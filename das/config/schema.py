@@ -772,11 +772,24 @@ class GatewayConfig(_Section):
     prometheus_url: str | None = None
     #: Console v2 Phase D1 (das-config-store Req 1.4): days an entry stays in the Audit_Stream.
     audit_retention_days: int = Field(default=90, ge=1, le=3650)
+    #: Console v2 Phase C (das-trace-debug Req 1.3, 1.4): the URL of a Request's trace, with ``{trace_id}`` where the
+    #: trace id goes (e.g. ``http://localhost:16686/trace/{trace_id}`` for Jaeger). Unset: no Trace_Link is given.
+    trace_url: str | None = None
 
     @field_validator("prometheus_url")
     @classmethod
     def _prometheus_url(cls, v: str | None) -> str | None:
         return None if v is None else _check_scheme(v, ("http", "https"))
+
+    @field_validator("trace_url")
+    @classmethod
+    def _trace_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        _check_scheme(v, ("http", "https"))
+        if v.count("{trace_id}") != 1:
+            raise ValueError("must contain {trace_id} exactly once")
+        return v
 
 
 def _default_host() -> str:

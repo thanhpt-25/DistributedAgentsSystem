@@ -808,6 +808,7 @@ async def run_agent(
             tenants=config.tenants,
             prometheus=Prometheus(config.gateway.prometheus_url),
             audit_retention_days=config.gateway.audit_retention_days,
+            trace_url=config.gateway.trace_url,
         )
         # lifespan on: the Webhook_Sender workers start and stop with the Gateway's server.
         server = HealthServer(app, config.http_port, lifespan="on")

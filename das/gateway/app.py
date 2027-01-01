@@ -229,8 +229,27 @@ def _job_detail(snap: StoredRequest, job_id: str) -> dict[str, Any]:
     }
 
 
+#: Placeholder of ``gateway.trace_url`` (Console v2 Phase C, das-trace-debug Req 1.4).
+TRACE_ID_PLACEHOLDER: Final = "{trace_id}"
+
+
+def trace_view(ctx: TraceContext | None, trace_url: str | None) -> dict[str, Any]:
+    """``trace_id``, ``trace_sampled`` and ``trace_url`` of a Request view (das-trace-debug Req 1.1 to 1.3).
+
+    ``trace_url`` is the ``gateway.trace_url`` template the caller may use (``None`` for a caller that is not an
+    Operator); a link is built only for a sampled trace, because an unsampled one exists in no trace backend."""
+    if ctx is None:
+        return {"trace_id": None, "trace_sampled": False, "trace_url": None}
+    link = trace_url.replace(TRACE_ID_PLACEHOLDER, ctx.trace_id) if trace_url and ctx.sampled else None
+    return {"trace_id": ctx.trace_id, "trace_sampled": ctx.sampled, "trace_url": link}
+
+
 def request_view(
-    snap: StoredRequest, price_table: PriceTable | None = None, *, detail: bool = False
+    snap: StoredRequest,
+    price_table: PriceTable | None = None,
+    *,
+    detail: bool = False,
+    trace_url: str | None = None,
 ) -> dict[str, Any]:
     """Status body for ``GET /v1/requests/{id}`` (1.2, 13.9; Phase 2 Req 9.8, 10.3, 13.2).
 
@@ -242,12 +261,16 @@ def request_view(
 
     ``detail=True`` (``?detail=true``) adds the instruction, attempt, Worker and Job_Result to each ``jobs`` entry;
     the default body is unchanged because the status endpoint is polled and a result can be long.
+
+    Console v2 Phase C adds ``trace_id``, ``trace_sampled`` and ``trace_url`` (das-trace-debug Req 1); ``trace_url``
+    is the ``gateway.trace_url`` template when the caller may have the link, else ``None``.
     """
     body: dict[str, Any] = {
         "request_id": snap.request_id,
         "status": snap.status.value,
         "priority": snap.priority,  # Phase 5 Req 7.3: ``normal`` when none is stored
         "replans": snap.replans,  # Phase 6 Req 3.6: 0 for a Request never replanned
+        **trace_view(snap.trace_context, trace_url),  # das-trace-debug Req 1.1 to 1.3
         "jobs": [
             {"job_id": jid, "state": rec.state.value, **(_job_detail(snap, jid) if detail else {})}
             for jid, rec in snap.jobs.items()
@@ -326,6 +349,7 @@ def create_app(
     tenants: Sequence[TenantConfig] = (),
     prometheus: Prometheus | None = None,
     audit_retention_days: int = 90,
+    trace_url: str | None = None,
 ) -> FastAPI:
     """Build the Gateway_API with injected dependencies.
 
@@ -349,9 +373,16 @@ def create_app(
     configure the Webhook_Sender, whose ``webhook.workers`` tasks run for the app's lifespan, so the
     server must run ASGI lifespan events for deliveries to be sent; secrets are looked up by name at
     send time (Req 8.8). ``audit_retention_days`` (``gateway.audit_retention_days``) is how long a stored
-    Audit_Entry is kept (Console v2 Phase D1, das-config-store Req 1).
+    Audit_Entry is kept (Console v2 Phase D1, das-config-store Req 1). ``trace_url`` (``gateway.trace_url``) is the
+    template of the Trace_Link an Operator gets in the Request view (Console v2 Phase C, das-trace-debug Req 1.3).
     """
     tracer = tracer or NoopTracer()
+
+    def operator_trace_url(principal: Principal) -> str | None:
+        """The ``gateway.trace_url`` template for an Operator, ``None`` for anyone else: a trace backend is not split
+        by tenant (das-trace-debug Req 1.3, 8.1)."""
+        return trace_url if principal.operator else None
+
     clock = clock or SystemClock()
     cursor_keys = CursorKeyProvider(lambda: store.client, cursor_secret)
     # Bound at the end of this function, once the route templates are known; the
@@ -542,7 +573,10 @@ def create_app(
         # A Request of another tenant answers exactly like one that does not exist (Phase 5 Req 3.2).
         if snap is None or not can_see(request.state.principal, snap.tenant):
             return _error(status.HTTP_404_NOT_FOUND, NOT_FOUND)
-        return request_view(snap, price_table, detail=request.query_params.get("detail") == "true")
+        return request_view(
+            snap, price_table, detail=request.query_params.get("detail") == "true",
+            trace_url=operator_trace_url(request.state.principal),
+        )
 
     @v1.post(
         "/requests/{request_id}/cancel", status_code=status.HTTP_202_ACCEPTED, responses=CANCEL_RESPONSES
@@ -596,7 +630,7 @@ def create_app(
         metrics=lambda: metrics,
         clock=clock,
         config=events_config,
-        view=lambda snap: request_view(snap, price_table),
+        view=lambda snap, principal: request_view(snap, price_table, trace_url=operator_trace_url(principal)),
         events_client=events_client,
     )
     app.state.event_gate = event_gate

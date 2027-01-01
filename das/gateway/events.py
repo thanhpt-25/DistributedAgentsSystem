@@ -33,7 +33,7 @@ from das.models import RequestStatus, is_terminal_request
 from das.observability import get_logger
 from das.observability.metrics import GatewayMetrics
 from das.state.store import StateStore, StoredRequest
-from das.tenancy.scopes import can_see
+from das.tenancy.scopes import Principal, can_see
 
 log = get_logger(__name__)
 
@@ -255,12 +255,13 @@ def register_events_route(
     metrics: Callable[[], GatewayMetrics],
     clock: Clock,
     config: EventsConfig,
-    view: Callable[[StoredRequest], dict[str, Any]],
+    view: Callable[[StoredRequest, Principal], dict[str, Any]],
     events_client: Any = None,
 ) -> StreamGate:
     """Add ``GET /requests/{request_id}/events`` to the ``/v1`` router; returns the replica gate.
 
-    ``view`` renders a snapshot as the Request view. ``events_client`` serves the blocking reads
+    ``view`` renders a snapshot as the Request view for the caller's Principal (the Trace_Link is an Operator's,
+    das-trace-debug Req 1.3). ``events_client`` serves the blocking reads
     (default: the store's own client); it needs a socket timeout above :data:`BLOCK_MS`.
     """
     gate = StreamGate(config.max_connections)
@@ -299,7 +300,7 @@ def register_events_route(
         if snap is None or not can_see(request.state.principal, snap.tenant):
             return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content=dict(_NOT_FOUND))
         cursor, resync = await position(request_id, last_event_id, snap.last_event_id)
-        body = view(snap)
+        body = view(snap, request.state.principal)
         body.pop("final_result", None)
         snapshot = snapshot_frame(body, snap.last_event_id, resync=resync)
 

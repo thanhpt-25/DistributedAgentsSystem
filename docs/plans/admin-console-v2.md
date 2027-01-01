@@ -516,7 +516,9 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Thoát phase: e2e Compose có một Request bị rework và một handoff bị rút gọn, kiểm qua API; wire-format baseline vẫn
   byte-identical; test redaction chứng minh không secret nào lọt vào view, event hay log; biến thể hỏng trong tenancy
   e2e cho `job.reviewed` và `trace_url`.
-- Trạng thái C0 (branch `feat/phase-c0-trace-debug-spec`): spec và cập nhật tài liệu này.
+- Trạng thái C0 (branch `feat/phase-c0-trace-debug-spec`): spec và cập nhật tài liệu này. Đã merge (#25).
+- Trạng thái C1 (branch `feat/phase-c1-trace-link`): `trace_id`, `trace_sampled`, `trace_url` (chỉ Operator, chỉ trace
+  được sample) trong RequestView và snapshot SSE, `gateway.trace_url`, dòng Trace trong tab Summary.
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 
