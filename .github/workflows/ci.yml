@@ -102,14 +102,14 @@ jobs:
       - name: helm lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          for values in deploy/helm/das/ci/values-min.yaml deploy/helm/das/ci/values-all.yaml; do
+          for values in deploy/helm/das/ci/values-min.yaml deploy/helm/das/ci/values-all.yaml deploy/helm/das/ci/values-console.yaml; do
             helm lint deploy/helm/das -f "$values" --strict
           done
 
       - name: helm template
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          for values in deploy/helm/das/ci/values-min.yaml deploy/helm/das/ci/values-all.yaml; do
+          for values in deploy/helm/das/ci/values-min.yaml deploy/helm/das/ci/values-all.yaml deploy/helm/das/ci/values-console.yaml; do
             helm template release deploy/helm/das -f "$values" > "${RUNNER_TEMP}/$(basename "$values")"
           done
 
@@ -118,7 +118,7 @@ jobs:
       - name: kubeconform -strict
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
-          for values in deploy/helm/das/ci/values-min.yaml deploy/helm/das/ci/values-all.yaml; do
+          for values in deploy/helm/das/ci/values-min.yaml deploy/helm/das/ci/values-all.yaml deploy/helm/das/ci/values-console.yaml; do
             helm template release deploy/helm/das -f "$values" | kubeconform -strict -summary \
               -kubernetes-version "${KUBERNETES_SCHEMA_VERSION}" \
               -schema-location default \
@@ -401,7 +401,7 @@ jobs:
       - name: Build the DAS images
         timeout-minutes: 10
         run: |
-          for role in gateway manager worker; do
+          for role in gateway manager worker console; do
             docker build -f "deploy/docker/${role}.Dockerfile" -t "das-${role}:local" .
           done
       - name: uv run pytest tests/integration/k8s

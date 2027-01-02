@@ -73,7 +73,8 @@ the current attempt, and earlier answers are not kept: only the current one is.
 - **The image** (`deploy/docker/console.Dockerfile`) pins both base images by digest, runs as the non-root `nginx` user and
   listens on 8080. The nginx config is a template: `DAS_GATEWAY_URL` (default `http://gateway:8080`) and `DAS_RESOLVER`
   (default `127.0.0.11`, Docker's DNS) point it at the Gateway, so the same image runs outside Compose (on Kubernetes, set
-  the Service URL and the cluster DNS address). There is no Helm chart for the console yet.
+  the Service URL and the cluster DNS address). The `das` chart runs it with `console.enabled=true` and `console.resolver`
+  (see `deploy/helm/das/README.md`, section The admin console).
 - **The key lives in `sessionStorage`**: gone when the tab closes, never in a cookie. The Gateway rejecting it (401 or 403)
   signs you out; an outage does not, and the live feed backs off from 2 s to 30 s while the Gateway is away.
 - **Gateway strings are never HTML.** React escapes them, and a test forbids `dangerouslySetInnerHTML`.

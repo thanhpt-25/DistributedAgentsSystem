@@ -100,6 +100,26 @@ controller:
   drainTimeout: 600       # seconds a Worker may finish its Jobs before a smaller size or a restart goes ahead
   resources: {}
 
+# The admin console (Console v2): nginx serving the static app and proxying /v1 and /healthz to the chart's Gateway
+# Service. Image <repository>-console, built from deploy/docker/console.Dockerfile. Off by default.
+console:
+  enabled: false
+  replicas: 1
+  # REQUIRED when enabled: the cluster DNS server's address. nginx resolves the Gateway at request time, so it starts
+  # before the Gateway exists and follows its restarts. kube-dns is usually 10.96.0.10 (kubectl -n kube-system get svc).
+  resolver: ""
+  clusterDomain: cluster.local   # the Gateway is named by its full DNS name, which nginx's resolver needs
+  service:
+    type: ClusterIP
+    port: 8080
+  ingress:
+    enabled: false
+    className: ""
+    host: ""               # required when the Ingress is enabled
+    tlsSecretName: ""      # an existing TLS Secret for the host; empty serves plain HTTP
+    annotations: {}
+  resources: {}
+
 serviceAccount:
   create: true
   name: ""

@@ -49,7 +49,11 @@ EXPECTED_FAST_CHECKS = [
 ]
 # Chart checks of the fast job (das-multi-tenant task 11.2; Phase 5 Req 11.1): each step name is the command it runs.
 EXPECTED_CHART_CHECKS = ["helm lint", "helm template", "kubeconform -strict"]
-CHART_VALUES_FILES = ("deploy/helm/das/ci/values-min.yaml", "deploy/helm/das/ci/values-all.yaml")
+CHART_VALUES_FILES = (
+    "deploy/helm/das/ci/values-min.yaml",
+    "deploy/helm/das/ci/values-all.yaml",
+    "deploy/helm/das/ci/values-console.yaml",
+)
 TOOLS_STEP = "Install helm and kubeconform"
 KIND_TOOLS_STEP = "Install helm, kind and kubectl"
 # Requirement 11.5: every tool the CI installs for the chart has an exact version and a pinned SHA-256.
@@ -248,7 +252,7 @@ def check_fast_steps(text: str) -> list[str]:
         if name in EXPECTED_CHART_CHECKS:
             if name not in run:
                 problems.append(f"fast step {name!r} does not run `{name}`")
-            for values in CHART_VALUES_FILES:  # the default values and the file that enables every feature
+            for values in CHART_VALUES_FILES:  # the default values, every feature, and the console (das-quality Req 10)
                 if values not in run:
                     problems.append(f"fast step {name!r} does not use {values}")
         else:
@@ -324,7 +328,7 @@ def check_kind_job(text: str) -> list[str]:
             if f"{tool.upper()}_SHA256" not in str(tools.get("run", "")):
                 problems.append(f"{KIND_TOOLS_STEP!r} does not verify {tool} against its pinned SHA-256")
     build = " ".join(str(s.get("run", "")) for s in steps if "docker build" in str(s.get("run", "")))
-    for role in ("gateway", "manager", "worker"):
+    for role in ("gateway", "manager", "worker", "console"):
         if role not in build:
             problems.append(f"job k8s does not build the {role} image")
     if "deploy/docker/" not in build or "das-" not in build:
@@ -490,8 +494,8 @@ CHART_FAULTS = {
     ),
     "helm lint skips the all-features values": (
         check_fast_steps,
-        "ci/values-all.yaml; do\n            helm lint",
-        "ci/values-min.yaml; do\n            helm lint",
+        "ci/values-all.yaml deploy/helm/das/ci/values-console.yaml; do\n            helm lint",
+        "ci/values-console.yaml; do\n            helm lint",
     ),
     "a Kind_Job that is not Kind_Job": (check_kind_job, "name: Kind_Job", "name: Cluster"),
     "a Kind_Job without the opt-in": (check_kind_job, '      DAS_K8S_E2E: "1"', '      DAS_K8S_E2E: "0"'),

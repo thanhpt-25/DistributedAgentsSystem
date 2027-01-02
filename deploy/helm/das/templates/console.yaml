@@ -1,0 +1,120 @@
+{{- /* The admin console (das-quality Req 10): nginx serving the static app and proxying /v1 and /healthz to the
+chart's Gateway Service. It holds no secret: the browser sends the API key with each call. */ -}}
+{{- if .Values.console.enabled }}
+{{- $name := printf "%s-console" (include "das.fullname" .) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "das.componentLabels" (dict "root" . "component" "console") | nindent 4 }}
+spec:
+  replicas: {{ .Values.console.replicas }}
+  selector:
+    matchLabels:
+      {{- include "das.selectorLabels" (dict "root" . "component" "console") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "das.componentLabels" (dict "root" . "component" "console") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: console
+          image: {{ include "das.image" (dict "root" . "role" "console") | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            # nginx's resolver takes no search domain, so the Gateway is named by its full DNS name.
+            - name: DAS_GATEWAY_URL
+              value: {{ printf "http://%s-gateway.%s.svc.%s:%v" (include "das.fullname" .) .Release.Namespace .Values.console.clusterDomain .Values.gateway.service.port | quote }}
+            - name: DAS_RESOLVER
+              value: {{ .Values.console.resolver | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          # A static path: an outage of the Gateway never restarts the console.
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+            failureThreshold: 2
+          resources:
+            {{- toYaml .Values.console.resources | nindent 12 }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101      # nginx-unprivileged's user
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # The entrypoint renders the nginx config into conf.d; nginx writes its pid and temporary files to /tmp and
+          # its cache to /var/cache/nginx. Everything else stays read-only.
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+            - {name: cache, mountPath: /var/cache/nginx}
+      volumes:
+        - {name: conf, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - {name: cache, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "das.componentLabels" (dict "root" . "component" "console") | nindent 4 }}
+spec:
+  type: {{ .Values.console.service.type }}
+  selector:
+    {{- include "das.selectorLabels" (dict "root" . "component" "console") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.console.service.port }}
+      targetPort: http
+{{- with .Values.console.ingress }}
+{{- if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "das.componentLabels" (dict "root" $ "component" "console") | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .tlsSecretName }}
+  tls:
+    - hosts: [{{ .host | quote }}]
+      secretName: {{ .tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}
+{{- end }}

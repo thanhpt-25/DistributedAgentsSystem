@@ -178,6 +178,19 @@ def handle(body: bytes, headers: dict[str, str]) -> int:
 - A `webhook_url` must be `https`, unless `client_limits.allow_insecure_webhooks` is `true`.
 - Each attempt is counted in `das_webhook_deliveries_total{outcome}`, with `outcome` one of `delivered`, `retry`, or `failed`.
 
+### Quality data (Operators)
+
+Two Operator routes serve the console's Quality page, and scripts can use them too (see [Admin API](operations.md#admin-api)):
+
+- `POST`, `GET /v1/admin/eval-runs` and `GET`, `DELETE /v1/admin/eval-runs/{id}` store and read the reports of
+  `das eval-answers` (at most 200 runs of 128 KB each; recorded with `das eval-answers --record` or loaded with
+  `das eval-runs import`).
+- `GET /v1/admin/metrics?name=<name>&range=7d|30d` answers one point per day for the named queries, among them
+  `review_verdicts`, `review_rework_ratio`, `review_fail_ratio`, `job_truncations`, `llm_fallbacks` and `llm_retries`;
+  it needs `gateway.prometheus_url`.
+
+A tenant admin key gets `403` on both.
+
 ### OpenAPI
 
 `GET /v1/openapi.json` returns the OpenAPI 3.1 document of the client API, error responses included. It needs an API key like any other `/v1` call. The admin routes are not in it, and `/docs`, `/redoc`, and `/openapi.json` are not served.

@@ -670,6 +670,20 @@ của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
   và test component; `e2e/perf.spec.ts` đòi Flow vẽ xong dưới 1 s (trung vị 3 lần tải); Live feed cuộn ảo bằng
   `@tanstack/react-virtual` 3.15.7 (2.000 sự kiện, vài chục hàng trong trang); `scripts/check-bundle.mjs` và
   `bundle-budget.json` chặn JS ban đầu của Overview tăng quá 5 %, chạy trong Console_Job.
+- Trạng thái F7 (branch `feat/phase-f7-helm-console`): chart `das` có `console.*` (tắt mặc định): Deployment nginx non-root,
+  root file system chỉ đọc, Service, Ingress tùy chọn, probe `GET /`; `console.resolver` bắt buộc khi bật (chart báo
+  lỗi nếu thiếu), Gateway gọi bằng tên DNS đầy đủ vì resolver của nginx không dùng search domain. CI render thêm
+  `ci/values-console.yaml` qua lint, template và kubeconform; kind build `das-console:local` và kiểm tra console trả
+  trang và chuyển `/healthz` tới Gateway.
+- Thoát Phase F (2027-01-02): F0 đến F6 đã merge (#32 đến #38), F7 và phần này trong PR cuối. Bằng chứng Req 12:
+  19 báo cáo trong `docs/benchmarks/` nạp được (`tests/unit/test_eval_runs.py`) và luồng Playwright so hai báo cáo thật
+  `eval-hard` trên trang Quality; axe không còn lỗi serious hay critical trên các trang chính và trang Compare ở cả hai
+  chế độ màu (Console_Job); Request 50 Job vẽ Flow dưới 1 s (`e2e/perf.spec.ts`); key tenant admin bị `403` trên mọi
+  route eval-runs và các tên metric mới (test qua app Gateway thật với fakeredis). Chạy CI tay 53258769917 trên F7:
+  Kind_Job 19 test xanh với `console.enabled=true` (console trả trang và chuyển `/healthz` tới Gateway), E2E_Job 68
+  test xanh, Integration xanh. Lần chạy kind trước đó bắt được một lỗi thật (image console không build vì một test
+  import fixture ngoài `src/`), đã sửa trong F6 cùng một test chặn. Không có ảnh chụp trước và sau cho a11y vì môi
+  trường này không tải được trình duyệt; tỉ lệ tương phản tính từ các biến Sass.
 
 Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
 tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →
