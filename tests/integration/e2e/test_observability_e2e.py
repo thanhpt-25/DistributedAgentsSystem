@@ -20,6 +20,10 @@ Covered:
   Jaeger 2.22 answers 404 on the v1 ``/api/traces`` path), holding ``gateway.submit``,
   ``manager.request``, ``manager.plan`` and, for every dispatched Job, ``manager.dispatch``, ``worker.job`` and a child
   ``llm.completion``, within 30 s of Finished_At (18.12)
+- Console v2 Phase C (das-trace-debug Req 10.1): a Request reviewed with policy ``all`` whose research Job is sent
+  back once and whose summarize Job is handed shortened dependency results shows both Review_Records, each
+  ``job.reviewed`` Event before its transition, the Handoff_Report, the LLM calls with their durations, and the
+  ``trace_id`` of its Jaeger trace
 - ``--scale worker-research=2``: the new replica is an ``up`` target within 60 s
   of serving ``/readyz`` 200, without touching Prometheus (18.10)
 - mixed fleet v1/v2 with tracing off (19.7), see below
@@ -468,6 +472,79 @@ def test_jaeger_one_trace_per_request(stack: ObsStack) -> None:
         trace_of[rid] = next(iter(traces))
     assert len(set(trace_of.values())) == len(rids), trace_of  # one trace per Request
     TIMINGS["trace_visible_after_finish_s"] = latencies
+
+
+#: The stub's markers (llm_stub.py): the research Job is sent back once; every Job's result is 8,000 characters with a
+#: summary, longer than worker.handoff_bytes (6,144 by default), so the summarize Job is handed the summaries.
+PHASE_C_PROMPT = "Explain the CAP theorem for the debug view [[rework-once]] [[long=8000]]"
+
+
+def _request_events(stack: ObsStack, rid: str) -> list[tuple[str, dict[str, Any]]]:
+    """The Request's own Event_Stream, oldest first: (type, data). Each entry holds exactly ``type`` and ``data``."""
+    lines = stack.exec_in("redis", "redis-cli", "--raw", "XRANGE", f"das:req:{rid}:events", "-", "+").splitlines()
+    assert len(lines) % 5 == 0, lines[:20]
+    events = []
+    for i in range(0, len(lines), 5):
+        fields = dict(zip(lines[i + 1:i + 5:2], lines[i + 2:i + 5:2], strict=True))
+        events.append((fields["type"], json.loads(fields["data"])))
+    return events
+
+
+def _hex_trace_id(value: str) -> str:
+    """A Jaeger trace ID as 32 lower-case hex digits, whether it came as hex or as OTLP-JSON base64."""
+    if len(value) == 32 and all(c in "0123456789abcdefABCDEF" for c in value):
+        return value.lower()
+    return base64.b64decode(value).hex()
+
+
+def test_a_reviewed_request_shows_its_verdicts_brief_handoff_calls_and_trace(stack: ObsStack) -> None:
+    """das-trace-debug Req 10.1: with review policy ``all``, a rework and a shortened handoff, the API shows two
+    Review_Records (rework, then succeeded), each ``job.reviewed`` before the transition it causes, a Handoff_Report
+    with ``shown: summary``, the LLM calls with their durations, and a ``trace_id`` Jaeger knows."""
+    resp = stack.http.post("/v1/requests", json={"prompt": PHASE_C_PROMPT, "review": "all"})
+    assert resp.status_code == 202, resp.text
+    rid = resp.json()["request_id"]
+    assert stack.wait_terminal(rid, timeout=120)["status"] == "Completed"
+    body = stack.http.get(f"/v1/requests/{rid}", params={"detail": "true"}).json()
+    jobs = {job["instruction"].split("]", 1)[0] + "]": job for job in body["jobs"]}
+    research, summary = jobs["[research]"], jobs["[summarize]"]
+
+    # Two verdicts on the research Job, the first sending it back (Req 2.4), and the brief of the second attempt.
+    assert [(r["attempt"], r["verdict"], r["effect"]) for r in research["reviews"]] == [
+        (1, "rework", "rework"), (2, "pass", "succeeded")]
+    assert research["reviews"][0]["feedback"] and research["attempt"] == 2
+    assert research["brief"] is not None and research["brief"]["review_feedback"] == research["reviews"][0]["feedback"]
+    for job in body["jobs"]:
+        if job is not research:
+            assert [(r["attempt"], r["effect"]) for r in job["reviews"]] == [(1, "succeeded")], job
+
+    # The summarize Job was handed every dependency as its summary (Req 5.4).
+    shown = {dep["job_id"]: dep for dep in summary["handoff"]["deps"]}
+    assert set(shown) == set(summary["depends_on"]) and shown
+    assert all(d["shown"] == "summary" and d["bytes"] > 6_144 > d["shown_bytes"] for d in shown.values()), shown
+
+    # The LLM calls of the research Job's current attempt: the Worker's completion with its duration, then the review.
+    kinds = [c["kind"] for c in research["llm_calls"]]
+    assert kinds == ["completion", "review"], research["llm_calls"]
+    worker_call = research["llm_calls"][0]
+    assert worker_call["duration_ms"] >= 0 and worker_call["outcome"] == "success" and worker_call["input_tokens"] > 0
+    assert research["llm_totals"]["calls"] == 2 and research["llm_calls_dropped"] == 0
+
+    # Each job.reviewed Event comes before the transition its verdict causes (Req 3.2), without the feedback (3.3).
+    events = _request_events(stack, rid)
+    own = [(kind, data) for kind, data in events if data.get("job_id") == research["job_id"]]
+    steps = [(kind, data.get("attempt"), data.get("effect") or data.get("to")) for kind, data in own]
+    rework_at = steps.index(("job.reviewed", 1, "rework"))
+    assert steps[rework_at + 1] == ("job.transition", 2, "Ready"), steps
+    assert steps[-2:] == [("job.reviewed", 2, "succeeded"), ("job.transition", 2, "Succeeded")], steps
+    assert all("feedback" not in data for kind, data in events if kind == "job.reviewed")
+
+    # The trace of the Request is the one Jaeger holds for it (Req 1.1).
+    assert body["trace_sampled"] is True and len(body["trace_id"]) == 32
+    deadline = time.monotonic() + 30
+    while body["trace_id"] not in {_hex_trace_id(tid) for tid in _jaeger_traces(stack, "das-gateway", rid)}:
+        assert time.monotonic() < deadline, f"no Jaeger trace {body['trace_id']} for {rid}"
+        time.sleep(1)
 
 
 def test_scaled_worker_scraped_within_60s(stack: ObsStack) -> None:

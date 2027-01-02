@@ -16,13 +16,19 @@
 # Both Gateways read the e2e Gateway config (gateway.tenancy.yaml, two tenants) instead of deploy/config/gateway.yaml,
 # and get the Admin_API_Key (the Operator). The key below is a placeholder for a throw-away stack.
 #
+# Console v2 Phase C (das-trace-debug Req 10.2): both Gateways trace (so a Request has a trace_id) and have a
+# gateway.trace_url, so the tests can show that only the Operator gets the link. No trace backend runs here: the
+# exporter only logs that the endpoint is unreachable.
+#
 # Compose appends list entries when files are merged. `volumes` and `ports` are therefore replaced with `!override`
 # (Compose 2.24 or later): appended, the production config would stay mounted and the base host port would be
 # published a second time.
 services:
   gateway:
-    environment:
+    environment: &gateway-env
       DAS__ADMIN_API_KEYS: e2e-root-admin-0123456789
+      DAS__TRACING__ENABLED: "true"
+      DAS__GATEWAY__TRACE_URL: "http://localhost:16686/trace/{trace_id}"
     volumes: !override
       - ../tests/integration/e2e/gateway.tenancy.yaml:/etc/das/config.yaml:ro
 
@@ -33,7 +39,6 @@ services:
     build: !reset null
     ports: !override
       - "${DAS_GATEWAY_B_PORT}:8080"
-    environment:
-      DAS__ADMIN_API_KEYS: e2e-root-admin-0123456789
+    environment: *gateway-env
     volumes: !override
       - ../tests/integration/e2e/gateway.tenancy.yaml:/etc/das/config.yaml:ro

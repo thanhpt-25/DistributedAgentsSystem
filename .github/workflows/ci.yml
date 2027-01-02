@@ -6,6 +6,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      loadtest_base:
+        description: "Load_Job: a full commit SHA to compare with; empty runs no Load_Job"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -292,6 +297,61 @@ jobs:
             docker ps -aq --filter "label=com.docker.compose.project=${project}" | xargs -r docker rm -f || true
             docker volume ls -q --filter "label=com.docker.compose.project=${project}" | xargs -r docker volume rm || true
           done
+
+  # Load_Job (das-trace-debug Req 10.4): the reference load run (tests/integration/e2e/reference_run.py, profile ramp)
+  # on the commit given as loadtest_base and then on this commit, on the same runner, and both Capacity_Reports with
+  # their comparison. Only a manual run with loadtest_base set starts it; no threshold fails it.
+  loadtest:
+    name: Load_Job
+    needs: fast
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.loadtest_base != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      DAS_REQUIRE_DOCKER: "1"
+      BASE_SHA: ${{ inputs.loadtest_base }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: uv sync --locked
+        run: uv sync --locked
+      - name: Check out the base commit beside this one
+        run: |
+          if ! printf '%s' "$BASE_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::loadtest_base must be a full 40-character commit SHA"
+            exit 1
+          fi
+          git worktree add --detach "${RUNNER_TEMP}/base" "$BASE_SHA"
+          (cd "${RUNNER_TEMP}/base" && uv sync --locked)
+      - name: Reference run on the base commit
+        working-directory: ${{ runner.temp }}/base
+        run: |
+          uv run python -m tests.integration.e2e.reference_run --out before.json
+          mv before.json "${GITHUB_WORKSPACE}/before.json"
+      - name: Reference run on this commit
+        run: uv run python -m tests.integration.e2e.reference_run --out after.json
+      # The comparison is published, not judged: a regression it reports does not fail the job.
+      - name: Compare the two reports
+        continue-on-error: true
+        run: uv run das loadtest-compare before.json after.json
+      - name: Upload the reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loadtest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            before.json
+            after.json
+          if-no-files-found: warn
 
   # Kind_Job: the Helm chart on a real cluster (das-multi-tenant Req 11.2, 11.3). The test harness creates the kind
   # cluster with its own kubeconfig, loads the images, applies tests/k8s/ (Redis, RabbitMQ, the stub LLM) and installs

@@ -16,6 +16,9 @@ Covered here (task 12.1), in the order the tests run (the stack is shared, and e
 - Console v2 Phase D (das-config-store Req 9.1): a tenant and keys created at run time, a revoked key refused by
   both Gateways within 5 s, a ``hot`` field changed through the API applied by every agent within one heartbeat, and
   an emptied Config_Store returning every agent to its env/file values
+- Console v2 Phase C (das-trace-debug Req 10.2): every reader of a Request sees its ``trace_id`` but only the Operator
+  gets its ``trace_url``, on both Gateways; each tenant's Live feed carries the ``job.reviewed`` Events of its own
+  Requests and no one else's
 - The upgrade: data without tenant fields, the Tenant_Backfill, then reads (Req 9.2, 9.3)
 
 The module is skipped when Docker or Compose is unavailable; ``DAS_REQUIRE_DOCKER=1`` turns that skip into a failure.
@@ -28,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 import uuid
@@ -603,6 +607,79 @@ def test_a_hot_change_reaches_every_agent_within_a_heartbeat_and_an_empty_store_
     time.sleep(0.1)
     for gateway in GATEWAYS:
         assert stack.client(gateway, PLAIN_KEY).get("/v1/usage").status_code == 200
+
+
+#: ``DAS__GATEWAY__TRACE_URL`` of both Gateways in docker-compose.tenancy.e2e.yml (das-trace-debug Req 1.3).
+TRACE_URL = "http://localhost:16686/trace/{trace_id}"
+
+
+def _snapshot(stream: httpx.Response) -> dict[str, Any]:
+    """The ``snapshot`` Event of a finished Request's Event_Stream."""
+    lines = stream.text.splitlines()
+    at = lines.index("event: snapshot")
+    data = next(line for line in lines[at:] if line.startswith("data: "))
+    snapshot: dict[str, Any] = json.loads(data.removeprefix("data: "))
+    return snapshot
+
+
+def live_feed(stack: TenantStack, gateway: str, key: str) -> list[dict[str, Any]]:
+    """The backlog of the Live feed (``GET /v1/admin/events``) that ``key`` reads, oldest first: one envelope per Event.
+
+    The backlog comes at once, then the feed waits for new Events; a read that waits 3 s ends it."""
+    envelopes: list[dict[str, Any]] = []
+    timeout = httpx.Timeout(10.0, read=3.0)
+    try:
+        with stack.client(gateway, key).stream(
+            "GET", "/v1/admin/events", params={"backlog": "500"}, timeout=timeout
+        ) as response:
+            assert response.status_code == 200, response.read()
+            for line in response.iter_lines():
+                if line.startswith("data: "):
+                    envelopes.append(json.loads(line.removeprefix("data: ")))
+    except httpx.ReadTimeout:
+        pass
+    return envelopes
+
+
+@pytest.mark.parametrize("gateway", GATEWAYS)
+def test_only_the_operator_gets_a_requests_trace_link(stack: TenantStack, gateway: str) -> None:
+    """das-trace-debug Req 1.1 to 1.3: every key that may read a Request sees its ``trace_id``; only the Operator gets
+    the ``trace_url``, on a get and in the snapshot of its Event_Stream, because the trace backend holds every
+    tenant's traces."""
+    request_id = finished(stack, TEAM_A_ADMIN, f"a traced request of team a on gateway {gateway}", gateway=gateway)
+    operator = stack.client(gateway, ROOT_KEY).get(f"/v1/requests/{request_id}").json()
+    trace_id = operator["trace_id"]
+    assert re.fullmatch(r"[0-9a-f]{32}", trace_id or "") and operator["trace_sampled"] is True, operator
+    link = TRACE_URL.replace("{trace_id}", trace_id)
+    assert operator["trace_url"] == link
+    for key in (TEAM_A_ADMIN, TEAM_A_READER):
+        view = stack.client(gateway, key).get(f"/v1/requests/{request_id}").json()
+        assert (view["trace_id"], view["trace_sampled"], view["trace_url"]) == (trace_id, True, None), key
+    for key, expected in ((TEAM_A_ADMIN, None), (ROOT_KEY, link)):
+        stream = stack.client(gateway, key).get(f"/v1/requests/{request_id}/events", timeout=30)
+        assert stream.status_code == 200
+        assert _snapshot(stream)["trace_url"] == expected, key
+
+
+def test_each_tenants_live_feed_carries_only_its_own_review_events(stack: TenantStack) -> None:
+    """das-trace-debug Req 3.1: a ``job.reviewed`` Event goes to the Request's stream, the Global_Event_Stream and its
+    own tenant's twin, so team a's Live feed shows the verdicts on team a's Request and team b's shows none of them."""
+    request_id = finished(stack, TEAM_A_ADMIN, "a reviewed request of team a", review="all")
+    jobs = {job["job_id"] for job in stack.query(request_id)["jobs"]}
+
+    def reviewed(key: str, gateway: str) -> set[str]:
+        return {
+            e["data"]["job_id"]
+            for e in live_feed(stack, gateway, key)
+            if e["type"] == "job.reviewed" and e["request_id"] == request_id
+        }
+
+    for gateway in GATEWAYS:
+        assert reviewed(TEAM_A_ADMIN, gateway) == jobs, gateway
+        assert reviewed(ROOT_KEY, gateway) == jobs, gateway  # the Operator's feed: every tenant
+        foreign = [e for e in live_feed(stack, gateway, TEAM_B_ADMIN) if e["request_id"] == request_id]
+        assert foreign == [], (gateway, foreign)
+        assert all(e["tenant"] == "team-a" for e in live_feed(stack, gateway, TEAM_A_ADMIN)), gateway
 
 
 def test_the_upgrade_backfills_data_written_without_tenant_fields(stack: TenantStack) -> None:

@@ -15,7 +15,12 @@ Replies depend on the system prompt the agent sends:
   prompt reach the workers.
 - Worker: plain text. A ``[[delay=N]]`` marker in the instruction makes the
   reply wait N seconds, which keeps a Job in flight for the cancel and
-  takeover tests.
+  takeover tests. A ``[[long=N]]`` marker makes the reply N characters long,
+  ended by a ``<summary>`` block, so a Job that depends on it is handed the
+  summary (Console v2 Phase C, das-trace-debug Req 10.1). A reply to a rework
+  dispatch (one that carries the reviewer's feedback) says it was reworked.
+- Reviewer: a pass, except for the first result of a ``[research]`` Job whose
+  instruction carries ``[[rework-once]]``, which it sends back once.
 - Anything else (the Summarizer): plain text naming the request.
 
 Load tests: ``STUB_LATENCY_MS`` makes every chat answer take that long and ``STUB_FAILURE_RATE`` (0 to 1) turns that
@@ -42,8 +47,16 @@ MAX_LATENCY_MS = 600_000.0
 
 PLANNER_MARK = "You are the planner"
 WORKER_MARK = "You are a worker agent"
+REVIEWER_MARK = "You review one result"
 DELAY_RE = re.compile(r"\[\[delay=(\d+(?:\.\d+)?)\]\]")
 MAX_DELAY = 120.0
+LONG_RE = re.compile(r"\[\[long=(\d+)\]\]")
+MAX_LONG = 200_000
+REWORK_ONCE = "[[rework-once]]"
+#: The start of the part of a Worker prompt that carries the reviewer's feedback (das.worker.executor).
+FEEDBACK_MARK = "A reviewer sent your previous result for this job back"
+REWORKED = "(reworked after review)"
+STUB_FEEDBACK = "stub reviewer: say that the result was checked again"
 
 
 class Chaos:
@@ -108,6 +121,32 @@ def build_plan(planning_prompt: str) -> dict:
     return {"jobs": jobs}
 
 
+def review_reply(prompt: str) -> str:
+    """A verdict for the reviewer's one user message (das.manager.reviewer.build_review_prompt)."""
+    _, _, rest = prompt.partition("Instruction:\n")
+    instruction, _, _ = rest.partition("\n\nChecks:")
+    _, _, result = prompt.rpartition("Result:\n<<<\n")
+    if instruction.startswith("[research]") and REWORK_ONCE in instruction and REWORKED not in result:
+        return json.dumps({"verdict": "rework", "feedback": STUB_FEEDBACK})
+    return json.dumps({"verdict": "pass", "feedback": ""})
+
+
+def worker_reply(prompt: str) -> str:
+    m = DELAY_RE.search(prompt)
+    if m:
+        time.sleep(min(float(m.group(1)), MAX_DELAY))
+    first_line = prompt.splitlines()[1] if len(prompt.splitlines()) > 1 else prompt
+    text = f"fake-llm worker output for: {first_line[:200]}"
+    if FEEDBACK_MARK in prompt:
+        text += f" {REWORKED}"
+    long = LONG_RE.search(prompt)
+    if long:
+        size = min(int(long.group(1)), MAX_LONG)
+        text = (text + "\n" + "lorem ipsum " * (size // 12 + 1))[:size]
+        text += "\n<summary>A long stub result, shortened for the Jobs that depend on it.</summary>"
+    return text
+
+
 def reply_for(messages: list[dict]) -> str:
     system = next((m.get("content", "") for m in messages if m.get("role") == "system"), "")
     users = [m.get("content", "") for m in messages if m.get("role") == "user"]
@@ -116,11 +155,9 @@ def reply_for(messages: list[dict]) -> str:
         return json.dumps(build_plan(users[0] if users else ""))
     last = users[-1] if users else ""
     if system.startswith(WORKER_MARK):
-        m = DELAY_RE.search(last)
-        if m:
-            time.sleep(min(float(m.group(1)), MAX_DELAY))
-        first_line = last.splitlines()[1] if len(last.splitlines()) > 1 else last
-        return f"fake-llm worker output for: {first_line[:200]}"
+        return worker_reply(last)
+    if system.startswith(REVIEWER_MARK):
+        return review_reply(last)
     return "fake-llm final answer combining the job results."
 
 

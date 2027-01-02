@@ -33,7 +33,11 @@ SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 CHECK_CMD = re.compile(r"^uv run (ruff|mypy|lint-imports|pytest)\b")
 FENCE = re.compile(r"^```[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
-EXPECTED_TIMEOUTS = {"fast": 15, "client": 10, "console": 15, "integration": 30, "e2e": 30, "k8s": 30}
+EXPECTED_TIMEOUTS = {
+    "fast": 15, "client": 10, "console": 15, "integration": 30, "e2e": 30, "k8s": 30, "loadtest": 60,
+}
+#: Load_Job (das-trace-debug Req 10.4): only a manual run that names a base commit starts it.
+LOADTEST_IF = "github.event_name == 'workflow_dispatch' && inputs.loadtest_base != ''"
 # Jobs that run no Python: no uv, so the "every job sets up uv" rule does not apply (console/, checked in
 # tests/unit/test_console_static.py).
 NODE_JOBS = frozenset({"console"})
@@ -197,13 +201,14 @@ def check_jobs_and_triggers(text: str) -> list[str]:
     fast = jobs.get("fast") or {}
     if "needs" in fast or "if" in fast:
         problems.append("job fast must have no `needs`/`if` (it runs on every trigger)")
-    for job_id in ("integration", "e2e", "k8s"):
+    for job_id, condition in (("integration", MAIN_OR_MANUAL), ("e2e", MAIN_OR_MANUAL), ("k8s", MAIN_OR_MANUAL),
+                              ("loadtest", LOADTEST_IF)):
         job = jobs.get(job_id) or {}
         needs = job.get("needs")
         if needs not in ("fast", ["fast"]):
             problems.append(f"job {job_id}: needs is {needs!r}, expected 'fast' only")
-        if _norm_expr(job.get("if", "")) != MAIN_OR_MANUAL:
-            problems.append(f"job {job_id}: if is {job.get('if')!r}, expected {MAIN_OR_MANUAL!r}")
+        if _norm_expr(job.get("if", "")) != condition:
+            problems.append(f"job {job_id}: if is {job.get('if')!r}, expected {condition!r}")
 
     concurrency = data.get("concurrency") or {}
     if concurrency.get("cancel-in-progress") is not True:
@@ -534,7 +539,7 @@ def test_readme_ci_section_names_every_job(readme_text: str) -> None:
     """Requirement 11.6: the job names are what branch protection refers to."""
     section = re.search(r"^## Continuous integration\n(.*?)(?=^#{1,2} |\Z)", readme_text, re.MULTILINE | re.DOTALL)
     assert section, "README.md has no `## Continuous integration` section"
-    for job in ("Fast_Job", "Client_Job", "Console_Job", "Integration_Job", "E2E_Job", KIND_JOB_NAME):
+    for job in ("Fast_Job", "Client_Job", "Console_Job", "Integration_Job", "E2E_Job", KIND_JOB_NAME, "Load_Job"):
         assert job in section.group(1), f"the README CI section does not name {job}"
     assert "`k8s`" in section.group(1) and "DAS_K8S_E2E" in section.group(1)
 

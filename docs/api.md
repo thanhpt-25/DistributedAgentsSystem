@@ -42,6 +42,15 @@ The query response contains:
 - `error` when the Request failed
 - `budget`: `null`, or for a Request with a [budget](#budgets) `{limits, used, exceeded}`: `limits` holds the limits that are set (`max_total_tokens`, `max_cost` as canonical decimal text, so `"0.50"` reads back as `"0.5"`), `used` holds `total_tokens` and `cost` (`null` when the cost cannot be priced), and `exceeded` is `true` once a limit was reached or cannot be enforced
 - `webhook`: `null` until the Request has a [webhook](#webhooks) delivery, then `{state, attempts, last_status}`
+- `trace_id` and `trace_sampled`: the Request's trace (`null` and `false` without a stored trace context), and `trace_url`, the link to it, which only an Operator gets, for a sampled trace, when the Gateway sets `gateway.trace_url` (see [Trace links](operations.md#observability-stack-prometheus-grafana-jaeger))
+
+With `?detail=true`, each entry of `jobs` also holds what the Job was asked and answered, and (Console v2 Phase C) how it was reviewed, briefed, handed its dependencies and which LLM calls it made. Each is `null` or empty where nothing was stored, for example for a Request written before Phase C:
+
+- `instruction`, `capabilities`, `depends_on`, `attempt`, `worker_id`, `reason`, and `result` (the Job_Result of the current attempt)
+- `reviews`: the reviewer's verdict on each attempt, oldest first: `attempt`, `verdict` (`pass`, `rework`, `fail` or `error`), its `effect` (`succeeded`, `rework` or `failed`), `feedback` and `at`; an Operator also sees the review's `model`
+- `brief`: the brief of the current attempt: `role`, `now`, `goal` (the first 2,000 characters), `goal_chars`, `goal_cut`, `request_text_sent`, `done_when`, `requirements`, `review_feedback` (on a rework) and `retry_after_truncation`
+- `handoff`: how the current attempt was handed its dependency results: `deps` (per dependency `job_id`, `bytes`, `shown` as `full`, `summary` or `head`, `shown_bytes` and `reads` of `read_result`) and `request_reads`
+- `llm_calls`: the current attempt's LLM calls, the Worker's first (`kind` `completion`, `tool_round` or `correction`, `model`, `fallback`, `duration_ms`, `input_tokens`, `output_tokens`, `retries`, `outcome`, `tool_calls`, `cost`), then the Manager's `review` and `answer` calls (tokens and cost only); `llm_totals` adds them up (`cost` is `null` unless every call has a price), and `llm_calls_dropped` counts the calls a Worker did not send because there were more than 32
 
 Errors are flat JSON objects:
 

@@ -192,11 +192,19 @@ def job_names() -> list[str]:
     return names
 
 
+#: Jobs that are not a required status check: Load_Job runs only when asked for (das-trace-debug Req 10.4).
+OPTIONAL_JOBS = ("Load_Job",)
+
+
 def test_the_kubernetes_section_names_every_job_of_the_workflow_for_branch_protection() -> None:
     text = section("Kubernetes (Helm chart)")
-    assert len(job_names()) == 9 and "Kind_Job" in job_names() and "Console_Job" in job_names()
-    for name in job_names():
+    required = [name for name in job_names() if name not in OPTIONAL_JOBS]
+    assert len(required) == 9 and "Kind_Job" in required and "Console_Job" in required
+    assert set(OPTIONAL_JOBS) <= set(job_names())
+    for name in required:
         assert f"`{name}`" in text, f"the Kubernetes section does not name the status check `{name}`"
+    for name in OPTIONAL_JOBS:
+        assert f"`{name}` runs only" in text, f"the Kubernetes section does not say `{name}` is not required"
     assert "deploy/helm/das/README.md" in text and (ROOT / "deploy" / "helm" / "das" / "README.md").is_file()
     assert "helm install das deploy/helm/das" in text
 
