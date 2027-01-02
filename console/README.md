@@ -107,7 +107,7 @@ outage during a reload, the colour mode, the Quality page and the Compare view.
 
 ## Performance
 
-- **A large Request:** `e2e/big-request.mjs` builds a Request of 50 Jobs with a replan and retries; the mock gateway
+- **A large Request:** `src/test/big-request.mjs` builds a Request of 50 Jobs with a replan and retries; the mock gateway
   serves it as `r-big` and the component tests use it too. `e2e/perf.spec.ts` loads its Flow tab three times and fails
   when the median time from navigation to the last Job drawn is 1 s or more.
 - **Live feed:** the table draws only the rows in view (`@tanstack/react-virtual`, rows of fixed height, 10 more above

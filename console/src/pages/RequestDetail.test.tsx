@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { OPERATOR, json, renderPage, sse, stubGateway } from '../test/gateway'
-import { bigRequest } from '../../e2e/big-request.mjs'
+import { bigRequest } from '../test/big-request.mjs'
 import RequestDetail from './RequestDetail'
 
 const view = (over: Record<string, unknown> = {}) => ({

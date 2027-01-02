@@ -143,3 +143,17 @@ def test_no_top_level_function_exceeds_the_size_limit() -> None:
                     too_long.append(f"{src.relative_to(CONSOLE)}:{start} is {number - start} lines")
                 start = None
     assert not too_long, too_long
+
+
+def test_the_source_imports_nothing_from_outside_src() -> None:
+    """The console image builds from src/ alone (deploy/docker/console.Dockerfile copies nothing else), and its build
+    type-checks the tests too: an import that climbs out of src/ breaks the image, as the 50-Job fixture once did."""
+    outside = []
+    for src in sorted((CONSOLE / "src").rglob("*")):
+        if src.suffix not in {".ts", ".tsx", ".mts", ".mjs"}:
+            continue
+        for spec in re.findall(r"""from\s+['"](\.[^'"]+)['"]""", src.read_text()):
+            target = (src.parent / spec).resolve()
+            if not target.is_relative_to((CONSOLE / "src").resolve()):
+                outside.append(f"{src.relative_to(CONSOLE)} imports {spec}")
+    assert not outside, outside

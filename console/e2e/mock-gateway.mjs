@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bigRequest } from './big-request.mjs'
+import { bigRequest } from '../src/test/big-request.mjs' // in src/ so the console image's build (which copies src/ only) finds it
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url))
 const PORT = Number(process.env.PORT ?? 4173)

@@ -1,3 +1,3 @@
-import type { RequestView } from '../src/api/types'
+import type { RequestView } from '../api/types'
 
 export function bigRequest(id?: string, start?: number): RequestView
