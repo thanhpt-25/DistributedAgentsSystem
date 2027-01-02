@@ -46,7 +46,7 @@ $body-color: #26211b;
   .text-success { color: #6fcf97 !important; }
 
   // Outline and ghost buttons draw their text in the accent itself: on the dark surfaces they take the lighter shades.
-  .btn-outline-secondary { --cui-btn-color: #cfc8ba; --cui-btn-border-color: #8c8577; }
+  .btn-outline-secondary, .btn-ghost-secondary { --cui-btn-color: #cfc8ba; --cui-btn-border-color: #8c8577; }
   .btn-outline-danger, .btn-ghost-danger { --cui-btn-color: #f0857a; --cui-btn-border-color: #c65a4d; }
   .btn-outline-primary, .btn-ghost-primary { --cui-btn-color: #f08a66; --cui-btn-border-color: #c26443; }
   .feed b { color: #f08a66; }
@@ -200,8 +200,10 @@ html { scroll-padding-top: 5rem; }
     &.tone-success { fill: var(--cui-success); } &.tone-warning { fill: var(--cui-warning-text-emphasis); }
     &.tone-danger { fill: var(--cui-danger); } }
 
+  .flow-hit { outline: none; }
+  .flow-words { pointer-events: none; }
   &:hover rect { stroke-width: 2.5; }
-  &:focus-visible rect { stroke-width: 3; stroke: var(--cui-primary); }
+  &:focus-within rect { stroke-width: 3; stroke: var(--cui-primary); }
   &.selected rect { stroke-width: 3; fill: var(--das-sunken); }
   &.replaced { opacity: 0.55; rect { stroke-dasharray: 4 3; } }
   &.flow-final { cursor: default; rect { stroke: var(--cui-primary); stroke-dasharray: 2 2; } }

@@ -41,24 +41,28 @@ const nodeY = (row: number) => PAD + row * (NODE_H + ROW_GAP)
 function DagNode({ n, selected, onSelect, x, y }: { n: FlowNode; selected: boolean; onSelect: (id: string) => void; x: number; y: number }) {
   const review = reviewBadge(n.job)  // das-trace-debug Req 9.1: an icon and a word, not colour alone
   const label = `Job ${n.id}, ${n.state}${n.capabilities.length ? `, ${n.capabilities.join(' ')}` : ''}${n.workerId ? `, worker ${n.workerId}` : ''}${review ? `, review ${review.text}` : ''}`
+  // The button is the box alone, and the drawn words sit beside it: its name is the label, and axe checks that a
+  // control's visible words are part of its name (das-quality Req 8), which words laid out on a card are not.
   return (
-    <g
-      className={`flow-node ${stateClass(n.state)}${selected ? ' selected' : ''}${n.current ? '' : ' replaced'}`}
-      transform={`translate(${x},${y})`}
-      role="button"
-      tabIndex={0}
-      aria-label={label}
-      aria-pressed={selected}
-      onClick={() => onSelect(n.id)}
-      onKeyDown={activate(() => onSelect(n.id))}
-    >
-      <rect width={NODE_W} height={NODE_H} rx={8} />
-      {/* The label names the node; the drawn words repeat it, so they stay out of the accessible text. */}
-      <text aria-hidden="true" x={10} y={20} className="flow-id">{n.id}</text>
-      <text aria-hidden="true" x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
-      <text aria-hidden="true" x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
-      <text aria-hidden="true" x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
-      {review && <text aria-hidden="true" x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
+    <g className={`flow-node ${stateClass(n.state)}${selected ? ' selected' : ''}${n.current ? '' : ' replaced'}`} transform={`translate(${x},${y})`}>
+      <g
+        className="flow-hit"
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        aria-pressed={selected}
+        onClick={() => onSelect(n.id)}
+        onKeyDown={activate(() => onSelect(n.id))}
+      >
+        <rect width={NODE_W} height={NODE_H} rx={8} />
+      </g>
+      <g className="flow-words" aria-hidden="true">
+        <text x={10} y={20} className="flow-id">{n.id}</text>
+        <text x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
+        <text x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
+        <text x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
+        {review && <text x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
+      </g>
     </g>
   )
 }
