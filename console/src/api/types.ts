@@ -76,6 +76,58 @@ export interface JobOutput {
   duration_ms: number
 }
 
+/** One verdict of the reviewer on an attempt (das-trace-debug Req 2.4); `model` only for an Operator. */
+export interface ReviewView {
+  attempt: number
+  verdict: 'pass' | 'rework' | 'fail' | 'error'
+  effect: 'succeeded' | 'rework' | 'failed'
+  feedback: string
+  model?: string | null
+  at: string | null
+}
+
+/** What the current attempt was sent (das-trace-debug Req 4.2). */
+export interface BriefView {
+  role: string
+  now: string
+  goal: string
+  goal_chars: number
+  goal_cut: boolean
+  request_text_sent: boolean
+  done_when: string[] | null
+  requirements: string[] | null
+  review_feedback: string | null
+  retry_after_truncation: boolean
+}
+
+/** How the current attempt was handed its dependency results (das-trace-debug Req 5.4). */
+export interface HandoffView {
+  deps: { job_id: string; bytes: number; shown: 'full' | 'summary' | 'head'; shown_bytes: number; reads: number }[]
+  request_reads: number
+}
+
+/** One LLM call of the current attempt (das-trace-debug Req 6.4); a Manager call has tokens only. */
+export interface LLMCallView {
+  kind: 'completion' | 'tool_round' | 'correction' | 'review' | 'answer'
+  model: string | null
+  fallback: boolean | null
+  duration_ms: number | null
+  input_tokens: number
+  output_tokens: number
+  retries: number | null
+  outcome: string | null
+  tool_calls: number | null
+  cost: string | null
+}
+
+export interface LLMTotals {
+  calls: number
+  input_tokens: number
+  output_tokens: number
+  duration_ms: number
+  cost: string | null
+}
+
 export interface JobView {
   job_id: string
   state: JobState
@@ -86,6 +138,13 @@ export interface JobView {
   worker_id: string | null
   reason: string | null
   result: JobOutput | null
+  /** Console v2 Phase C: absent from a Gateway older than the step that added it. */
+  reviews?: ReviewView[]
+  brief?: BriefView | null
+  handoff?: HandoffView | null
+  llm_calls?: LLMCallView[]
+  llm_totals?: LLMTotals
+  llm_calls_dropped?: number
 }
 
 export interface RequestView {

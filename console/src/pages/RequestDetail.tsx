@@ -5,11 +5,13 @@ import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'reac
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCancelRequest, useEventFeed, useRequest } from '../api/hooks'
 import type { Budget, RequestView, Transition } from '../api/types'
+import { useAuth } from '../auth/AuthContext'
+import { logCommands } from '../lib/debug'
 import { rootCause } from '../lib/flow'
 import { duration, num, shortId } from '../lib/format'
 import DataTable from '../ui/DataTable'
 import JobResultsCard from './JobResults'
-import { CenteredSpinner, CopyId, ErrorAlert, KeyValue, PageHeader, RelTime, Section, StatusBadge } from '../ui/parts'
+import { CenteredSpinner, CopyButton, CopyId, ErrorAlert, KeyValue, PageHeader, RelTime, Section, StatusBadge } from '../ui/parts'
 import { useConfirm } from '../ui/Providers'
 
 const Communication = lazy(() => import('./request/Communication'))
@@ -333,6 +335,24 @@ export default function RequestDetail() {
   )
 }
 
+/** Commands that show this Request's log lines, for an Operator (das-trace-debug Req 9.6): in place of a Logs tab,
+ * since DAS keeps no log store (decision Q4). */
+function LogCommandsCard({ requestId }: { requestId: string }) {
+  const { caps } = useAuth()
+  if (!caps.operator) return null
+  return (
+    <Section title="Logs">
+      <p className="small text-body-secondary mb-2">Every log line of every agent carries the Request's id. Run one of these where DAS runs.</p>
+      {logCommands(requestId).map((c) => (
+        <div key={c.label} className="mb-2">
+          <div className="d-flex align-items-center"><div className="eyebrow me-auto">{c.label}</div><CopyButton text={c.command} label={`Copy ${c.label} command`} /></div>
+          <pre className="block mb-0">{c.command}</pre>
+        </div>
+      ))}
+    </Section>
+  )
+}
+
 function SummaryTab({ view, done, feed }: { view: RequestView; done: boolean; feed: ReturnType<typeof useEventFeed> }) {
   return (
     <>
@@ -353,6 +373,7 @@ function SummaryTab({ view, done, feed }: { view: RequestView; done: boolean; fe
             </Section>
           )}
           <LiveEventsCard feed={feed} />
+          <LogCommandsCard requestId={view.request_id} />
         </CCol>
       </CRow>
     </>

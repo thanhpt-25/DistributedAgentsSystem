@@ -54,6 +54,21 @@ test('shows how the agents worked together: plan graph, timeline and inspector',
   await expect(timeline.getByText('completed')).toBeVisible()
 })
 
+test('shows what a reviewed Job was told, handed and spent, and the log commands', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.goto('/#/requests/r-done?tab=flow')
+  const graph = page.getByRole('group', { name: 'Plan graph' })
+  await expect(graph.getByText('review ✓ pass · 1 rework')).toBeVisible()
+  await expect(graph.getByText('summary ✂ 18 KB · 3 reads')).toBeVisible()
+  await graph.getByRole('button', { name: /Job j2/ }).click()
+  await expect(page.getByText('Brief (attempt 2)')).toBeVisible()
+  await expect(page.getByText('Cite a source for each claim.').first()).toBeVisible()
+  await expect(page.getByText('Total, 3 calls')).toBeVisible()
+  await page.getByRole('tab', { name: 'Summary' }).click()
+  await expect(page.getByRole('button', { name: 'Copy Kubernetes (Helm) command' })).toBeVisible()
+  await expect(page.getByText(/kubectl logs .*grep -F r-done/)).toBeVisible()
+})
+
 test('reads the messages of a running request and keeps the tab across a reload', async ({ page }) => {
   await signIn(page, OPERATOR)
   await page.goto('/#/requests/r-run?tab=messages')

@@ -166,6 +166,9 @@ pre.block {
   .flow-id { font-size: 12px; font-weight: 600; fill: var(--cui-body-color); }
   .flow-state { font-size: 11px; fill: var(--st, var(--cui-secondary-color)); }
   .flow-meta { font-size: 10.5px; fill: var(--cui-secondary-color); }
+  .flow-review { font-size: 10.5px; font-weight: 600; fill: var(--cui-secondary-color);
+    &.tone-success { fill: var(--cui-success); } &.tone-warning { fill: var(--cui-warning-text-emphasis); }
+    &.tone-danger { fill: var(--cui-danger); } }
 
   &:hover rect, &:focus-visible rect { stroke-width: 2.5; }
   &.selected rect { stroke-width: 3; fill: var(--das-sunken); }
@@ -173,6 +176,7 @@ pre.block {
   &.flow-final { cursor: default; rect { stroke: var(--cui-primary); stroke-dasharray: 2 2; } }
 }
 
+.flow-edge-label { font-size: 10px; fill: var(--cui-secondary-color); paint-order: stroke; stroke: var(--cui-body-bg); stroke-width: 3px; }
 .flow-edge { fill: none; stroke: var(--cui-secondary-color); stroke-width: 1.3; opacity: 0.6; &.hot { stroke: var(--cui-primary); stroke-width: 2.2; opacity: 1; } }
 .flow-arrowhead { fill: var(--cui-secondary-color); }
 
