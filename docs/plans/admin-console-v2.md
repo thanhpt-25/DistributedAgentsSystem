@@ -525,7 +525,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái C3 (branch `feat/phase-c3-brief-handoff`): driver ghi `BriefRecord` của mỗi dispatch cùng lần ghi
   Dispatched (`das:req:{rid}:briefs`, HSETNX); Worker có `worker.report_debug` (hot, mặc định bật) gửi Handoff_Report
   trong Job_Result, Manager tách ra lưu `das:req:{rid}:debug` chỉ khi kết quả được lưu; `brief`, `handoff` trong job
-  detail.
+  detail. Đã merge (#28).
+- Trạng thái C4 (branch `feat/phase-c4-llm-calls`): LLMProvider ghi mỗi LLM call (kind, model, fallback, thời gian,
+  token, retry, outcome, số tool call) vào log của attempt; Worker gửi tối đa 32 call kèm Job_Result, Manager lưu cùng
+  Handoff_Report và từ chối bản ghi quá 32 call hoặc 8 KB; `llm_calls`, `llm_totals` (cost theo Price_Table) và
+  `llm_calls_dropped` trong job detail, cùng call review/answer của Manager.
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 

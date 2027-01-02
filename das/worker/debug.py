@@ -12,7 +12,8 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from das.models.debug import HANDOFF_DEPS_LIMIT, HandoffDep, HandoffReport, ShownAs
+from das.llm.calls import LLMCallNote, noting_calls
+from das.models.debug import HANDOFF_DEPS_LIMIT, LLM_CALLS_LIMIT, HandoffDep, HandoffReport, LLMCallSummary, ShownAs
 from das.models.results import JobDispatchPayload
 from das.worker.handoff import dependency_shown
 
@@ -31,6 +32,34 @@ class JobDebugRecorder:
         self._deps: list[tuple[str, int, ShownAs, int]] = []
         self._reads: Counter[str] = Counter()
         self._request_reads = 0
+        self._provider: str | None = None
+        self._calls: list[LLMCallSummary] = []
+        self._dropped = 0
+
+    def note_llm_call(self, provider: str, note: LLMCallNote) -> None:
+        """One finished LLM call (Req 6.1), in order; past :data:`LLM_CALLS_LIMIT` it is only counted (Req 6.2)."""
+        self._provider = self._provider or provider
+        if len(self._calls) >= LLM_CALLS_LIMIT:
+            self._dropped += 1
+            return
+        self._calls.append(LLMCallSummary(
+            kind=note.kind, model=note.model[:128] or "unknown", fallback=note.fallback, duration_ms=note.duration_ms,
+            input_tokens=note.input_tokens, output_tokens=note.output_tokens, retries=note.retries,
+            outcome=note.outcome,  # the provider's LLMOutcome label
+            tool_calls=note.tool_calls,
+        ))
+
+    @property
+    def provider(self) -> str | None:
+        return self._provider
+
+    def llm_calls(self) -> list[LLMCallSummary] | None:
+        """The LLM_Call_Summaries of the attempt, ``None`` when it made no call."""
+        return list(self._calls) if self._calls or self._dropped else None
+
+    @property
+    def llm_calls_dropped(self) -> int:
+        return self._dropped
 
     def note_prompt(self, job: JobDispatchPayload, handoff_bytes: int | None) -> None:
         """Note how the prompt built from ``job`` with ``handoff_bytes`` shows each dependency result."""
@@ -71,7 +100,8 @@ def recording(recorder: JobDebugRecorder | None) -> Iterator[JobDebugRecorder | 
     """Hold ``recorder`` for the attempt run inside the block; tasks it starts inherit it."""
     token = _current.set(recorder)
     try:
-        yield recorder
+        with noting_calls(recorder):  # das-trace-debug Req 6.1: the provider notes its calls here
+            yield recorder
     finally:
         _current.reset(token)
 

@@ -19,8 +19,12 @@ from das.models.plan import JOB_ID_PATTERN
 BRIEF_ROLE_LIMIT = 64
 #: Bytes of a Brief_Record at most (Req 4.1).
 BRIEF_RECORD_LIMIT = 512
-#: Dependencies a Handoff_Report lists at most: a plan holds at most 100 Jobs (``limits.max_jobs``).
+#: Dependencies a Worker lists at most in a Handoff_Report: a plan holds at most 100 Jobs (``limits.max_jobs``).
 HANDOFF_DEPS_LIMIT = 100
+#: LLM_Call_Summaries a Worker sends at most per attempt (Req 6.2); it counts the rest in ``llm_calls_dropped``.
+LLM_CALLS_LIMIT = 32
+#: Bytes of a Job_Debug_Record at most (Req 6.2, 8.5): a Manager stores none that is larger.
+JOB_DEBUG_RECORD_LIMIT = 8_192
 
 #: How ``render_dependency`` showed a dependency result (Phase 8 Req 11.4).
 ShownAs = Literal["full", "summary", "head"]
@@ -54,36 +58,78 @@ class HandoffDep(DasModel):
 
 
 class HandoffReport(DasModel):
-    """The Worker's Handoff_Report of one attempt (Req 5.1): every dependency, and the calls of ``read_request``."""
+    """The Worker's Handoff_Report of one attempt (Req 5.1): every dependency, and the calls of ``read_request``.
 
-    deps: list[HandoffDep] = Field(default_factory=list, max_length=HANDOFF_DEPS_LIMIT)
+    No length limit here, so a Job_Result is never lost over its report: the Manager checks the size of the record it
+    stores (Req 8.5)."""
+
+    deps: list[HandoffDep] = Field(default_factory=list)
     request_reads: int = Field(default=0, ge=0)
+
+
+#: What a Job's LLM call was for (Req 6.1).
+LLMCallKindName = Literal["completion", "tool_round", "correction"]
+
+
+class LLMCallSummary(DasModel):
+    """One LLM call of an attempt, as the Worker saw it (Req 6.1): never a prompt, a reply, a tool argument, a tool
+    result or an error message (Req 6.6). ``outcome`` is the label of Phase 2 Req 4.1."""
+
+    kind: LLMCallKindName
+    model: str = Field(min_length=1, max_length=128)
+    fallback: bool = False
+    duration_ms: int = Field(ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    retries: int = Field(default=0, ge=0)
+    outcome: Literal["success", "rate_limited", "transient_error", "timeout", "non_transient_error"]
+    tool_calls: int = Field(default=0, ge=0)
 
 
 class JobDebugRecord(DasModel):
     """What the Manager stores from a Job_Result, in ``das:req:{rid}:debug`` under ``{job_id}:{attempt}`` (Req 5.2).
 
-    C4 adds the LLM_Call_Summaries; every unset field is left out of the bytes."""
+    Every unset field is left out of the bytes."""
 
     job_id: str = Field(pattern=JOB_ID_PATTERN)
     attempt: int = Field(ge=1)
     handoff: HandoffReport | None = None
+    #: Req 6.1: the Worker's provider, once, and its calls in order.
+    provider: str | None = Field(default=None, max_length=64)
+    llm_calls: list[LLMCallSummary] | None = None
+    llm_calls_dropped: int = Field(default=0, ge=0)
 
     @model_serializer(mode="wrap")
     def _omit_absent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
-        if data.get("handoff") is None:
-            data.pop("handoff", None)
+        for name in ("handoff", "provider", "llm_calls"):
+            if data.get(name) is None:
+                data.pop(name, None)
+        if not data.get("llm_calls_dropped"):
+            data.pop("llm_calls_dropped", None)
         return data
+
+    def refusal(self) -> str | None:
+        """Why a Manager must not store this record (Req 6.2, 8.5), or ``None``; never its content."""
+        if self.llm_calls is not None and len(self.llm_calls) > LLM_CALLS_LIMIT:
+            return f"{len(self.llm_calls)} llm calls, over {LLM_CALLS_LIMIT}"
+        size = len(self.model_dump_json().encode())
+        if size > JOB_DEBUG_RECORD_LIMIT:
+            return f"{size} bytes, over {JOB_DEBUG_RECORD_LIMIT}"
+        return None
 
 
 __all__ = [
     "BRIEF_RECORD_LIMIT",
     "BRIEF_ROLE_LIMIT",
     "HANDOFF_DEPS_LIMIT",
+    "JOB_DEBUG_RECORD_LIMIT",
+    "LLM_CALLS_LIMIT",
     "BriefRecord",
     "HandoffDep",
     "HandoffReport",
     "JobDebugRecord",
+    "LLMCallKindName",
+    "LLMCallSummary",
     "ShownAs",
 ]
