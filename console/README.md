@@ -94,8 +94,9 @@ npm run typecheck       # tsc, strict
 npm test                # Vitest: the pure logic, and every page in jsdom against a stubbed Gateway
 npm run test:coverage   # the same, with a coverage floor (statements and lines 85%, functions 80%, branches 70%)
 npm run build           # typecheck + production bundle in dist/
+npm run check:bundle    # after build: the Overview's initial JavaScript, gzipped, within 5 % of bundle-budget.json
 npm run e2e:install     # once: the Chromium that Playwright drives
-npm run e2e             # 22 browser flows and the axe checks (e2e/a11y.spec.ts) against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
+npm run e2e             # 22 browser flows, the axe checks (e2e/a11y.spec.ts) and the 50-Job timing (e2e/perf.spec.ts) against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
 uv run pytest tests/unit/test_console_static.py   # API paths exist in ROUTE_SCOPES, pins, Dockerfile, nginx
 ```
 
@@ -103,6 +104,17 @@ The component tests (`src/**/*.test.tsx`) render a page inside the app's real pr
 routes (`src/test/gateway.tsx`); an unlisted call answers 404. The browser tests (`e2e/`) cover the critical flows end to end:
 sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, the Audit log, a configuration change, issuing and revoking a key, a read-only key, a Gateway
 outage during a reload, the colour mode, the Quality page and the Compare view.
+
+## Performance
+
+- **A large Request:** `src/test/big-request.mjs` builds a Request of 50 Jobs with a replan and retries; the mock gateway
+  serves it as `r-big` and the component tests use it too. `e2e/perf.spec.ts` loads its Flow tab three times and fails
+  when the median time from navigation to the last Job drawn is 1 s or more.
+- **Live feed:** the table draws only the rows in view (`@tanstack/react-virtual`, rows of fixed height, 10 more above
+  and below); with 2,000 events kept the page holds a few dozen rows. Events still arrive in batches every 250 ms.
+- **Bundle budget:** `bundle-budget.json` holds the gzip size of the Overview's initial JavaScript (the entry chunk and
+  what it imports statically, from `dist/.vite/manifest.json`). CI fails past 5 % over it. To accept a larger bundle,
+  run `node scripts/check-bundle.mjs --write` after `npm run build` and commit the new file for review.
 
 ## Accessibility
 

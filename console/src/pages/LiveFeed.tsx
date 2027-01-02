@@ -8,7 +8,7 @@ import { useLiveFeed } from '../api/hooks'
 import type { LiveEvent } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { LIVE_MAX, matchesLive, seen, streamTone, type LiveFilter } from '../lib/live'
-import LiveTable from '../ui/LiveTable'
+import { VirtualLiveTable } from '../ui/LiveTable'
 import { Field, FilterCard, PageHeader, Section, StatusBadge } from '../ui/parts'
 
 /** Rows drawn at once; the rest stay in the buffer and in the counts. */
@@ -72,7 +72,7 @@ export default function LiveFeed() {
       <PageHeader title="Live feed" actions={actions} />
       <LiveFilters filter={filter} events={events} onChange={setFilter} />
       <Section title={`Events of ${scope}: ${matching.length} shown of ${events.length} kept (last ${LIVE_MAX})`} flush>
-        <LiveTable rows={matching.slice(0, SHOWN)} showTenant={caps.operator && !tenant} />
+        <VirtualLiveTable rows={matching.slice(0, SHOWN)} showTenant={caps.operator && !tenant} />
       </Section>
     </>
   )

@@ -9,6 +9,6 @@ export default tseslint.config(
   tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   { files: ["src/**/*.{ts,tsx}"], languageOptions: { globals: globals.browser } },
-  // Config, the mock Gateway and the Playwright specs run under Node.
-  { files: ["*.{js,ts}", "e2e/**/*.{mjs,ts}"], languageOptions: { globals: globals.node } },
+  // Config, the mock Gateway, the Playwright specs and scripts/ run under Node.
+  { files: ["*.{js,ts}", "e2e/**/*.{mjs,ts}", "scripts/**/*.mjs"], languageOptions: { globals: globals.node } },
 );

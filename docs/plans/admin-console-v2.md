@@ -666,6 +666,10 @@ của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
   trên các trang chính và trang Compare ở cả hai chế độ màu. Màu nhấn đậm hơn để chữ trắng và chữ màu đạt 4.5:1; huy
   hiệu trạng thái có ký hiệu; mọi biểu đồ có bảng số; vùng bấm 24 px; vòng focus rõ và không bị header che; Timeline
   dùng phím mũi tên. Phần kiểm tra bằng tay ghi trong `console/README.md`.
+- Trạng thái F6 (branch `feat/phase-f6-perf`): fixture Request 50 Job (có replan và retry) dùng chung cho mock gateway
+  và test component; `e2e/perf.spec.ts` đòi Flow vẽ xong dưới 1 s (trung vị 3 lần tải); Live feed cuộn ảo bằng
+  `@tanstack/react-virtual` 3.15.7 (2.000 sự kiện, vài chục hàng trong trang); `scripts/check-bundle.mjs` và
+  `bundle-budget.json` chặn JS ban đầu của Overview tăng quá 5 %, chạy trong Console_Job.
 
 Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
 tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →

@@ -176,6 +176,9 @@ jobs:
         run: npm run test:coverage
       - name: npm run build
         run: npm run build
+      # The Overview's initial JavaScript may not grow more than 5 % over console/bundle-budget.json (das-quality Req 9.4).
+      - name: npm run check:bundle
+        run: npm run check:bundle
       # The browser tests run against the production build, served by a mock Gateway (console/e2e/mock-gateway.mjs).
       - name: Install the browser
         run: npm run e2e:install
