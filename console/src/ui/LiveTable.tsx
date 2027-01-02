@@ -44,7 +44,7 @@ export function VirtualLiveTable({ rows, showTenant }: { rows: LiveEvent[]; show
   const before = items.length ? items[0].start : 0
   const after = items.length ? virtual.getTotalSize() - items[items.length - 1].end : 0
   return (
-    <div ref={scroller} className="live-scroll" style={{ maxHeight: VIEW_PX, overflowY: 'auto' }} tabIndex={0} role="region" aria-label="Events, newest first">
+    <div ref={scroller} className="live-scroll" style={{ maxHeight: VIEW_PX, overflowY: 'auto' }} tabIndex={0} role="region" aria-label="The feed, newest first">
       <table className="table align-middle mb-0">
         <thead className="sticky-top"><tr>{columns.map((c) => <th key={c.header} scope="col">{c.header}</th>)}</tr></thead>
         <tbody>

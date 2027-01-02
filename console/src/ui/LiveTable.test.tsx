@@ -20,7 +20,7 @@ describe('VirtualLiveTable', () => {
     expect(rows.length).toBeLessThanOrEqual(MAX_ROWS)
     expect(screen.getByText('req-0')).toBeInTheDocument()
     expect(screen.queryByText('req-1999')).toBeNull()
-    expect(screen.getByRole('region', { name: 'Events, newest first' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'The feed, newest first' })).toBeInTheDocument()
   })
 
   it('says so when there is no event', () => {
