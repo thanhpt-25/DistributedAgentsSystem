@@ -71,7 +71,8 @@ fields of the Job_Result, which a Worker sends only when its configuration says 
 4. THE Job detail (`?detail=true`) SHALL carry `reviews`: every Review_Record of the Job, by attempt, oldest first,
    without `model` for a caller that is not an Operator. A Job never reviewed has `[]`.
 5. Review_Records SHALL expire and be removed together with the Request (retention, purge, discard).
-6. THE metric `das_review_verdicts_total` SHALL not change.
+6. THE metric `das_review_verdicts_total` SHALL not change. (Superseded in Console v2 Phase F: `das-quality` Req 1
+   adds the label `capability`.)
 
 ### Requirement 3: The event `job.reviewed` (C2, CM-6)
 

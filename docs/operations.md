@@ -30,7 +30,7 @@ Every published port binds to `127.0.0.1` only:
 
 | Service | Address | Notes |
 |---|---|---|
-| Prometheus | http://127.0.0.1:9090 | Scrapes `/metrics` on the Ops_Port of the Gateway and of every Manager and Worker replica (found by DNS, so `--scale` needs no config change), every 15 s |
+| Prometheus | http://127.0.0.1:9090 | Scrapes `/metrics` on the Ops_Port of the Gateway and of every Manager and Worker replica (found by DNS, so `--scale` needs no config change), every 15 s, and keeps 35 days |
 | Grafana | http://127.0.0.1:3000 | Log in with `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`. The Prometheus data source and the `DAS Overview` dashboard are provisioned |
 | Jaeger (trace backend) | http://127.0.0.1:16686 | UI and query API. OTLP ports 4317/4318 are reachable only on the `das` Compose network |
 
@@ -128,8 +128,11 @@ curl -s "$GW/v1/admin/agents/AGENT_ID/jobs?limit=50" -H "X-API-Key: $ADMIN_KEY"
 curl -s $GW/v1/admin/capabilities -H "X-API-Key: $ADMIN_KEY"
 
 # Operator: a named Prometheus query (needs gateway.prometheus_url): queue_depth,
-# capability_jobs_per_minute, capability_p95_seconds, capability_error_ratio
+# capability_jobs_per_minute, capability_p95_seconds, capability_error_ratio, and per day
+# review_verdicts, review_rework_ratio, review_fail_ratio, job_truncations, llm_fallbacks, llm_retries.
+# With range=7d or 30d the answer has one point per day ({name, range, series: [{labels, values}]}).
 curl -s "$GW/v1/admin/metrics?name=capability_p95_seconds" -H "X-API-Key: $ADMIN_KEY"
+curl -s "$GW/v1/admin/metrics?name=review_rework_ratio&range=30d" -H "X-API-Key: $ADMIN_KEY"
 
 # Operator, fleet controls: how many Jobs a Worker runs at once (null: back to its configured limit),
 # a soft restart (202), and pausing a Capability
@@ -214,7 +217,7 @@ Admin errors:
 
 | Status | Body | Meaning |
 |---|---|---|
-| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name`; a Live feed or Audit log `tenant` from a key that is not an Operator, or a `backlog` outside 0-500; a bad Audit log filter, `limit` or `cursor` |
+| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name` or a `range` other than `7d` and `30d`; a Live feed or Audit log `tenant` from a key that is not an Operator, or a `backlog` outside 0-500; a bad Audit log filter, `limit` or `cursor` |
 | 400 | `invalid_request` (with `parameter`) | Drain body is not a JSON object, or `release_leases` is not a boolean |
 | 404 | `not_found` | Unknown dead letter or agent ID; pausing a Capability no Worker advertises |
 | 409 | replay rule code (with `current_state`) | Replay refused: `record_not_pending`, `not_replayable`, `request_gone`, `request_state`, `job_state`, `stale_attempt`, or `lease_held` |

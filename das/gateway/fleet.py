@@ -4,7 +4,8 @@
   than the default one, Phase 5 Req 2.6)
 - ``GET /v1/admin/agents/{agent_id}/jobs``   200 ``{agent_id, jobs, stats}`` (operator); ``?limit=`` 1-200
 - ``GET /v1/admin/capabilities``             200 ``{capabilities: [...]}`` (operator)
-- ``GET /v1/admin/metrics?name=``            200 ``{name, series}`` | 400 | 503 ``metrics_unavailable`` (operator)
+- ``GET /v1/admin/metrics?name=[&range=]``   200 ``{name, series}``, with ``range`` (``7d``/``30d``) ``{name, range,
+  series}`` of daily points (das-quality Req 2) | 400 | 503 ``metrics_unavailable`` (operator)
 
 The Job index of an agent (``das:agentjobs:{id}``) is written by ``apply_transition`` when a Job_Result is stored;
 the statistics here are computed from it, so they cover at most the newest 500 results of the agent. Prometheus is
@@ -25,6 +26,7 @@ from fastapi import APIRouter, Request, status
 from fastapi.responses import JSONResponse
 
 from das.models.agent import AgentRecord
+from das.clock import Clock, SystemClock
 from das.observability import get_logger
 from das.registry import AgentRegistry
 from das.state.store import StateStore
@@ -43,6 +45,10 @@ WINDOWS: Final = {"1h": 3_600_000, "24h": 86_400_000}
 #: Queue name prefix of a capability's Job queue (``das.jobs.<cap>``), as ``das_queue_depth`` labels it.
 QUEUE_PREFIX: Final = "das.jobs."
 PROMETHEUS_TIMEOUT: Final = 3.0
+#: The ``range`` values of ``GET /v1/admin/metrics``, in seconds; a range query has one point per day (das-quality
+#: Req 2.1, 2.3).
+RANGES: Final[Mapping[str, int]] = {"7d": 7 * 86_400, "30d": 30 * 86_400}
+RANGE_STEP: Final = 86_400
 
 #: The only Prometheus queries the console may run, by name (plan section 5.3: no free PromQL from the browser).
 NAMED_QUERIES: Final[Mapping[str, str]] = {
@@ -55,6 +61,19 @@ NAMED_QUERIES: Final[Mapping[str, str]] = {
         'sum by (capability) (rate(das_job_execution_seconds_count{status!="Succeeded"}[1h]))'
         " / sum by (capability) (rate(das_job_execution_seconds_count[1h]))"
     ),
+    # Console v2 Phase F, Reviewer stats (das-quality Req 2.4): each value counts the day before it.
+    "review_verdicts": "sum by (capability, verdict) (increase(das_review_verdicts_total[1d]))",
+    "review_rework_ratio": (
+        'sum by (capability) (increase(das_review_verdicts_total{verdict="rework"}[1d]))'
+        " / sum by (capability) (increase(das_review_verdicts_total[1d]))"
+    ),
+    "review_fail_ratio": (
+        'sum by (capability) (increase(das_review_verdicts_total{verdict="fail"}[1d]))'
+        " / sum by (capability) (increase(das_review_verdicts_total[1d]))"
+    ),
+    "job_truncations": "sum by (capability) (increase(das_job_truncated_total[1d]))",
+    "llm_fallbacks": "sum by (model) (increase(das_llm_fallbacks_total[1d]))",
+    "llm_retries": "sum by (model) (increase(das_llm_retries_total[1d]))",
 }
 
 _LIMIT_RE: Final = re.compile(r"[1-9][0-9]{0,2}")
@@ -173,6 +192,38 @@ def series_view(payload: Any) -> list[dict[str, Any]]:
     return series
 
 
+def _number(raw: Any) -> float | None:
+    """A sample value of the Prometheus HTTP API; ``NaN`` and infinities are ``None`` (das-quality Req 2.6)."""
+    value = float(raw)
+    return None if math.isnan(value) or math.isinf(value) else value
+
+
+def matrix_view(payload: Any) -> list[dict[str, Any]]:
+    """A range-query reply (``matrix``) as ``[{labels, values: [[iso, value]...]}]``; anything else is ``[]``.
+
+    A point whose value cannot be read is left out, not the series (das-quality Req 2.1, 2.6).
+    """
+    if not isinstance(payload, dict) or payload.get("status") != "success":
+        return []
+    data = payload.get("data")
+    if not isinstance(data, dict) or data.get("resultType") != "matrix":
+        return []
+    series = []
+    for item in data.get("result") or []:
+        if not isinstance(item, dict) or not isinstance(item.get("values"), list):
+            continue
+        values = []
+        for point in item["values"]:
+            try:
+                values.append([iso_ms(int(float(point[0]) * 1000)), _number(point[1])])
+            except (IndexError, TypeError, ValueError, OverflowError):
+                continue
+        metric = item.get("metric")
+        labels: dict[str, Any] = metric if isinstance(metric, dict) else {}
+        series.append({"labels": {str(k): str(v) for k, v in labels.items() if k != "__name__"}, "values": values})
+    return series
+
+
 def queue_depths(series: Sequence[Mapping[str, Any]]) -> dict[str, float]:
     """``queue_depth`` series keyed by capability (``das.jobs.<cap>``); other queues are left out."""
     depths = {}
@@ -189,21 +240,35 @@ def queue_depths(series: Sequence[Mapping[str, Any]]) -> dict[str, float]:
 class Prometheus:
     """Runs a named query against ``url`` (the Prometheus HTTP API); ``None`` url: every query is unavailable."""
 
-    def __init__(self, url: str | None, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self, url: str | None, *, transport: httpx.AsyncBaseTransport | None = None, clock: Clock | None = None
+    ) -> None:
         self.url = url.rstrip("/") if url else None
         self._transport = transport
+        self._clock = clock or SystemClock()
 
     async def query(self, name: str) -> list[dict[str, Any]] | None:
         """The series of the named query, or ``None`` when Prometheus is not configured or did not answer."""
+        reply = await self._get(name, "query", {"query": NAMED_QUERIES[name]})
+        return None if reply is None else series_view(reply)
+
+    async def query_range(self, name: str, seconds: int) -> list[dict[str, Any]] | None:
+        """The named query over the last ``seconds``, one point per day (das-quality Req 2.1); ``None`` as above."""
+        end = int(self._clock.now())
+        params = {"query": NAMED_QUERIES[name], "start": str(end - seconds), "end": str(end), "step": str(RANGE_STEP)}
+        reply = await self._get(name, "query_range", params)
+        return None if reply is None else matrix_view(reply)
+
+    async def _get(self, name: str, endpoint: str, params: Mapping[str, str]) -> Any:
         if self.url is None:
             return None
         try:
             async with httpx.AsyncClient(timeout=PROMETHEUS_TIMEOUT, transport=self._transport) as client:
-                reply = await client.get(f"{self.url}/api/v1/query", params={"query": NAMED_QUERIES[name]})
+                reply = await client.get(f"{self.url}/api/v1/{endpoint}", params=dict(params))
             if reply.status_code != 200:
                 log.warning("prometheus query failed", query=name, status=reply.status_code)
                 return None
-            return series_view(reply.json())
+            return reply.json()
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("prometheus query failed", query=name, error=type(exc).__name__)
             return None
@@ -272,19 +337,28 @@ def register_fleet_admin_routes(
         if name not in NAMED_QUERIES:
             return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST,
                                 content={"error": "invalid_query", "parameter": "name"})
-        series = await prometheus.query(name)
+        span = request.query_params.get("range")
+        if span is not None and span not in RANGES:
+            return JSONResponse(status_code=status.HTTP_400_BAD_REQUEST,
+                                content={"error": "invalid_query", "parameter": "range"})
+        if span is None:
+            series = await prometheus.query(name)
+        else:
+            series = await prometheus.query_range(name, RANGES[span])
         if series is None:
             return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=dict(_UNAVAILABLE))
-        return {"name": name, "series": series}
+        return {"name": name, "series": series} if span is None else {"name": name, "range": span, "series": series}
 
 
 __all__ = [
     "NAMED_QUERIES",
+    "RANGES",
     "Prometheus",
     "capability_catalog",
     "iso_ms",
     "job_stats",
     "job_view",
+    "matrix_view",
     "parse_jobs",
     "queue_depths",
     "register_agent_detail_route",

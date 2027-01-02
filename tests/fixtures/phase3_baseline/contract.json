@@ -3241,8 +3241,9 @@
         ]
       },
       "buckets_key": null,
-      "help": "Review verdicts applied to Job results (Phase 8 Req 9.16).",
+      "help": "Review verdicts applied to Job results (Phase 8 Req 9.16), by the Job's routing Capability (das-quality Req 1).",
       "labels": [
+        "capability",
         "verdict"
       ],
       "name": "das_review_verdicts_total",
