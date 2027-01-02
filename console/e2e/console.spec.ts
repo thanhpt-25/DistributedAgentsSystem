@@ -228,6 +228,17 @@ test('issues a key that is shown once, then revokes it', async ({ page }) => {
   await expect(row).toContainText('revoked')
 })
 
+test('compares two Requests side by side from Request detail', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.goto('/#/requests/r-done')
+  await page.getByRole('button', { name: 'Compare with…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /r-run/ }).click()
+  await expect(page).toHaveURL(/#\/compare\?a=r-done&b=r-run/)
+  await expect(page.getByRole('table', { name: 'Totals of both Requests' })).toBeVisible()
+  await expect(page.getByRole('table', { name: /Jobs of both Requests/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Final results' })).toBeVisible()
+})
+
 test('compares two stored eval runs task by task, then deletes one', async ({ page }) => {
   await signIn(page, OPERATOR)
   await page.getByRole('link', { name: 'Quality' }).click()

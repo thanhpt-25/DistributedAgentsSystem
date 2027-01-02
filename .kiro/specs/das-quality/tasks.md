@@ -26,11 +26,11 @@
   - [x] 3.3 Reviewer stats tab: range in the URL, six charts with tables, the `503` card (Req 6.4 to 6.6)
   - [x] 3.4 Navigation for Operators; mock gateway with two real reports; component tests; one Playwright flow
         (Req 6.1, 6.7)
-- [ ] 4. F4: the Compare view (Req 7)
-  - [ ] 4.1 `src/lib/compare.ts` `pairJobs` with tests: same plan, a replan, a missing Job, different final Jobs
+- [x] 4. F4: the Compare view (Req 7)
+  - [x] 4.1 `src/lib/compare.ts` `pairJobs` with tests: same plan, a replan, a missing Job, different final Jobs
         (Req 7.3, 7.6)
-  - [ ] 4.2 `#/compare`, "Compare with…" in Request detail, side-by-side view (Req 7.1, 7.2, 7.4, 7.5)
-  - [ ] 4.3 Component tests and one Playwright flow (Req 7.6)
+  - [x] 4.2 `#/compare`, "Compare with…" in Request detail, side-by-side view (Req 7.1, 7.2, 7.4, 7.5)
+  - [x] 4.3 Component tests and one Playwright flow (Req 7.6)
 - [ ] 5. F5: accessibility (Req 8)
   - [ ] 5.1 `@axe-core/playwright` pinned; `e2e/a11y.spec.ts` on the Main_Pages and Compare, both colour modes
         (Req 8.1, 8.2)

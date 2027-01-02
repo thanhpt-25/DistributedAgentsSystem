@@ -10,6 +10,7 @@ import { logCommands } from '../lib/debug'
 import { rootCause } from '../lib/flow'
 import { duration, num, shortId } from '../lib/format'
 import DataTable from '../ui/DataTable'
+import CompareWith from './CompareWith'
 import JobResultsCard from './JobResults'
 import { CenteredSpinner, CopyButton, CopyId, ErrorAlert, KeyValue, PageHeader, RelTime, Section, StatusBadge } from '../ui/parts'
 import { useConfirm } from '../ui/Providers'
@@ -315,6 +316,7 @@ export default function RequestDetail() {
         actions={
           <>
             <CButton color="secondary" variant="outline" onClick={() => void request.refetch()}>Refresh</CButton>
+            <CompareWith current={id} />
             <CButton color="danger" variant="outline" disabled={done || cancel.isPending} onClick={onCancel}>Cancel request</CButton>
           </>
         }
