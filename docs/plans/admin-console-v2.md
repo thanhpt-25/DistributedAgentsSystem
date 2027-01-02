@@ -492,6 +492,8 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 
 ### Phase C: Trace và debug (≈ 18–20 ngày-người, khoảng 4 tuần)
 
+Trạng thái (2027-01-02): **xong**, C0 đến C6 đã merge (#25 đến #31). C8 (tab Logs với Loki) không làm.
+
 - Quyết định Q4 (2027-01-01): **chưa thêm Loki**. Phase C dựng từ dữ liệu có cấu trúc trong Redis cộng liên kết Jaeger,
   không thêm dịch vụ nào vào Compose hay Helm. Phân tích và so sánh bốn lựa chọn: Claude Doc "DAS: chốt Q4 (Loki) và kế
   hoạch Phase C".
@@ -540,7 +542,10 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
   `summary`, LLM call có thời lượng, `trace_id` có trong Jaeger. Tenancy e2e có hai test mới (chỉ Operator có
   `trace_url`; Live feed của mỗi tenant chỉ có `job.reviewed` của mình) và hai biến thể hỏng bắt được chúng. Job CI
   `Load_Job` (chỉ chạy tay với `loadtest_base`) đo tải trước C2 (`e4d558f`, C1) và sau C4 trên cùng một runner.
-  Docs: `api.md`, `operations.md`, `configuration.md`.
+  Docs: `api.md`, `operations.md`, `configuration.md`. Chạy CI tay 53231203339: E2E_Job 68 test xanh, Integration,
+  Kind xanh; Load_Job (ramp, 2310 Request, runner GitHub 4 CPU): trước C2 8,9 Request/s hoàn thành, p99 65,1 s,
+  27,6 % lỗi; sau C4 10,1 Request/s, p99 61,5 s, 17,0 % lỗi; điểm bão hòa 20 Request/s ở cả hai, `loadtest-compare`
+  không thấy regression. Đến 20 Request/s mỗi bước có tối đa 1 % lỗi, nên gần như mọi lỗi ở bước 40 Request/s.
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 

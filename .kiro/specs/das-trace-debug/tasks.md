@@ -33,9 +33,9 @@
   - [x] 5.2 Brief, handoff and LLM call table in the inspector; handoff edge labels (Req 9.2, 9.3)
   - [x] 5.3 Log commands in the Summary tab for Operators (Req 9.6)
   - [x] 5.4 Mock gateway, component tests, one Playwright flow (Req 9.7)
-- [ ] 6. C6: exit proof and docs (Req 10)
+- [x] 6. C6: exit proof and docs (Req 10)
   - [x] 6.1 Compose e2e with a rework and a shortened handoff (Req 10.1): in the traced stack of `test_observability_e2e.py`
   - [x] 6.2 Tenancy e2e broken variants (Req 10.2): `trace-link-for-everyone`, `reviewed-event-to-another-tenant`
-  - [ ] 6.3 `das loadtest` before and after, published in the PR (Req 10.4)
+  - [x] 6.3 `das loadtest` before and after, published in the PR (Req 10.4): Load_Job, base `e4d558f` (C1)
   - [x] 6.4 `docs/api.md`, `operations.md`, `configuration.md`, `upgrading.md` (Req 10.5)
 - 8. C8: Logs tab with an optional Loki: not built in Phase C, decided on 2027-01-01 (Req 11)
