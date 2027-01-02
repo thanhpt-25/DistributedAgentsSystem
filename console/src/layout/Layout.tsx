@@ -126,10 +126,12 @@ function AppHeader({ onToggle }: { onToggle: () => void }) {
         <CHeaderToggler onClick={onToggle} style={{ marginInlineStart: '-14px' }} aria-label="Toggle navigation">
           <CIcon icon={cilMenu} size="lg" />
         </CHeaderToggler>
-        <CHeaderNav className="ms-auto align-items-center gap-2">
+        {/* A plain row, not a list: CoreUI's header nav is a <ul role="navigation">, which leaves the menu's <li> with
+            no list around it (axe, das-quality Req 8). The menu keeps a list of its own. */}
+        <CHeaderNav as="div" role={undefined} className="ms-auto align-items-center gap-2">
           <StatusBadge status={`Gateway ${health?.overall ?? '…'}`} tone={health?.overall === 'healthy' ? 'success' : health ? 'danger' : 'secondary'} />
           {health?.redis && <StatusBadge status={`Redis ${health.redis}`} tone={health.redis === 'connected' ? 'success' : 'danger'} />}
-          <ColorModeMenu />
+          <ul className="list-unstyled mb-0"><ColorModeMenu /></ul>
           <CHeaderToggler onClick={() => signOut()} aria-label="Sign out" title="Sign out">
             <CIcon icon={cilAccountLogout} size="lg" />
           </CHeaderToggler>

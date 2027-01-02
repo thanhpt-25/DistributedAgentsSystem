@@ -118,7 +118,7 @@ describe('Request detail', () => {
     expect(within(tl).getByText('w1')).toBeInTheDocument()
     expect(within(tl).getByRole('button', { name: /Job j1 attempt 1 on w1: Succeeded/ })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Zoom in' }))
-    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('2×')
+    expect(screen.getByRole('button', { name: /^Reset zoom/ })).toHaveTextContent('2×')
   })
 
   it('moves between timeline bars with the arrow keys and opens one with Enter', async () => {

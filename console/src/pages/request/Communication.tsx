@@ -53,11 +53,12 @@ function DagNode({ n, selected, onSelect, x, y }: { n: FlowNode; selected: boole
       onKeyDown={activate(() => onSelect(n.id))}
     >
       <rect width={NODE_W} height={NODE_H} rx={8} />
-      <text x={10} y={20} className="flow-id">{n.id}</text>
-      <text x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
-      <text x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
-      <text x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
-      {review && <text x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
+      {/* The label names the node; the drawn words repeat it, so they stay out of the accessible text. */}
+      <text aria-hidden="true" x={10} y={20} className="flow-id">{n.id}</text>
+      <text aria-hidden="true" x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
+      <text aria-hidden="true" x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
+      <text aria-hidden="true" x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
+      {review && <text aria-hidden="true" x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
     </g>
   )
 }
@@ -184,7 +185,7 @@ export function TimelineView({ view, selected, onSelect, now }: { view: RequestV
       <div className="d-flex align-items-center gap-2">
         <CButtonGroup size="sm" role="group" aria-label="Zoom">
           <CButton color="secondary" variant="outline" disabled={zoom === 0} onClick={() => setZoom((z) => z - 1)} aria-label="Zoom out">−</CButton>
-          <CButton color="secondary" variant="outline" onClick={() => setZoom(1)} aria-label="Reset zoom">{ZOOMS[zoom]}×</CButton>
+          <CButton color="secondary" variant="outline" onClick={() => setZoom(1)} aria-label={`Reset zoom, now ${ZOOMS[zoom]} times`}><span aria-hidden="true">{ZOOMS[zoom]}×</span></CButton>
           <CButton color="secondary" variant="outline" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom((z) => z + 1)} aria-label="Zoom in">+</CButton>
         </CButtonGroup>
         <span className="small text-body-secondary">Total {took(span)} · scroll sideways to pan · a lighter bar is an attempt waiting for a Worker</span>

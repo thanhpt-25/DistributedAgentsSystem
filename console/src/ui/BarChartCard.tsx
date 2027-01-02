@@ -40,8 +40,10 @@ export default function BarChartCard({ title, datasetLabel, labels, values }: Pr
   const c = useThemeColors()
   return (
     <Section title={title}>
-      <div style={{ position: 'relative', height: CHART_HEIGHT }} role="img" aria-label={`${title}: ${datasetLabel} per day`}>
+      <div style={{ position: 'relative', height: CHART_HEIGHT }}>
         <CChartBar
+          wrapper={false}
+          aria-label={`${title}: ${datasetLabel} per day. The numbers are in the table below.`}
           height={CHART_HEIGHT}
           data={{ labels, datasets: [{ label: datasetLabel, data: values, backgroundColor: c.bar, borderRadius: 2 }] }}
           options={{

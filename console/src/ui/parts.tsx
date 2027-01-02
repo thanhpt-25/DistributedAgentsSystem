@@ -1,6 +1,6 @@
 // Small shared pieces: status badges, stat tiles, copyable ids, page header, key/value lists.
 import { CAlert, CBadge, CButton, CCard, CCardBody, CCardHeader, CCol, CFormLabel, CRow, CSpinner } from '@coreui/react'
-import { Fragment, useEffect, type ReactNode } from 'react'
+import { Fragment, useEffect, type CSSProperties, type ReactNode } from 'react'
 import { errorMessage } from '../api/client'
 import { ago, shortId } from '../lib/format'
 import { useToast } from './Providers'
@@ -188,5 +188,16 @@ export function KeyValue({ rows }: { rows: [string, ReactNode][] }) {
         </Fragment>
       ))}
     </dl>
+  )
+}
+
+/** A bar for a share of a whole, named for screen readers (CoreUI's CProgress puts the name on the inner bar, where axe
+ * does not look; das-quality Req 8). */
+export function Meter({ pct, label, tone, className, style }: { pct: number; label: string; tone: Tone; className?: string; style?: CSSProperties }) {
+  const value = Math.max(0, Math.min(100, Math.round(pct)))
+  return (
+    <div className={`progress ${className ?? ''}`} style={style} role="progressbar" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}>
+      <div className={`progress-bar bg-${tone}`} style={{ width: `${value}%` }} />
+    </div>
   )
 }

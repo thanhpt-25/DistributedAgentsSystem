@@ -67,8 +67,10 @@ export default function SeriesChartCard({ title, chart, format, empty = 'No data
     <Section title={title}>
       {hasData ? (
         <>
-          <div style={{ position: 'relative', height: CHART_HEIGHT }} role="img" aria-label={`${title}: ${chart.series.map((s) => s.label).join(', ')}`}>
+          <div style={{ position: 'relative', height: CHART_HEIGHT }}>
             <CChartLine
+              wrapper={false}
+              aria-label={`${title}: ${chart.series.map((s) => s.label).join(', ')}. The numbers are in the table below.`}
               height={CHART_HEIGHT}
               data={{
                 labels: chart.labels,

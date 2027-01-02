@@ -44,6 +44,12 @@ $body-color: #26211b;
 
   .text-danger { color: #f0857a !important; }
   .text-success { color: #6fcf97 !important; }
+
+  // Outline and ghost buttons draw their text in the accent itself: on the dark surfaces they take the lighter shades.
+  .btn-outline-secondary { --cui-btn-color: #cfc8ba; --cui-btn-border-color: #8c8577; }
+  .btn-outline-danger, .btn-ghost-danger { --cui-btn-color: #f0857a; --cui-btn-border-color: #c65a4d; }
+  .btn-outline-primary, .btn-ghost-primary { --cui-btn-color: #f08a66; --cui-btn-border-color: #c26443; }
+  .feed b { color: #f08a66; }
 }
 
 .card {
