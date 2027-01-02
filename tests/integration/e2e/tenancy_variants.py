@@ -5,7 +5,8 @@ tenancy tests are meant to notice, as a Compose override layered on top of the c
 
 - a *config* variant swaps the Gateway config for an edited copy (tenants removed, a Scope too wide, a quota off);
 - a *code* variant bind-mounts a patched copy of one source file over the installed one in the images (a tenant check
-  removed, a script that skips the twin update, priority dropped), so nothing is rebuilt and ``das/`` does not change.
+  removed, a script that skips the twin update, priority dropped, the trace link given to a tenant, a review Event in
+  another tenant's feed), so nothing is rebuilt and ``das/`` does not change.
 
 Use one with::
 
@@ -46,6 +47,9 @@ UPGRADE = "test_the_upgrade_backfills_data_written_without_tenant_fields"
 RUNTIME = "test_run_time_tenants_and_keys_work_on_both_gateways"
 REVOCATION = "test_a_revoked_key_is_refused_by_both_gateways_within_5_s"
 HOT = "test_a_hot_change_reaches_every_agent_within_a_heartbeat_and_an_empty_store_restores_the_files"
+# Console v2 Phase C (das-trace-debug Req 10.2)
+TRACE_LINK = "test_only_the_operator_gets_a_requests_trace_link"
+LIVE_REVIEWS = "test_each_tenants_live_feed_carries_only_its_own_review_events"
 
 
 @dataclass(frozen=True)
@@ -272,6 +276,30 @@ VARIANTS: dict[str, Variant] = {
                     "das/state/config_watch.py",
                     "        if versions == self.versions:\n            return False",
                     "        if True:\n            return False",
+                ),
+            ),
+        ),
+        # ---- Console v2 Phase C: the trace link and the review Events (das-trace-debug Req 10.2)
+        Variant(
+            "trace-link-for-everyone",
+            "every caller gets gateway.trace_url, a tenant's key too",
+            (TRACE_LINK,),
+            patches=(
+                Patch("das/gateway/app.py", "return trace_url if principal.operator else None", "return trace_url"),
+            ),
+        ),
+        Variant(
+            "reviewed-event-to-another-tenant",
+            "the scripts also put every job.reviewed Event in team-b's Live feed",
+            (LIVE_REVIEWS,),
+            services=("manager",),
+            patches=(
+                Patch(
+                    "das/state/lua/apply_transition.lua",
+                    "    append_event(KEYS[1], 'job.reviewed', cjson.encode({",
+                    "    redis.call('XADD', key_prefix(KEYS[1]) .. ':tenant:team-b:events', '*',\n"
+                    "      'type', 'job.reviewed', 'data', '{}', 'request_id', rid, 'tenant', tenant_of(KEYS[1]))\n"
+                    "    append_event(KEYS[1], 'job.reviewed', cjson.encode({",
                 ),
             ),
         ),

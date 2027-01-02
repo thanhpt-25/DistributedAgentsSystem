@@ -40,6 +40,19 @@ with `{trace_id}` in it, for example `http://127.0.0.1:16686/trace/{trace_id}` f
 carries `trace_url`, which the console shows as "Open trace". Only Operators get it, and only for a sampled trace,
 because Jaeger holds every tenant's traces. It needs a Gateway restart, like `gateway.prometheus_url`.
 
+**Debugging one Request.** The Console's Request page (Console v2 Phase C) shows, per Job, the reviewer's verdicts and
+how many reworks they caused, the brief the current attempt was sent, how each dependency result was handed to it (in
+full, as its summary, or cut) and its LLM calls with their tokens, time and cost; `GET /v1/requests/{id}?detail=true`
+returns the same ([API](api.md)). The verdicts also arrive live as `job.reviewed` events. The handoff and the Worker's
+LLM calls come only from Workers with `worker.report_debug` on (the default). Logs are not stored by DAS: the Summary
+tab gives an Operator the commands that filter the Compose or Kubernetes logs by the Request's `request_id`, for
+example:
+
+```bash
+docker compose -f deploy/docker-compose.yml logs --no-color --no-log-prefix | grep -F REQUEST_ID
+kubectl logs -l app.kubernetes.io/name=das --all-containers --prefix --tail=-1 --max-log-requests=50 | grep -F REQUEST_ID
+```
+
 ## Ops_Port endpoints (metrics, liveness, readiness)
 
 Every agent (Gateway, Manager, Worker) serves an internal HTTP Ops_Port on `health_port` (default 8081). None of these endpoints needs an API key. The Gateway keeps its public API and `/healthz` on `http_port` (8080), which answers 404 for the paths below.
@@ -251,7 +264,7 @@ With `controller.enabled` the chart also runs `das controller`, which lets an Op
 - Several replicas elect one leader by a lease in Redis. When it dies another continues within about 20 s; while none runs, Jobs are not affected and the last size stays.
 - Its ServiceAccount can read and scale exactly the Deployments of `workers` (with KEDA: read and patch their ScaledObjects) and nothing else: no Secrets, no pods, no other Deployment.
 
-The chart's own [README](../deploy/helm/das/README.md) covers the prerequisites, the Secret keys, the values, tenants, the grace period rule, KEDA, draining and how to test it. CI renders the chart for two values files with `helm lint`, `helm template` and `kubeconform -strict`, and the `k8s` job installs it on a throwaway kind cluster. If you protect a branch, the required status checks are the job names of the workflow: `Fast_Job`, `Client_Job (Python 3.10)`, `Client_Job (Python 3.11)`, `Client_Job (Python 3.12)`, `Client_Job (Python 3.13)`, `Console_Job`, `Integration_Job`, `E2E_Job` and `Kind_Job`.
+The chart's own [README](../deploy/helm/das/README.md) covers the prerequisites, the Secret keys, the values, tenants, the grace period rule, KEDA, draining and how to test it. CI renders the chart for two values files with `helm lint`, `helm template` and `kubeconform -strict`, and the `k8s` job installs it on a throwaway kind cluster. If you protect a branch, the required status checks are the job names of the workflow: `Fast_Job`, `Client_Job (Python 3.10)`, `Client_Job (Python 3.11)`, `Client_Job (Python 3.12)`, `Client_Job (Python 3.13)`, `Console_Job`, `Integration_Job`, `E2E_Job` and `Kind_Job`. `Load_Job` runs only on a manual run that names a commit to compare with, so it is not a required check.
 
 ## Scaling
 

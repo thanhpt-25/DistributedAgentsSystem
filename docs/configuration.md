@@ -37,6 +37,9 @@ Key settings:
 | `webhook_secrets` | gateway | Webhook signing secrets by name (`DAS__WEBHOOK_SECRETS__<NAME>`, credential: environment or secrets file only) |
 | `retention.*` | manager | Retention_Policy, see below |
 | `pricing.*` | gateway, manager, worker | Price_Table, see below |
+| `worker.handoff_bytes` | worker | A dependency result longer than this many bytes (default 6144) is handed to a Job as its summary, which the Job can expand with `read_result` |
+| `worker.report_debug` | worker | Send the Handoff_Report and the LLM_Call_Summaries of each Job with its Job_Result, for the Console's Job detail (default on, `hot`). Upgrade every Manager before turning it on; see [Upgrading to Console v2 Phase C](upgrading.md#upgrading-to-console-v2-phase-c) |
+| `gateway.trace_url` | gateway | The URL of a Request's trace, with `{trace_id}` in it once, for example `http://127.0.0.1:16686/trace/{trace_id}`; unset gives no Trace_Link. Only Operators get the link |
 
 If you change `limits.max_attempts`, set the `das-jobs` policy `delivery-limit` in `deploy/rabbitmq/definitions.json` to `max_attempts - 1`.
 

@@ -77,6 +77,22 @@ Repeat-run check (runs `test_reconnect_restores_subscriptions` 20 times in one p
 uv run pytest "tests/integration/test_rabbitmq_broker.py::test_reconnect_restores_subscriptions" --count 20 -v
 ```
 
+Load comparison (what the manual `Load_Job` runs; needs Docker and about five minutes a run). First the reference load run in a worktree of the commit to compare with, with its report moved beside this checkout:
+
+```bash
+uv run python -m tests.integration.e2e.reference_run --out before.json
+```
+
+Then the same run on the commit under test, and the comparison of the two reports:
+
+```bash
+uv run python -m tests.integration.e2e.reference_run --out after.json
+```
+
+```bash
+uv run das loadtest-compare before.json after.json
+```
+
 Integration and e2e tests skip when Docker is unavailable. On a machine with Docker, a plain `pytest` runs them too. Set `DAS_REQUIRE_DOCKER=1` to turn those Docker-related skips into failures, so a missing Docker cannot pass silently; CI sets it for the integration and e2e jobs. Without the variable, tests skip as before.
 
 To reproduce a fast-suite failure from CI with the same Hypothesis seed, see [Reproducing a Hypothesis failure](#reproducing-a-hypothesis-failure).
@@ -117,7 +133,7 @@ Transport adapters are discovered through the `das.transports` entry-point group
 
 ## Continuous integration
 
-The workflow `.github/workflows/ci.yml` (named **CI**) has six jobs. Every job except `console` installs uv 0.13.6 and runs the commands listed below, which are the same commands as in [Development](#development). `fast`, `integration`, `e2e`, and `k8s` use Python 3.12 and run `uv sync --locked` first. `client` sets up each supported Python itself and does not sync, because it tests the client package in an isolated environment. `console` builds the admin console (`console/`) with Node 22 and uses no Python. Each job reports its own status check on the commit and pull request; `client` reports one per Python (`Client_Job (Python 3.10)` and so on).
+The workflow `.github/workflows/ci.yml` (named **CI**) has seven jobs. Every job except `console` installs uv 0.13.6 and runs the commands listed below, which are the same commands as in [Development](#development). `fast`, `integration`, `e2e`, `k8s` and `loadtest` use Python 3.12 and run `uv sync --locked` first. `client` sets up each supported Python itself and does not sync, because it tests the client package in an isolated environment. `console` builds the admin console (`console/`) with Node 22 and uses no Python. Each job reports its own status check on the commit and pull request; `client` reports one per Python (`Client_Job (Python 3.10)` and so on).
 
 | Job | Commands | Runs on | Timeout |
 |---|---|---|---|
@@ -127,6 +143,7 @@ The workflow `.github/workflows/ci.yml` (named **CI**) has six jobs. Every job e
 | `integration` (Integration_Job) | `uv run pytest tests/integration --ignore=tests/integration/e2e --ignore=tests/integration/k8s`, then the repeat-run check (`... --count 20 -v`) | push to `main`; manual run | 30 min |
 | `e2e` (E2E_Job) | checks Docker Compose is 2.30 or later, then `uv run pytest tests/integration/e2e` | push to `main`; manual run | 30 min |
 | `k8s` (Kind_Job) | installs helm, kind and kubectl, builds the three images, then `uv run pytest tests/integration/k8s` with `DAS_K8S_E2E=1` | push to `main`; manual run | 30 min |
+| `loadtest` (Load_Job) | the reference load run (`uv run python -m tests.integration.e2e.reference_run`, profile `ramp`) on the commit given as `loadtest_base`, then on the commit under test, then `uv run das loadtest-compare` of the two, printed in the log; the two reports are uploaded as `loadtest-<run id>-<attempt>`, and no threshold fails the job | manual run with `loadtest_base` set to a full commit SHA | 60 min |
 
 `integration`, `e2e` and `k8s` start only after `fast` in the same workflow run finishes with status success. If `fast` fails or is cancelled, they do not run. On pull requests and on pushes to other branches they are reported as skipped. All three set `DAS_REQUIRE_DOCKER=1`, so a Docker-related skip fails the job. In `fast`, every check runs even if one of them fails, so one run shows every failure. When `e2e` fails, the container logs are uploaded as the `e2e-logs-<run id>-<attempt>` artifact; when `k8s` fails, every pod's logs are uploaded as `k8s-logs-<run id>-<attempt>`.
 
@@ -142,7 +159,8 @@ To run every job on any branch:
 2. Select the **CI** workflow in the list on the left.
 3. Click **Run workflow**.
 4. In **Use workflow from**, choose the branch to run.
-5. Click the green **Run workflow** button.
+5. To compare load with an earlier commit, fill in **loadtest_base** with its full SHA (leave it empty otherwise).
+6. Click the green **Run workflow** button.
 
 ### Reproducing a Hypothesis failure
 
