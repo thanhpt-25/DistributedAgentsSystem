@@ -96,7 +96,8 @@ F3; F4 to F7 depend only on F0.
 8. Eval_Runs SHALL not belong to a tenant: no tenant twin, no retention with Requests. A key that is not an
    Operator's SHALL get `403`, as on every Operator route.
 9. THE write SHALL be recorded by the `AuditMiddleware` like other admin writes, without the report.
-10. Whether an Operator may delete an Eval_Run is open question F-D1 of the design.
+10. `DELETE /v1/admin/eval-runs/{id}` (Operator) SHALL remove an Eval_Run and its digest, answering `204`, or `404`
+    when there is none (F-D1, decided 2027-01-02).
 
 ### Requirement 4: Reading eval runs (F2, QL-1)
 

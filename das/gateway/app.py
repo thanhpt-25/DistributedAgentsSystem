@@ -62,6 +62,7 @@ from das.gateway.cursor_key import CursorKeyProvider
 from das.gateway.events import register_events_route
 from das.gateway.fleet import Prometheus, register_agent_detail_route, register_fleet_admin_routes
 from das.gateway.fleet_control import register_fleet_control_routes
+from das.gateway.evalruns import register_eval_run_routes
 from das.gateway.fleet_pools import register_fleet_pool_routes
 from das.gateway.audit_log import register_audit_route
 from das.gateway.config_routes import register_config_routes
@@ -824,6 +825,7 @@ def create_app(
         admin, store=store, registry=registry, gateway_agent_id=agent_id, bounded=_bounded
     )
     register_fleet_pool_routes(admin, store=store, registry=registry, bounded=_bounded)  # Phase E2: worker pools
+    register_eval_run_routes(admin, store=store, bounded=_bounded)  # Phase F2: eval runs (das-quality Req 3, 4)
     register_live_route(
         admin,
         store=store,

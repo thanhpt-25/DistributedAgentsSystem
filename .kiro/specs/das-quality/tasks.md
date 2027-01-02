@@ -11,15 +11,15 @@
         2.6, 2.7)
   - [x] 1.3 The six new Named_Queries; contract tests with and without `range` (Req 2.4, 2.5, 2.8)
   - [x] 1.4 `docs/upgrading.md`, `docs/operations.md` (the admin routes are documented there); note in `das-trace-debug` Req 2.6 (Req 1.3, 1.4)
-- [ ] 2. F2: eval runs (Req 3, 4, 5); open question F-D1 first
-  - [ ] 2.1 `eval_run_put.lua`: digest check, `TIME`, trim to 200; tests with fakeredis and real Redis (Req 3.5 to 3.7)
-  - [ ] 2.2 `das/ops/evalruns.py`: validation of the report and labels, digest, summary (Req 3.2 to 3.4, 4.2)
-  - [ ] 2.3 Routes `POST`, `GET`, `GET /{id}` in `das/gateway/evalruns.py`; `ROUTE_SCOPES`; contract tests; audit
+- [x] 2. F2: eval runs (Req 3, 4, 5); F-D1 decided 2027-01-02: a `DELETE` route
+  - [x] 2.1 `eval_run_put.lua`: digest check, `TIME`, trim to 200; tests with fakeredis and real Redis (Req 3.5 to 3.7)
+  - [x] 2.2 `das/ops/evalruns.py`: validation of the report and labels, digest, summary (Req 3.2 to 3.4, 4.2)
+  - [x] 2.3 Routes `POST`, `GET`, `GET /{id}` in `das/gateway/evalruns.py`; `ROUTE_SCOPES`; contract tests; audit
         entry without the report (Req 3.1, 3.8, 3.9, 4.1, 4.3, 4.4)
-  - [ ] 2.4 `das eval-answers --record`, `--task-set`, `--commit`, `--note`, `--record-key` (Req 5.1 to 5.3)
-  - [ ] 2.5 `das eval-runs import`; test that the 19 reports of `docs/benchmarks/` parse and the 2 others are skipped
+  - [x] 2.4 `das eval-answers --record`, `--task-set`, `--commit`, `--note`, `--record-key` (Req 5.1 to 5.3)
+  - [x] 2.5 `das eval-runs import`; test that the 19 reports of `docs/benchmarks/` parse and the 2 others are skipped
         (Req 5.4 to 5.6)
-  - [ ] 2.6 Tenant admin key refused on every route (Req 12.5); `docs/api.md`, `docs/operations.md` (Req 11.6)
+  - [x] 2.6 Tenant admin key refused on every route (Req 12.5); `docs/api.md`, `docs/operations.md` (Req 11.6)
 - [ ] 3. F3: the Quality page (Req 6)
   - [ ] 3.1 `src/lib/quality.ts`: join of two reports by task id, deltas, series to datasets and tables, with tests
   - [ ] 3.2 Eval runs tab: list, filters, trend chart, comparison of two runs, task checks (Req 6.2, 6.3)

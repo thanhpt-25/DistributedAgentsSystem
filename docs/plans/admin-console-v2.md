@@ -339,7 +339,7 @@ có dữ liệu nhưng thiếu trường/hình dạng; **thiếu** = phải làm
 | `POST /v1/admin/pools/{name}/restart`, `POST /v1/admin/agents/{id}/restart` | Restart mềm / rolling | có (E1, E2a) | AG-9 | operator |
 | `PUT /v1/admin/agents/{id}/concurrency` | Đổi concurrency nóng | có (E1) | AG-8 | operator |
 | `POST /v1/admin/capabilities/{c}/pause`, `/resume` | Tạm dừng capability | có (E1) | AG-10 | operator |
-| `POST /v1/admin/eval-runs`, `GET /v1/admin/eval-runs`, `GET /v1/admin/eval-runs/{id}` | Kết quả eval | thiếu (hiện là file trong `docs/benchmarks/`); làm ở F2 | QL-1 | operator (Q-F2) |
+| `POST /v1/admin/eval-runs`, `GET /v1/admin/eval-runs`, `GET`/`DELETE /v1/admin/eval-runs/{id}` | Kết quả eval | có (F2) | QL-1 | operator (Q-F2) |
 
 Mỗi endpoint mới phải: có dòng trong `ROUTE_SCOPES`, tuân `can_see` (tenant khác trả như không tồn tại), bị rate limit
 như mọi `/v1`, có test contract, và nếu đụng state thì đi qua Lua script như mọi thay đổi khác.
@@ -646,7 +646,12 @@ của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
 - Trạng thái F1 (branch `feat/phase-f1-metrics-range`): `das_review_verdicts_total` có nhãn `capability` (capability
   định tuyến của Job, `none` khi không có); `GET /v1/admin/metrics` nhận `range=7d|30d` (gọi `query_range`, mỗi ngày
   một điểm); 6 truy vấn đặt tên trước mới (`review_verdicts`, `review_rework_ratio`, `review_fail_ratio`,
-  `job_truncations`, `llm_fallbacks`, `llm_retries`); Prometheus của Compose giữ 35 ngày.
+  `job_truncations`, `llm_fallbacks`, `llm_retries`); Prometheus của Compose giữ 35 ngày. Đã merge (#33).
+- Từ 2027-01-02 Neo để thread tự làm hết Phase F: mỗi bước một PR, tự merge khi CI xanh. F-D1 theo đề xuất (có xóa).
+- Trạng thái F2 (branch `feat/phase-f2-eval-runs`): `eval_run_put.lua` (một lần mỗi digest, giữ 200 run, không giải mã
+  report) và `eval_run_delete.lua`; `POST`, `GET`, `GET /{id}`, `DELETE /{id}` trên `/v1/admin/eval-runs` cho Operator;
+  `das eval-answers --record` (`--record-key`, `--task-set`, `--commit`, `--note`) và `das eval-runs import`; test nạp
+  đủ 19 báo cáo trong `docs/benchmarks/`.
 
 Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
 tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →

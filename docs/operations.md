@@ -152,6 +152,15 @@ curl -s -X PUT $GW/v1/admin/pools/research -H "X-API-Key: $ADMIN_KEY" -H 'If-Mat
   -H 'Content-Type: application/json' -d '{"replicas": 4, "concurrency_limit": 8}'
 curl -s -X POST $GW/v1/admin/pools/research/restart -H "X-API-Key: $ADMIN_KEY"
 
+# Operator, Eval_Runs for the console's Quality page: record an Answer_Report of `das eval-answers` (or use
+# `das eval-answers --record` / `das eval-runs import`), list them newest first (limit 1-200, task_set=, mode=),
+# read one with its report, delete one (204)
+curl -s -X POST $GW/v1/admin/eval-runs -H "X-API-Key: $ADMIN_KEY" -H 'Content-Type: application/json' \
+  -d "{\"report\": $(cat report.json), \"labels\": {\"task_set\": \"eval-hard\", \"commit\": \"abc1234\"}}"
+curl -s "$GW/v1/admin/eval-runs?task_set=eval-hard" -H "X-API-Key: $ADMIN_KEY"
+curl -s $GW/v1/admin/eval-runs/EVAL_RUN_ID -H "X-API-Key: $ADMIN_KEY"
+curl -s -X DELETE $GW/v1/admin/eval-runs/EVAL_RUN_ID -H "X-API-Key: $ADMIN_KEY"
+
 # Live feed (SSE): every Request's events. An Operator reads all tenants, or one with tenant=;
 # a key with the admin Scope reads its own tenant. backlog 0-500 (default 100) newest events first.
 curl -N "$GW/v1/admin/events?backlog=20" -H "X-API-Key: $ADMIN_KEY"
@@ -206,6 +215,14 @@ Fleet controls (Console v2 Phase E1) are desired state in Redis that each agent 
   [Kubernetes](#kubernetes-helm-chart). On Compose no controller runs: the list is empty, a change answers 409
   `controller_unavailable`, and the three controls above still work.
 
+- **Eval_Runs** (Phase F) are the reports of `das eval-answers` kept for the Quality page: `das:evalruns` (ids by the
+  time they were recorded), `das:evalrun:{id}` (labels, summary and the report as sent) and `das:evalruns:digests`.
+  They belong to no tenant, have no TTL, and Request retention and purge never touch them; the Gateway keeps the
+  newest 200 and refuses a report over 128 KB. The same report with the same labels is stored once, so an import can
+  be run again. `das eval-runs import docs/benchmarks/eval-baseline/*.json docs/benchmarks/eval-hard/*.json --gateway
+  $GW` (key from `--key` or `DAS_EVAL_RECORD_KEY`) loads the published reports; give them in the order of their
+  commits, `git log --diff-filter=A --format=%cI -- FILE`, since a report carries no run date.
+
 The Live feed reads `das:events:global` (and its per-tenant twins `das:tenant:{t}:events`), which the same Lua scripts
 that write a Request's own event stream append to, each trimmed to about 10,000 events. A frame's data is
 `{event_id, request_id, tenant, type, capabilities, data}`; `capabilities` is set on `job.transition`. Like the
@@ -217,9 +234,11 @@ Admin errors:
 
 | Status | Body | Meaning |
 |---|---|---|
-| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name` or a `range` other than `7d` and `30d`; a Live feed or Audit log `tenant` from a key that is not an Operator, or a `backlog` outside 0-500; a bad Audit log filter, `limit` or `cursor` |
+| 400 | `invalid_query` (with `parameter`) | Bad DLQ filter, limit, or cursor; an unknown metric `name` or a `range` other than `7d` and `30d`; a Live feed or Audit log `tenant` from a key that is not an Operator, or a `backlog` outside 0-500; a bad Audit log filter, `limit` or `cursor`; an Eval_Run list `limit` outside 1-200 or a `mode` other than `das` and `single` |
 | 400 | `invalid_request` (with `parameter`) | Drain body is not a JSON object, or `release_leases` is not a boolean |
-| 404 | `not_found` | Unknown dead letter or agent ID; pausing a Capability no Worker advertises |
+| 404 | `not_found` | Unknown dead letter, agent or Eval_Run ID; pausing a Capability no Worker advertises |
+| 413 | `report_too_large` | Eval_Runs: the report is over 128 KB |
+| 422 | `invalid_document` (with `path`) | Eval_Runs: the body is not an Answer_Report with valid labels; `path` names the first problem, such as `labels.task_set` |
 | 409 | replay rule code (with `current_state`) | Replay refused: `record_not_pending`, `not_replayable`, `request_gone`, `request_state`, `job_state`, `stale_attempt`, or `lease_held` |
 | 409 | `budget_exceeded` | Replay refused: the Request failed by its budget (`budget_exceeded` or `budget_unenforceable`), so a replay would spend it again. Nothing was changed |
 | 409 | `record_not_pending` | Discard on a replayed record |

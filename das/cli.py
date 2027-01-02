@@ -164,6 +164,10 @@ def build_parser() -> argparse.ArgumentParser:
     from das.ops.config_command import add_config_parser
 
     add_config_parser(sub)  # config export / import (Console v2 Phase D2)
+
+    from das.eval.runs_command import add_eval_runs_parser
+
+    add_eval_runs_parser(sub)  # eval-runs import (Console v2 Phase F2)
     return parser
 
 
@@ -1241,6 +1245,10 @@ def main(
         from das.controller.command import controller_main
 
         return controller_main(args, environ, fail=_fail)
+    if args.command == "eval-runs":
+        from das.eval.runs_command import eval_runs_main
+
+        return eval_runs_main(args, environ, transport=http_transport)
     if args.command == "loadtest-compare":
         from das.loadtest.command import compare_main
 

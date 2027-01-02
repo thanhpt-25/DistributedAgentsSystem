@@ -358,6 +358,17 @@ def fleet_pool(name: str) -> str:
     return f"{PREFIX}:fleet:pool:{name}"
 
 
+#: Eval_Runs (Console v2 Phase F2, das-quality Req 3): platform data, no tenant twin, no TTL; ``eval_run_put.lua``
+#: keeps at most 200 of them.
+EVAL_RUNS: Final = f"{PREFIX}:evalruns"
+EVAL_RUN_DIGESTS: Final = f"{PREFIX}:evalruns:digests"
+
+
+def eval_run(run_id: str) -> str:
+    """Hash of one Eval_Run: ``meta``, ``report``, ``at``, ``digest``."""
+    return f"{PREFIX}:evalrun:{run_id}"
+
+
 def fleet_pool_observed(name: str) -> str:
     return f"{PREFIX}:fleet:pool:{name}:observed"
 

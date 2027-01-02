@@ -231,3 +231,51 @@ def test_the_cli_routes_eval_answers(tmp_path: Path) -> None:
     argv = ["eval-answers", "--config", str(config(tmp_path)), "--dataset", str(dataset(tmp_path, "a")),
             "--mode", "single", "--log-level", "error"]
     assert cli.main(argv, ENV, clock=FakeClock(start=DEC_3), eval_llm=provider) == 0
+
+
+# --------------------------------------------------------------------------- --record (das-quality Req 5.1 to 5.3)
+
+
+def test_record_sends_the_printed_report_with_its_labels(tmp_path: Path) -> None:
+    posts: list[dict[str, Any]] = []
+    keys: list[str] = []
+
+    def gateway(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/admin/eval-runs"
+        keys.append(request.headers["X-API-Key"])
+        posts.append(json.loads(request.content))
+        return httpx.Response(201, json={"id": "er_0000000000000001", "recorded_at": "x"})
+
+    provider, _ = llm(completion("It is 2026-12-03.", 7, 5), completion(GOOD, 30, 10))
+    code, report, err = run(tmp_path, provider, dataset(tmp_path, "time-a"), "--mode", "single", "--record",
+                            "--gateway", "http://gw:8080", "--commit", "abcdef1", "--note", "nightly",
+                            transport=httpx.MockTransport(gateway), env={"DAS_EVAL_RECORD_KEY": "op-key"})
+    assert code == 0 and "er_0000000000000001" in err and "op-key" not in err
+    (post,) = posts
+    assert post["report"] == report and keys == ["op-key"]
+    assert post["labels"] == {"task_set": "tasks", "mode": "single", "commit": "abcdef1", "note": "nightly"}
+
+
+def test_a_failed_record_sets_the_exit_code_after_printing_the_report(tmp_path: Path) -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"error": "forbidden"})
+
+    provider, _ = llm(completion("It is 2026-12-03.", 7, 5), completion(GOOD, 30, 10))
+    code, report, err = run(tmp_path, provider, dataset(tmp_path, "time-a"), "--mode", "single", "--record",
+                            "--gateway", "http://gw:8080", "--record-key", "op-key",
+                            transport=httpx.MockTransport(refused))
+    assert code == EXIT_CONFIG_ERROR and report is not None and "403 forbidden" in err
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    provider, _ = llm(completion("It is 2026-12-03.", 7, 5), completion(GOOD, 30, 10))
+    code, report, _ = run(tmp_path, provider, dataset(tmp_path, "time-a"), "--mode", "single", "--record",
+                          "--gateway", "http://gw:8080", "--record-key", "op-key", transport=httpx.MockTransport(down))
+    assert code == EXIT_DEPENDENCY_UNREACHABLE and report is not None
+
+
+def test_record_needs_a_gateway(tmp_path: Path) -> None:
+    provider, adapter = llm()
+    code, report, err = run(tmp_path, provider, dataset(tmp_path, "time-a"), "--mode", "single", "--record")
+    assert code == EXIT_CONFIG_ERROR and report is None and "--record needs --gateway" in err and not adapter.calls

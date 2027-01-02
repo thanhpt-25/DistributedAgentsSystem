@@ -115,6 +115,10 @@ EXPECTED: dict[tuple[str, str], object] = {
     ("PUT", "/v1/admin/pools/{name}"): OPERATOR,
     ("POST", "/v1/admin/pools/{name}/restart"): OPERATOR,
     ("GET", "/v1/admin/metrics"): OPERATOR,
+    ("POST", "/v1/admin/eval-runs"): OPERATOR,  # Console v2 Phase F2 (das-quality Req 3, 4, F-D1)
+    ("GET", "/v1/admin/eval-runs"): OPERATOR,
+    ("GET", "/v1/admin/eval-runs/{run_id}"): OPERATOR,
+    ("DELETE", "/v1/admin/eval-runs/{run_id}"): OPERATOR,
     ("GET", "/healthz"): PUBLIC,
 }
 
@@ -125,7 +129,7 @@ def test_the_route_table_is_exactly_the_design_table() -> None:
 
 def test_every_entry_is_an_upper_case_method_and_an_absolute_template() -> None:
     for method, template in ROUTE_SCOPES:
-        assert method == method.upper() and method in {"GET", "POST", "PUT"}
+        assert method == method.upper() and method in {"GET", "POST", "PUT", "DELETE"}
         assert template.startswith("/")
 
 
