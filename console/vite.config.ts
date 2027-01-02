@@ -17,7 +17,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: { port: 5173, proxy: { '/v1': { target: gateway, changeOrigin: true }, '/healthz': gateway } },
-    build: { chunkSizeWarningLimit: 900 },
+    // The manifest lets scripts/check-bundle.mjs find the Overview's initial JavaScript (das-quality Req 9.4).
+    build: { chunkSizeWarningLimit: 900, manifest: true },
     test: {
       environment: 'jsdom',
       setupFiles: ['src/test/setup.ts'],

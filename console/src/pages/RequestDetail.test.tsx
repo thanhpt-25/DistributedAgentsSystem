@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { OPERATOR, json, renderPage, sse, stubGateway } from '../test/gateway'
+import { bigRequest } from '../../e2e/big-request.mjs'
 import RequestDetail from './RequestDetail'
 
 const view = (over: Record<string, unknown> = {}) => ({
@@ -143,6 +144,16 @@ describe('Request detail', () => {
     expect(first).toHaveFocus()
     await user.keyboard('{ArrowLeft}') // already the first: stays
     expect(first).toHaveFocus()
+  })
+
+  it('draws all 50 Jobs of a large Request, with the Jobs a replan replaced apart', async () => {
+    renderDetail({ 'GET /v1/requests/r-1': bigRequest('r-1') })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: 'Flow' }))
+    const graph = await screen.findByRole('group', { name: 'Plan graph' })
+    expect(graph.querySelectorAll('.flow-node:not(.flow-final):not(.replaced)')).toHaveLength(50)
+    expect(screen.getByRole('group', { name: 'Jobs replaced by a replan' }).querySelectorAll('.flow-node.replaced')).toHaveLength(3)
+    expect(within(graph).getByRole('button', { name: /Job final/ })).toBeInTheDocument()
   })
 
   it('lists the messages between the manager and its workers', async () => {

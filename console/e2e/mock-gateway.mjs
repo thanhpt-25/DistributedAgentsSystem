@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { bigRequest } from './big-request.mjs'
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url))
 const PORT = Number(process.env.PORT ?? 4173)
@@ -367,6 +368,12 @@ async function api(req, res, url) {
       const wanted = q.get('status')?.split(',')
       const items = state.requests.filter((r) => !wanted || wanted.includes(r.status)).map(listItem)
       return send(res, 200, { items })
+    }
+    // The 50-Job Request of the performance test (das-quality Req 9.1); it is not in the list, so no count changes.
+    if (path === '/v1/requests/r-big') return send(res, 200, bigRequest('r-big', Date.now() - 120_000))
+    if (path === '/v1/requests/r-big/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+      return res.end('event: request.completed\nid: 1-0\ndata: {"status":"Completed"}\n\n')
     }
     if ((m = match(/^\/v1\/requests\/([^/]+)\/events$/))) {
       const request = state.requests.find((r) => r.request_id === m[1])
