@@ -25,6 +25,7 @@ const Config = lazy(() => import('./pages/Config'))
 const Pools = lazy(() => import('./pages/Pools'))
 const Tenants = lazy(() => import('./pages/Tenants'))
 const Quality = lazy(() => import('./pages/Quality'))
+const Compare = lazy(() => import('./pages/Compare'))
 
 const Page = ({ children }: { children: ReactNode }) => <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>
 
@@ -70,6 +71,7 @@ export default function App({ client = queryClient }: { client?: QueryClient }) 
                     <Route index element={<Overview />} />
                     <Route path="requests" element={<Requests />} />
                     <Route path="requests/:id" element={<RequestDetail />} />
+                    <Route path="compare" element={<Page><Compare /></Page>} />
                     <Route path="agents" element={<Agents />} />
                     <Route path="agents/:id" element={<Page><AgentDetail /></Page>} />
                     <Route path="capabilities" element={<RequireOperator><Page><Capabilities /></Page></RequireOperator>} />

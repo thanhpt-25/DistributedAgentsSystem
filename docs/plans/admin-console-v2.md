@@ -657,6 +657,11 @@ của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
   từng task (mở ra xem từng check và lý do của Judge, hiện dạng chữ thường), xóa một run sau khi xác nhận. Tab Reviewer
   stats: 7 hoặc 30 ngày trong URL, sáu biểu đồ theo ngày, mỗi biểu đồ có bảng số; thiếu Prometheus thì hiện một lời
   giải thích. Mock gateway đọc hai báo cáo thật `eval-hard`.
+- Trạng thái F4 (branch `feat/phase-f4-compare`): trang `#/compare?a=&b=` mở từ nút "Compare with…" của Request detail
+  (gõ id hoặc chọn trong 10 request gần nhất). Job ghép theo capability đã sắp xếp rồi thứ tự trong plan; hai Job cuối
+  (không Job nào phụ thuộc) ghép với nhau khi mỗi bên có đúng một. Mỗi cặp ghi rõ bằng chữ cái gì khác (trạng thái,
+  attempt, thời gian, verdict, rework, LLM call, model, token, chi phí); Job lẻ và Job bị replan thay được liệt kê riêng;
+  hai kết quả cuối đặt cạnh nhau dạng chữ thường.
 
 Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
 tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →
