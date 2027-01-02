@@ -155,7 +155,13 @@ html { scroll-padding-top: 5rem; }
 .form-check-input { width: 1.6em; height: 1.6em; }
 .form-check-input + .form-check-label { padding-inline-start: 0.35em; vertical-align: middle; }
 .id-button { display: inline-flex; align-items: center; min-height: 24px; }
-.status-icon { margin-inline-end: 0.3em; }
+// A shape for each tone before the status word: CSS content, so the text of the badge stays the word, and the `/ ''`
+// alternative keeps screen readers to the word (das-quality Req 8.4).
+.status-success::before { content: '✓\00a0' / ''; }
+.status-info::before { content: '●\00a0' / ''; }
+.status-warning::before { content: '!\00a0' / ''; }
+.status-danger::before { content: '✕\00a0' / ''; }
+.status-secondary::before { content: '–\00a0' / ''; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

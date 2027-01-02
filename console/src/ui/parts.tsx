@@ -16,14 +16,11 @@ const TONE: Record<string, Tone> = {
   Cancelled: 'secondary', Skipped: 'secondary', Discarded: 'secondary', ended: 'secondary',
 }
 
-// A shape for each tone, so a state never rests on colour alone (das-quality Req 8.4); the word stays the label.
-const TONE_ICON: Record<Tone, string> = { success: '✓', info: '●', warning: '!', danger: '✕', secondary: '–' }
-
 export function StatusBadge({ status, tone }: { status: string; tone?: Tone }) {
   const color = tone ?? TONE[status] ?? 'secondary'
   return (
-    <CBadge color={color} shape="rounded-pill" className={`px-2 py-1 fw-medium ${color === 'warning' ? 'text-dark' : ''}`}>
-      <span className="status-icon" aria-hidden="true">{TONE_ICON[color]}</span>
+    // status-<tone> draws a shape before the word (theme.scss), so a state never rests on colour alone (Req 8.4).
+    <CBadge color={color} shape="rounded-pill" className={`px-2 py-1 fw-medium status-${color} ${color === 'warning' ? 'text-dark' : ''}`}>
       {status}
     </CBadge>
   )

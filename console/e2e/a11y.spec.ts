@@ -1,26 +1,26 @@
 // WCAG 2.2 AA checks with axe (das-quality Req 8.2): every Main_Page and the Compare view, in the light and the dark
 // colour mode, against the production build and the mock Gateway. A serious or critical violation fails the run.
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const OPERATOR = 'e2e-operator-key'
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-// Each page, with the text that shows it has loaded.
-const PAGES: [string, string][] = [
-  ['/#/', 'Overview'],
-  ['/#/requests', 'Requests'],
-  ['/#/requests/r-done?tab=summary', 'Final result'],
-  ['/#/requests/r-done?tab=flow', 'Plan graph'],
-  ['/#/requests/r-done?tab=timeline', 'Timeline by agent'],
-  ['/#/requests/r-done?tab=messages', 'Messages between agents'],
-  ['/#/agents', 'Agents'],
-  ['/#/live', 'Live feed'],
-  ['/#/dlq', 'Dead letters'],
-  ['/#/usage', 'Usage'],
-  ['/#/quality', 'Runs'],
-  ['/#/quality?tab=reviewer', 'Reviewer stats need Prometheus'],
-  ['/#/compare?a=r-done&b=r-run', 'Totals of both Requests'],
+// Each page, with what shows it has loaded.
+const PAGES: [string, (page: Page) => Locator][] = [
+  ['/#/', (p) => p.getByRole('heading', { name: 'Overview', exact: true })],
+  ['/#/requests', (p) => p.getByRole('heading', { name: 'Requests', exact: true })],
+  ['/#/requests/r-done?tab=summary', (p) => p.getByRole('heading', { name: 'Final result', exact: true })],
+  ['/#/requests/r-done?tab=flow', (p) => p.getByRole('group', { name: 'Plan graph' })],
+  ['/#/requests/r-done?tab=timeline', (p) => p.getByRole('group', { name: 'Timeline by agent' })],
+  ['/#/requests/r-done?tab=messages', (p) => p.getByRole('list', { name: 'Messages between agents' })],
+  ['/#/agents', (p) => p.getByRole('heading', { name: 'Agents', exact: true })],
+  ['/#/live', (p) => p.getByRole('heading', { name: 'Live feed', exact: true })],
+  ['/#/dlq', (p) => p.getByRole('heading', { name: 'Dead letters', exact: true })],
+  ['/#/usage', (p) => p.getByRole('heading', { name: 'Usage & cost', exact: true })],
+  ['/#/quality', (p) => p.getByRole('heading', { name: 'Runs', exact: true })],
+  ['/#/quality?tab=reviewer', (p) => p.getByText(/Reviewer stats need Prometheus/)],
+  ['/#/compare?a=r-done&b=r-run', (p) => p.getByRole('table', { name: 'Totals of both Requests' })],
 ]
 
 test.beforeEach(async ({ request }) => {
@@ -44,7 +44,7 @@ for (const mode of ['light', 'dark'] as const) {
     const found: string[] = []
     for (const [url, ready] of PAGES) {
       await page.goto(url)
-      await expect(page.getByText(ready, { exact: false }).first().or(page.getByLabel(ready).first())).toBeVisible()
+      await expect(ready(page)).toBeVisible()
       const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze()
       for (const v of violations.filter((x) => x.impact === 'serious' || x.impact === 'critical')) {
         found.push(`${url} [${v.impact}] ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`)
