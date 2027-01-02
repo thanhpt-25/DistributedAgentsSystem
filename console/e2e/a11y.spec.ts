@@ -8,16 +8,16 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 // Each page, with what shows it has loaded.
 const PAGES: [string, (page: Page) => Locator][] = [
-  ['/#/', (p) => p.getByRole('heading', { name: 'Overview', exact: true })],
-  ['/#/requests', (p) => p.getByRole('heading', { name: 'Requests', exact: true })],
+  ['/#/', (p) => p.getByRole('heading', { name: 'Overview', exact: true, level: 1 })],
+  ['/#/requests', (p) => p.getByRole('heading', { name: 'Requests', exact: true, level: 1 })],
   ['/#/requests/r-done?tab=summary', (p) => p.getByRole('heading', { name: 'Final result', exact: true })],
   ['/#/requests/r-done?tab=flow', (p) => p.getByRole('group', { name: 'Plan graph' })],
   ['/#/requests/r-done?tab=timeline', (p) => p.getByRole('group', { name: 'Timeline by agent' })],
   ['/#/requests/r-done?tab=messages', (p) => p.getByRole('list', { name: 'Messages between agents' })],
-  ['/#/agents', (p) => p.getByRole('heading', { name: 'Agents', exact: true })],
-  ['/#/live', (p) => p.getByRole('heading', { name: 'Live feed', exact: true })],
-  ['/#/dlq', (p) => p.getByRole('heading', { name: 'Dead letters', exact: true })],
-  ['/#/usage', (p) => p.getByRole('heading', { name: 'Usage & cost', exact: true })],
+  ['/#/agents', (p) => p.getByRole('heading', { name: 'Agents', exact: true, level: 1 })],
+  ['/#/live', (p) => p.getByRole('heading', { name: 'Live feed', exact: true, level: 1 })],
+  ['/#/dlq', (p) => p.getByRole('heading', { name: 'Dead letters', exact: true, level: 1 })],
+  ['/#/usage', (p) => p.getByRole('heading', { name: 'Usage & cost', exact: true, level: 1 })],
   ['/#/quality', (p) => p.getByRole('heading', { name: 'Runs', exact: true })],
   ['/#/quality?tab=reviewer', (p) => p.getByText(/Reviewer stats need Prometheus/)],
   ['/#/compare?a=r-done&b=r-run', (p) => p.getByRole('table', { name: 'Totals of both Requests' })],
