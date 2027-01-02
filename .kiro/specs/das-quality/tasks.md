@@ -47,4 +47,4 @@
         (Req 10.1 to 10.4)
   - [x] 7.2 Static chart tests; kind suite with `das-console:local` (Req 10.5)
   - [x] 7.3 `deploy/helm/das/README.md`, `console/README.md` (Req 10.6)
-- [ ] 8. Exit: the proof of Req 12 gathered in the last PR, and the plan's Phase F status updated
+- [x] 8. Exit: the proof of Req 12 gathered in the last PR, and the plan's Phase F status updated
