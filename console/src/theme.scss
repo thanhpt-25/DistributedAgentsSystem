@@ -1,11 +1,15 @@
 // CoreUI with DAS's identity: warm paper, ink, one vermilion accent. Sass variables are set before the import (compile
 // time); per-colour-mode surfaces are plain CSS variables after it, so the light/dark switch needs no recompile.
-$primary: #d4532b;
-$secondary: #7a7468;
-$success: #2f8f5b;
+// Each shade keeps white text on it and itself as text on the paper at 4.5:1 or more (WCAG 2.2 AA, das-quality Req 8.3).
+$primary: #b44725;
+$secondary: #6b655a;
+$success: #287a4d;
 $info: #3b6fb6;
-$warning: #d99a1f;
-$danger: #c93a2c;
+$warning: #d99a1f; // a warning badge carries dark text (StatusBadge), 6.5:1
+$danger: #b93427;
+// Dark mode: links and coloured text are lighter shades of the accent, 6:1 or more on the dark surfaces.
+$link-color-dark: #f08a66;
+$link-hover-color-dark: #ffa98a;
 $light: #f1ece1;
 $dark: #26211b;
 $font-family-sans-serif: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -37,6 +41,15 @@ $body-color: #26211b;
   --das-surface: #24201a;
   --das-sunken: #16130e;
   --das-rule: #3a342b;
+
+  .text-danger { color: #f0857a !important; }
+  .text-success { color: #6fcf97 !important; }
+
+  // Outline and ghost buttons draw their text in the accent itself: on the dark surfaces they take the lighter shades.
+  .btn-outline-secondary, .btn-ghost-secondary { --cui-btn-color: #cfc8ba; --cui-btn-border-color: #8c8577; }
+  .btn-outline-danger, .btn-ghost-danger { --cui-btn-color: #f0857a; --cui-btn-border-color: #c65a4d; }
+  .btn-outline-primary, .btn-ghost-primary { --cui-btn-color: #f08a66; --cui-btn-border-color: #c26443; }
+  .feed b { color: #f08a66; }
 }
 
 .card {
@@ -139,6 +152,23 @@ pre.block {
   overflow-wrap: anywhere;
 }
 
+// ---- Accessibility (das-quality Req 8.6, 8.7): a focus ring that shows on every surface and stays clear of the sticky
+// header, and targets of 24 by 24 CSS pixels at least (WCAG 2.2 SC 2.4.7, 2.4.11, 2.5.8).
+html { scroll-padding-top: 5rem; }
+:focus-visible { outline: 2px solid var(--cui-primary); outline-offset: 2px; }
+[data-coreui-theme='dark'] :focus-visible { outline-color: #f08a66; }
+.btn-sm, .btn-close, .page-link { min-width: 24px; min-height: 24px; }
+.form-check-input { width: 1.6em; height: 1.6em; }
+.form-check-input + .form-check-label { padding-inline-start: 0.35em; vertical-align: middle; }
+.id-button { display: inline-flex; align-items: center; min-height: 24px; }
+// A shape for each tone before the status word: CSS content, so the text of the badge stays the word, and the `/ ''`
+// alternative keeps screen readers to the word (das-quality Req 8.4).
+.status-success::before { content: '✓\00a0' / ''; }
+.status-info::before { content: '●\00a0' / ''; }
+.status-warning::before { content: '!\00a0' / ''; }
+.status-danger::before { content: '✕\00a0' / ''; }
+.status-secondary::before { content: '–\00a0' / ''; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -170,7 +200,10 @@ pre.block {
     &.tone-success { fill: var(--cui-success); } &.tone-warning { fill: var(--cui-warning-text-emphasis); }
     &.tone-danger { fill: var(--cui-danger); } }
 
-  &:hover rect, &:focus-visible rect { stroke-width: 2.5; }
+  .flow-hit { outline: none; }
+  .flow-words { pointer-events: none; }
+  &:hover rect { stroke-width: 2.5; }
+  &:focus-within rect { stroke-width: 3; stroke: var(--cui-primary); }
   &.selected rect { stroke-width: 3; fill: var(--das-sunken); }
   &.replaced { opacity: 0.55; rect { stroke-dasharray: 4 3; } }
   &.flow-final { cursor: default; rect { stroke: var(--cui-primary); stroke-dasharray: 2 2; } }
@@ -206,7 +239,8 @@ pre.block {
   rect { fill: var(--st, var(--cui-secondary)); opacity: 0.85; }
   rect.tl-wait { opacity: 0.3; }
   text { font-size: 10.5px; fill: var(--cui-white, #fff); pointer-events: none; }
-  &:hover rect, &:focus-visible rect { opacity: 1; }
+  &:hover rect { opacity: 1; }
+  &:focus-visible rect:not(.tl-wait) { opacity: 1; stroke: var(--cui-primary); stroke-width: 3; }
   &.selected rect:not(.tl-wait) { stroke: var(--cui-body-color); stroke-width: 2; opacity: 1; }
 }
 

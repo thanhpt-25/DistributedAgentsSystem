@@ -110,7 +110,7 @@ export default function Requests() {
         actions={
           <>
             <OpenById onOpen={open} />
-            <CFormSwitch label="Auto-refresh" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="me-2" />
+            <CFormSwitch id="auto-refresh" label="Auto-refresh" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="me-2" />
             <CButton color="primary" onClick={() => setSubmitOpen(true)}>New request</CButton>
           </>
         }

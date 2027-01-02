@@ -1,6 +1,6 @@
 // One Request: state, Jobs, transitions, usage, budget, webhook, final result, and a live Event_Stream tail; the Flow,
 // Timeline and Messages tabs show how its agents worked together (plan Phase A), loaded only when opened.
-import { CAlert, CButton, CCol, CListGroup, CListGroupItem, CNav, CNavItem, CNavLink, CProgress, CRow } from '@coreui/react'
+import { CAlert, CButton, CCol, CListGroup, CListGroupItem, CNav, CNavLink, CRow } from '@coreui/react'
 import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCancelRequest, useEventFeed, useRequest } from '../api/hooks'
@@ -12,7 +12,7 @@ import { duration, num, shortId } from '../lib/format'
 import DataTable from '../ui/DataTable'
 import CompareWith from './CompareWith'
 import JobResultsCard from './JobResults'
-import { CenteredSpinner, CopyButton, CopyId, ErrorAlert, KeyValue, PageHeader, RelTime, Section, StatusBadge } from '../ui/parts'
+import { CenteredSpinner, CopyButton, CopyId, ErrorAlert, KeyValue, Meter, PageHeader, RelTime, Section, StatusBadge } from '../ui/parts'
 import { useConfirm } from '../ui/Providers'
 
 const Communication = lazy(() => import('./request/Communication'))
@@ -59,7 +59,7 @@ function BudgetMeter({ label, used, max }: { label: string; used: number; max: n
   return (
     <div className="mb-3">
       <div className="small text-body-secondary mb-1">{label}</div>
-      <CProgress value={pct} color={pct >= HOT_PCT ? 'danger' : 'success'} />
+      <Meter pct={pct} tone={pct >= HOT_PCT ? 'danger' : 'success'} label={label} />
     </div>
   )
 }
@@ -245,13 +245,11 @@ function useTabState() {
 
 function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   return (
-    <CNav variant="tabs" role="tablist" className="mb-3">
+    <CNav as="div" variant="tabs" role="tablist" className="mb-3">
       {TABS.map((t) => (
-        <CNavItem key={t.id} role="presentation">
-          <CNavLink as="button" type="button" role="tab" aria-selected={tab === t.id} active={tab === t.id} onClick={() => onTab(t.id)}>
-            {t.label}
-          </CNavLink>
-        </CNavItem>
+        <CNavLink key={t.id} as="button" type="button" role="tab" aria-selected={tab === t.id} aria-current={undefined} active={tab === t.id} onClick={() => onTab(t.id)}>
+          {t.label}
+        </CNavLink>
       ))}
     </CNav>
   )

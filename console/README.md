@@ -95,13 +95,34 @@ npm test                # Vitest: the pure logic, and every page in jsdom agains
 npm run test:coverage   # the same, with a coverage floor (statements and lines 85%, functions 80%, branches 70%)
 npm run build           # typecheck + production bundle in dist/
 npm run e2e:install     # once: the Chromium that Playwright drives
-npm run e2e             # fourteen browser flows against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
+npm run e2e             # 22 browser flows and the axe checks (e2e/a11y.spec.ts) against dist/ and e2e/mock-gateway.mjs (run `npm run build` first)
 uv run pytest tests/unit/test_console_static.py   # API paths exist in ROUTE_SCOPES, pins, Dockerfile, nginx
 ```
 
 The component tests (`src/**/*.test.tsx`) render a page inside the app's real providers and answer `fetch` from a table of
 routes (`src/test/gateway.tsx`); an unlisted call answers 404. The browser tests (`e2e/`) cover the critical flows end to end:
 sign-in, the live feed, the plan graph, timeline and messages of a request, submit, cancel, drain, replay, the Audit log, a configuration change, issuing and revoking a key, a read-only key, a Gateway
-outage during a reload, and the colour mode.
+outage during a reload, the colour mode, the Quality page and the Compare view.
+
+## Accessibility
+
+The console aims at WCAG 2.2 AA (das-quality Req 8).
+
+- **What axe checks:** `e2e/a11y.spec.ts` runs axe (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21a`,
+  `wcag21aa`, `wcag22aa`) on the Overview, Requests, each tab of Request detail, Agents, Live feed, Dead letters, Usage,
+  both tabs of Quality and the Compare view, in the light and the dark colour mode. A `serious` or `critical` violation
+  fails CI.
+- **Colours:** the accents in `src/theme.scss` keep white text on them and themselves as text on the paper at 4.5:1 or
+  more; the dark mode uses lighter shades for links and coloured text. Colours change only there.
+- **Not by colour alone:** every status badge has its word and a shape (✓ ● ! ✕ –); chart series differ by dash pattern
+  as well as colour; the Compare view writes "Same" or "Differs: …".
+- **Charts:** every chart has "Show the numbers as a table" under it, with a caption for screen readers.
+- **Keyboard and targets:** a visible focus ring on every control, kept clear of the sticky header
+  (`scroll-padding-top`); buttons, checkboxes and close buttons are 24 by 24 CSS pixels at least. The Flow graph takes
+  Tab and Enter; the Timeline is one tab stop, the arrow keys move between bars, Home and End jump to the ends, Enter
+  opens the inspector.
+- **Checked by hand, not by axe:** the contrast of chart marks on the canvas and of the SVG text in the Flow graph and
+  the Timeline (axe does not read them), keyboard paths through the Flow graph and the Timeline, and the focus order
+  of the dialogs.
 
 Not covered, because the Gateway has no endpoint for it yet: Redis or RabbitMQ internals. Use the observability stack (Grafana, Prometheus, Jaeger; linked in the sidebar) for metric history.

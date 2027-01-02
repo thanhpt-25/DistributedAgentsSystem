@@ -3,7 +3,7 @@
 // so the other pages do not carry it. Everything comes from `GET /v1/requests/{id}?detail=true`; live updates come
 // from the Request's event stream, which refreshes that query.
 import { CButton, CButtonGroup, CCol, CRow } from '@coreui/react'
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { JobState, JobView, RequestView } from '../../api/types'
 import { callTime, handoffLabel, reviewBadge } from '../../lib/debug'
 import {
@@ -41,23 +41,28 @@ const nodeY = (row: number) => PAD + row * (NODE_H + ROW_GAP)
 function DagNode({ n, selected, onSelect, x, y }: { n: FlowNode; selected: boolean; onSelect: (id: string) => void; x: number; y: number }) {
   const review = reviewBadge(n.job)  // das-trace-debug Req 9.1: an icon and a word, not colour alone
   const label = `Job ${n.id}, ${n.state}${n.capabilities.length ? `, ${n.capabilities.join(' ')}` : ''}${n.workerId ? `, worker ${n.workerId}` : ''}${review ? `, review ${review.text}` : ''}`
+  // The button is the box alone, and the drawn words sit beside it: its name is the label, and axe checks that a
+  // control's visible words are part of its name (das-quality Req 8), which words laid out on a card are not.
   return (
-    <g
-      className={`flow-node ${stateClass(n.state)}${selected ? ' selected' : ''}${n.current ? '' : ' replaced'}`}
-      transform={`translate(${x},${y})`}
-      role="button"
-      tabIndex={0}
-      aria-label={label}
-      aria-pressed={selected}
-      onClick={() => onSelect(n.id)}
-      onKeyDown={activate(() => onSelect(n.id))}
-    >
-      <rect width={NODE_W} height={NODE_H} rx={8} />
-      <text x={10} y={20} className="flow-id">{n.id}</text>
-      <text x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
-      <text x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
-      <text x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
-      {review && <text x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
+    <g className={`flow-node ${stateClass(n.state)}${selected ? ' selected' : ''}${n.current ? '' : ' replaced'}`} transform={`translate(${x},${y})`}>
+      <g
+        className="flow-hit"
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        aria-pressed={selected}
+        onClick={() => onSelect(n.id)}
+        onKeyDown={activate(() => onSelect(n.id))}
+      >
+        <rect width={NODE_W} height={NODE_H} rx={8} />
+      </g>
+      <g className="flow-words" aria-hidden="true">
+        <text x={10} y={20} className="flow-id">{n.id}</text>
+        <text x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
+        <text x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
+        <text x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
+        {review && <text x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
+      </g>
     </g>
   )
 }
@@ -184,7 +189,7 @@ export function TimelineView({ view, selected, onSelect, now }: { view: RequestV
       <div className="d-flex align-items-center gap-2">
         <CButtonGroup size="sm" role="group" aria-label="Zoom">
           <CButton color="secondary" variant="outline" disabled={zoom === 0} onClick={() => setZoom((z) => z - 1)} aria-label="Zoom out">−</CButton>
-          <CButton color="secondary" variant="outline" onClick={() => setZoom(1)} aria-label="Reset zoom">{ZOOMS[zoom]}×</CButton>
+          <CButton color="secondary" variant="outline" onClick={() => setZoom(1)} aria-label={`Reset zoom, now ${ZOOMS[zoom]} times`}><span aria-hidden="true">{ZOOMS[zoom]}×</span></CButton>
           <CButton color="secondary" variant="outline" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom((z) => z + 1)} aria-label="Zoom in">+</CButton>
         </CButtonGroup>
         <span className="small text-body-secondary">Total {took(span)} · scroll sideways to pan · a lighter bar is an attempt waiting for a Worker</span>
@@ -210,14 +215,38 @@ export function TimelineView({ view, selected, onSelect, now }: { view: RequestV
               <text x={x(m.at) + 6} y={laneY(MANAGER_LANE) + 22}>{m.label}</text>
             </g>
           ))}
-          {tl.bars.map((b) => <TimelineBar key={`${b.jobId}#${b.attempt}`} b={b} x={x} y={laneY(b.lane)} now={now} selected={selected === b.jobId} onSelect={onSelect} />)}
+          <TimelineBars bars={tl.bars} x={x} laneY={laneY} now={now} selected={selected} onSelect={onSelect} />
         </svg>
       </div>
     </div>
   )
 }
 
-function TimelineBar({ b, x, y, now, selected, onSelect }: { b: Bar; x: (t: number) => number; y: number; now: number; selected: boolean; onSelect: (id: string) => void }) {
+const NEXT_KEYS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+
+/** The bars with one tab stop (das-quality Req 8.8): Tab reaches the Timeline once, the arrow keys move from bar to
+ * bar, Home and End jump to the first and the last, Enter or Space opens the inspector. */
+function TimelineBars({ bars, x, laneY, now, selected, onSelect }: { bars: Bar[]; x: (t: number) => number; laneY: (lane: string) => number; now: number; selected: string | null; onSelect: (id: string) => void }) {
+  const [active, setActive] = useState(0)
+  const group = useRef<SVGGElement>(null)
+  const current = Math.min(active, bars.length - 1)
+  const move = (e: KeyboardEvent) => {
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? bars.length - 1 : NEXT_KEYS[e.key] === undefined ? null : current + NEXT_KEYS[e.key]
+    if (next === null || next < 0 || next >= bars.length) return
+    e.preventDefault()
+    setActive(next)
+    group.current?.querySelectorAll<SVGGElement>('.tl-bar')[next]?.focus()
+  }
+  return (
+    <g ref={group} onKeyDown={move}>
+      {bars.map((b, i) => (
+        <TimelineBar key={`${b.jobId}#${b.attempt}`} b={b} x={x} y={laneY(b.lane)} now={now} selected={selected === b.jobId} onSelect={onSelect} tabStop={i === current} onFocus={() => setActive(i)} />
+      ))}
+    </g>
+  )
+}
+
+function TimelineBar({ b, x, y, now, selected, onSelect, tabStop, onFocus }: { b: Bar; x: (t: number) => number; y: number; now: number; selected: boolean; onSelect: (id: string) => void; tabStop: boolean; onFocus: () => void }) {
   const end = b.end ?? now
   const x1 = x(b.start)
   const x2 = Math.max(x(end), x1 + 4)
@@ -227,9 +256,10 @@ function TimelineBar({ b, x, y, now, selected, onSelect }: { b: Bar; x: (t: numb
     <g
       className={`tl-bar ${stateClass(b.end === null ? 'Dispatched' : b.outcome)}${selected ? ' selected' : ''}`}
       role="button"
-      tabIndex={0}
+      tabIndex={tabStop ? 0 : -1}
       aria-label={label}
       aria-pressed={selected}
+      onFocus={onFocus}
       onClick={() => onSelect(b.jobId)}
       onKeyDown={activate(() => onSelect(b.jobId))}
     >

@@ -6,7 +6,7 @@ import type { Chart } from '../lib/quality'
 import { Section } from './parts'
 
 const CHART_HEIGHT = 240
-const PALETTE = ['--cui-primary', '--cui-info', '--cui-warning', '--cui-success', '--cui-danger', '--cui-secondary']
+const PALETTE = ['--cui-link-color', '--cui-info', '--cui-warning', '--cui-success', '--cui-danger', '--cui-secondary']
 const DASHES = [[], [6, 4], [2, 3], [10, 3, 2, 3], [1, 1], [12, 6]]
 
 function readColors(): { series: string[]; text: string; grid: string } {
@@ -67,8 +67,10 @@ export default function SeriesChartCard({ title, chart, format, empty = 'No data
     <Section title={title}>
       {hasData ? (
         <>
-          <div style={{ position: 'relative', height: CHART_HEIGHT }} role="img" aria-label={`${title}: ${chart.series.map((s) => s.label).join(', ')}`}>
+          <div style={{ position: 'relative', height: CHART_HEIGHT }}>
             <CChartLine
+              wrapper={false}
+              aria-label={`${title}: ${chart.series.map((s) => s.label).join(', ')}. The numbers are in the table below.`}
               height={CHART_HEIGHT}
               data={{
                 labels: chart.labels,

@@ -1,6 +1,7 @@
 import { CChartBar } from '@coreui/react-chartjs'
 import { useEffect, useState } from 'react'
 import { Section } from './parts'
+import { ChartTable } from './SeriesChartCard'
 
 interface Colors {
   bar: string
@@ -13,7 +14,8 @@ const CHART_HEIGHT = 224
 function readColors(): Colors {
   const style = getComputedStyle(document.documentElement)
   const css = (name: string) => style.getPropertyValue(name).trim()
-  return { bar: css('--cui-primary'), text: css('--cui-secondary-color'), grid: css('--cui-border-color') }
+  // The link colour is the accent with 3:1 or more on the card in both colour modes (das-quality Req 8.3).
+  return { bar: css('--cui-link-color'), text: css('--cui-secondary-color'), grid: css('--cui-border-color') }
 }
 
 /** Chart colours follow the CoreUI theme variables, and refresh when the light/dark switch flips the theme. */
@@ -38,8 +40,10 @@ export default function BarChartCard({ title, datasetLabel, labels, values }: Pr
   const c = useThemeColors()
   return (
     <Section title={title}>
-      <div style={{ position: 'relative', height: CHART_HEIGHT }} role="img" aria-label={`${title}: ${datasetLabel} per day`}>
+      <div style={{ position: 'relative', height: CHART_HEIGHT }}>
         <CChartBar
+          wrapper={false}
+          aria-label={`${title}: ${datasetLabel} per day. The numbers are in the table below.`}
           height={CHART_HEIGHT}
           data={{ labels, datasets: [{ label: datasetLabel, data: values, backgroundColor: c.bar, borderRadius: 2 }] }}
           options={{
@@ -52,6 +56,7 @@ export default function BarChartCard({ title, datasetLabel, labels, values }: Pr
           }}
         />
       </div>
+      <ChartTable title={title} chart={{ labels, series: [{ label: datasetLabel, values }] }} />
     </Section>
   )
 }

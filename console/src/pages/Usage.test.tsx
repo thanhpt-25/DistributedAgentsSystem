@@ -23,10 +23,17 @@ const operatorWith = (...reports: ReturnType<typeof report>[]) => ({ ...OPERATOR
 const renderUsage = () => renderPage(<><Usage /><LocationProbe /></>, { path: '/usage' })
 
 describe('Usage', () => {
+  it('gives each chart a table of its numbers', async () => {
+    stubGateway(operatorWith(report('default', 10), report('acme', 20)))
+    renderUsage()
+    expect((await screen.findAllByText('Show the numbers as a table')).length).toBeGreaterThan(0)
+  })
+
   it('adds the tenants together in the totals and lists each model once', async () => {
     stubGateway(operatorWith(report('default', 10), report('acme', 20)))
     renderUsage()
-    expect(await screen.findByText('30')).toBeInTheDocument() // 10 + 20 submitted
+    const submitted = (await screen.findAllByText('Submitted')).find((e) => e.classList.contains('eyebrow'))?.closest('.card') as HTMLElement
+    expect(within(submitted).getByText('30')).toBeInTheDocument() // 10 + 20 submitted
     expect(screen.getByText('1.00')).toBeInTheDocument() // 0.50 + 0.50
     const models = within(screen.getByRole('heading', { name: 'By model' }).closest('.card') as HTMLElement)
     expect(models.getByText('gemma3')).toBeInTheDocument()

@@ -1,7 +1,7 @@
 // Quality (das-quality Req 6, stories QL-1 and QL-2), for Operators: the stored eval runs with their trend and a
 // task-by-task comparison of two of them, and the reviewer's verdicts, truncations, fallbacks and retries per day.
 // The Judge's reasons, notes and errors are model or operator text: they are only ever shown as plain text.
-import { CAlert, CButton, CFormCheck, CFormSelect, CNav, CNavItem, CNavLink } from '@coreui/react'
+import { CAlert, CButton, CFormCheck, CFormSelect, CNav, CNavLink } from '@coreui/react'
 import { Fragment, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
@@ -282,13 +282,11 @@ export default function Quality() {
   return (
     <>
       <PageHeader title="Quality" />
-      <CNav variant="tabs" role="tablist" className="mb-3">
+      <CNav as="div" variant="tabs" role="tablist" className="mb-3">
         {TABS.map((t) => (
-          <CNavItem key={t.id} role="presentation">
-            <CNavLink as="button" type="button" role="tab" aria-selected={tab === t.id} active={tab === t.id} onClick={() => setTab(t.id)}>
-              {t.label}
-            </CNavLink>
-          </CNavItem>
+          <CNavLink key={t.id} as="button" type="button" role="tab" aria-selected={tab === t.id} aria-current={undefined} active={tab === t.id} onClick={() => setTab(t.id)}>
+            {t.label}
+          </CNavLink>
         ))}
       </CNav>
       {tab === 'runs' ? <EvalRuns /> : <ReviewerStats />}
