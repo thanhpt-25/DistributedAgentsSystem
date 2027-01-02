@@ -83,6 +83,29 @@ export function CopyId({ id, label }: { id: string; label?: string }) {
   )
 }
 
+/** A small "Copy" button for a longer text: an instruction, a result, a command. */
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const toast = useToast()
+  return (
+    <CButton
+      size="sm"
+      color="secondary"
+      variant="ghost"
+      aria-label={label}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text)
+          toast.info('Copied')
+        } catch {
+          toast.error('Copy blocked by the browser')
+        }
+      }}
+    >
+      Copy
+    </CButton>
+  )
+}
+
 export function RelTime({ iso }: { iso: string | null | undefined }) {
   if (!iso) return <>–</>
   return <time dateTime={iso} title={new Date(iso).toLocaleString()}>{ago(iso)}</time>

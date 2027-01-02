@@ -529,7 +529,11 @@ w-2                          ├──J3 writing──┤  ├─J3 rework─┤
 - Trạng thái C4 (branch `feat/phase-c4-llm-calls`): LLMProvider ghi mỗi LLM call (kind, model, fallback, thời gian,
   token, retry, outcome, số tool call) vào log của attempt; Worker gửi tối đa 32 call kèm Job_Result, Manager lưu cùng
   Handoff_Report và từ chối bản ghi quá 32 call hoặc 8 KB; `llm_calls`, `llm_totals` (cost theo Price_Table) và
-  `llm_calls_dropped` trong job detail, cùng call review/answer của Manager.
+  `llm_calls_dropped` trong job detail, cùng call review/answer của Manager. Đã merge (#29).
+- Trạng thái C5 (branch `feat/phase-c5-console-debug`): node trong tab Flow có badge review (icon và chữ, kèm số lần
+  rework), cạnh ghi handoff `full` / `summary ✂` / `head ✂` với số byte bị cắt và số lần đọc; inspector có Reviews,
+  Brief, Handoff, bảng LLM call có tổng; mọi event (kể cả `job.reviewed`) làm mới Request; tab Summary có thẻ Logs
+  với lệnh lọc log theo `request_id` cho Operator (Compose, Kubernetes).
 
 ### Phase D: Config_Store, tenant, key, audit (≈ 6–7 tuần)
 

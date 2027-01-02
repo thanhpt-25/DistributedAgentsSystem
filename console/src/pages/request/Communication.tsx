@@ -4,13 +4,13 @@
 // from the Request's event stream, which refreshes that query.
 import { CButton, CButtonGroup, CCol, CRow } from '@coreui/react'
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { JobState, RequestView } from '../../api/types'
+import type { JobState, JobView, RequestView } from '../../api/types'
+import { callTime, handoffLabel, reviewBadge } from '../../lib/debug'
 import {
   MANAGER_LANE, attemptBars, buildFlow, buildMessages, buildTimeline, type Bar, type FlowNode, type Message,
 } from '../../lib/flow'
 import { num } from '../../lib/format'
-import { Section, StatusBadge } from '../../ui/parts'
-import { useToast } from '../../ui/Providers'
+import { CopyButton, Section, StatusBadge } from '../../ui/parts'
 
 export type CommTab = 'flow' | 'timeline' | 'messages'
 
@@ -27,32 +27,10 @@ const activate = (fn: () => void) => (e: KeyboardEvent) => {
 
 const stateClass = (s: JobState): string => `st-${s}`
 
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const toast = useToast()
-  return (
-    <CButton
-      size="sm"
-      color="secondary"
-      variant="ghost"
-      aria-label={label}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text)
-          toast.info('Copied')
-        } catch {
-          toast.error('Copy blocked by the browser')
-        }
-      }}
-    >
-      Copy
-    </CButton>
-  )
-}
-
 // ---- Flow (DAG)
 
 const NODE_W = 172
-const NODE_H = 62
+const NODE_H = 76
 const COL_GAP = 72
 const ROW_GAP = 22
 const PAD = 16
@@ -61,7 +39,8 @@ const nodeX = (layer: number) => PAD + layer * (NODE_W + COL_GAP)
 const nodeY = (row: number) => PAD + row * (NODE_H + ROW_GAP)
 
 function DagNode({ n, selected, onSelect, x, y }: { n: FlowNode; selected: boolean; onSelect: (id: string) => void; x: number; y: number }) {
-  const label = `Job ${n.id}, ${n.state}${n.capabilities.length ? `, ${n.capabilities.join(' ')}` : ''}${n.workerId ? `, worker ${n.workerId}` : ''}`
+  const review = reviewBadge(n.job)  // das-trace-debug Req 9.1: an icon and a word, not colour alone
+  const label = `Job ${n.id}, ${n.state}${n.capabilities.length ? `, ${n.capabilities.join(' ')}` : ''}${n.workerId ? `, worker ${n.workerId}` : ''}${review ? `, review ${review.text}` : ''}`
   return (
     <g
       className={`flow-node ${stateClass(n.state)}${selected ? ' selected' : ''}${n.current ? '' : ' replaced'}`}
@@ -78,12 +57,43 @@ function DagNode({ n, selected, onSelect, x, y }: { n: FlowNode; selected: boole
       <text x={NODE_W - 10} y={20} textAnchor="end" className="flow-state">{n.state}{n.attempt > 1 ? ` ⟳${n.attempt}` : ''}</text>
       <text x={10} y={38} className="flow-meta">{n.capabilities.join(', ') || (n.current ? '–' : 'replaced by replan')}</text>
       <text x={10} y={54} className="flow-meta">{n.workerId ?? 'no worker yet'}{n.generation > 0 ? ` · replan ${n.generation}` : ''}</text>
+      {review && <text x={10} y={69} className={`flow-review tone-${review.tone}`}>review {review.text}</text>}
     </g>
+  )
+}
+
+const edge = (x1: number, y1: number, x2: number, y2: number) => {
+  const mid = (x1 + x2) / 2
+  return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`
+}
+
+type Pos = Map<string, { x: number; y: number }>
+
+/** The dependency edges, each labelled with how the dependent Job was handed the result (das-trace-debug Req 9.3). */
+function DagEdges({ edges, pos, jobs, selected }: { edges: { from: string; to: string }[]; pos: Pos; jobs: Map<string, JobView>; selected: string | null }) {
+  return (
+    <>
+      {edges.map((e) => {
+        const a = pos.get(e.from)
+        const b = pos.get(e.to)
+        if (!a || !b) return null
+        const hot = selected === e.from || selected === e.to
+        const handed = handoffLabel(e.from, jobs.get(e.to))
+        const [x1, y1, x2, y2] = [a.x + NODE_W, a.y + NODE_H / 2, b.x, b.y + NODE_H / 2]
+        return (
+          <g key={`${e.from}>${e.to}`}>
+            <path className={`flow-edge${hot ? ' hot' : ''}`} d={edge(x1, y1, x2, y2)} markerEnd="url(#flow-arrow)" />
+            {handed && <text className="flow-edge-label" x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 5} textAnchor="middle">{handed}</text>}
+          </g>
+        )
+      })}
+    </>
   )
 }
 
 export function FlowView({ view, selected, onSelect }: { view: RequestView; selected: string | null; onSelect: (id: string) => void }) {
   const flow = useMemo(() => buildFlow(view), [view])
+  const jobs = useMemo(() => new Map(view.jobs.map((j) => [j.job_id, j])), [view.jobs])
   if (flow.nodes.length === 0 && flow.replaced.length === 0) return <p className="text-body-secondary mb-0">Not planned yet.</p>
   const pos = new Map(flow.nodes.map((n) => [n.id, { x: nodeX(n.layer), y: nodeY(n.row) }]))
   const finalX = nodeX(flow.layers)
@@ -91,10 +101,6 @@ export function FlowView({ view, selected, onSelect }: { view: RequestView; sele
   const sinks = flow.nodes.filter((n) => !flow.nodes.some((o) => o.dependsOn.includes(n.id)))
   const width = PAD * 2 + (flow.layers + (showFinal ? 1 : 0)) * (NODE_W + COL_GAP) - COL_GAP
   const height = PAD * 2 + Math.max(1, flow.rows) * (NODE_H + ROW_GAP) - ROW_GAP
-  const edge = (x1: number, y1: number, x2: number, y2: number) => {
-    const mid = (x1 + x2) / 2
-    return `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`
-  }
   return (
     <div className="d-grid gap-3">
       <div className="flow-scroll">
@@ -104,13 +110,7 @@ export function FlowView({ view, selected, onSelect }: { view: RequestView; sele
               <path d="M0,0 L10,5 L0,10 z" className="flow-arrowhead" />
             </marker>
           </defs>
-          {flow.edges.map((e) => {
-            const a = pos.get(e.from)
-            const b = pos.get(e.to)
-            if (!a || !b) return null
-            const hot = selected === e.from || selected === e.to
-            return <path key={`${e.from}>${e.to}`} className={`flow-edge${hot ? ' hot' : ''}`} d={edge(a.x + NODE_W, a.y + NODE_H / 2, b.x, b.y + NODE_H / 2)} markerEnd="url(#flow-arrow)" />
-          })}
+          <DagEdges edges={flow.edges} pos={pos} jobs={jobs} selected={selected} />
           {showFinal && sinks.map((s) => {
             const a = pos.get(s.id)
             return a ? <path key={`${s.id}>final`} className="flow-edge" d={edge(a.x + NODE_W, a.y + NODE_H / 2, finalX, PAD + NODE_H / 2)} markerEnd="url(#flow-arrow)" /> : null
@@ -311,6 +311,125 @@ function AttemptList({ attempts, now }: { attempts: Bar[]; now: number }) {
   )
 }
 
+// das-trace-debug Req 9.1, 9.2: the verdicts, the brief, the handoff and the LLM calls. Every text from a model or the
+// Request is shown as text, never as HTML.
+
+function Reviews({ job }: { job: JobView }) {
+  const reviews = [...(job.reviews ?? [])].sort((a, b) => a.attempt - b.attempt)
+  if (reviews.length === 0) return null
+  return (
+    <div>
+      <div className="eyebrow mb-1">Reviews</div>
+      <ul className="list-unstyled small mb-0 d-grid gap-2">
+        {reviews.map((r) => (
+          <li key={r.attempt}>
+            <div>
+              #{r.attempt} · <StatusBadge status={r.verdict} tone={r.verdict === 'pass' ? 'success' : r.verdict === 'fail' ? 'danger' : r.verdict === 'rework' ? 'warning' : 'secondary'} />
+              <span className="text-body-secondary"> → {r.effect}{r.model ? ` · ${r.model}` : ''}</span>
+            </div>
+            {r.feedback && <pre className="block mb-0">{r.feedback}</pre>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Brief({ job }: { job: JobView }) {
+  const b = job.brief
+  if (!b) return null
+  const notes = [
+    b.goal_cut ? `goal cut to ${num(Math.min(b.goal_chars, b.goal.length))} of ${num(b.goal_chars)} shown${b.request_text_sent ? ', the whole Request was sent for read_request' : ''}` : null,
+    b.retry_after_truncation ? 'retry after a cut-off reply' : null,
+  ].filter(Boolean)
+  return (
+    <div>
+      <div className="eyebrow mb-1">Brief (attempt {num(job.attempt)})</div>
+      <dl className="row mb-1 small">
+        <dt className="col-5 fw-normal text-body-secondary">Role</dt><dd className="col-7">{b.role}</dd>
+        <dt className="col-5 fw-normal text-body-secondary">Date</dt><dd className="col-7">{b.now}</dd>
+        <dt className="col-5 fw-normal text-body-secondary">Goal sent</dt><dd className="col-7">{num(b.goal_chars)} characters</dd>
+      </dl>
+      {notes.length > 0 && <div className="small text-body-secondary mb-1">{notes.join(' · ')}</div>}
+      <pre className="block">{b.goal}{b.goal.length < b.goal_chars ? ' …' : ''}</pre>
+      {b.done_when && <><div className="small text-body-secondary">Done when</div><ul className="small mb-1">{b.done_when.map((d) => <li key={d}>{d}</li>)}</ul></>}
+      {b.requirements && <><div className="small text-body-secondary">Requirements</div><ol className="small mb-1">{b.requirements.map((r) => <li key={r}>{r}</li>)}</ol></>}
+      {b.review_feedback && <><div className="small text-body-secondary">Reviewer feedback sent</div><pre className="block">{b.review_feedback}</pre></>}
+    </div>
+  )
+}
+
+function Handoff({ job }: { job: JobView }) {
+  const h = job.handoff
+  if (!h) return null
+  return (
+    <div>
+      <div className="eyebrow mb-1">Handoff</div>
+      <table className="table table-sm small mb-1">
+        <thead><tr><th scope="col">From</th><th scope="col">Shown</th><th scope="col" className="text-end">Bytes</th><th scope="col" className="text-end">Reads</th></tr></thead>
+        <tbody>
+          {h.deps.map((d) => (
+            <tr key={d.job_id}>
+              <td className="mono">{d.job_id}</td>
+              <td>{d.shown === 'full' ? 'full' : `${d.shown} ✂`}</td>
+              <td className="text-end">{num(d.shown_bytes)} / {num(d.bytes)}</td>
+              <td className="text-end">{num(d.reads)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {h.request_reads > 0 && <div className="small text-body-secondary">read_request calls: {num(h.request_reads)}</div>}
+    </div>
+  )
+}
+
+function LlmCalls({ job }: { job: JobView }) {
+  const calls = job.llm_calls ?? []
+  const totals = job.llm_totals
+  if (calls.length === 0) return null
+  return (
+    <div>
+      <div className="eyebrow mb-1">LLM calls (attempt {num(job.attempt)})</div>
+      <div className="table-responsive">
+        <table className="table table-sm small mb-1">
+          <thead>
+            <tr>
+              <th scope="col">Kind</th><th scope="col">Model</th><th scope="col" className="text-end">Tokens</th>
+              <th scope="col" className="text-end">Cost</th><th scope="col" className="text-end">Time</th>
+              <th scope="col" className="text-end">Retries</th><th scope="col" className="text-end">Tools</th>
+            </tr>
+          </thead>
+          <tbody>
+            {calls.map((c, i) => (
+              <tr key={i}>
+                <td>{c.kind}{c.outcome && c.outcome !== 'success' ? <span className="text-danger"> · {c.outcome}</span> : null}</td>
+                <td className="text-break">{c.model ?? '–'}{c.fallback ? <span title="Fallback model"> (fallback)</span> : null}</td>
+                <td className="text-end">{num(c.input_tokens)} / {num(c.output_tokens)}</td>
+                <td className="text-end">{c.cost ?? '–'}</td>
+                <td className="text-end">{callTime(c.duration_ms)}</td>
+                <td className="text-end">{c.retries ?? '–'}</td>
+                <td className="text-end">{c.tool_calls ?? '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+          {totals && (
+            <tfoot>
+              <tr className="fw-semibold">
+                <td colSpan={2}>Total, {num(totals.calls)} calls</td>
+                <td className="text-end">{num(totals.input_tokens)} / {num(totals.output_tokens)}</td>
+                <td className="text-end">{totals.cost ?? '–'}</td>
+                <td className="text-end">{callTime(totals.duration_ms)}</td>
+                <td colSpan={2} />
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+      {(job.llm_calls_dropped ?? 0) > 0 && <div className="small text-body-secondary">{num(job.llm_calls_dropped ?? 0)} more calls were not listed.</div>}
+    </div>
+  )
+}
+
 export function Inspector({ view, jobId, onSelect, now }: { view: RequestView; jobId: string | null; onSelect: (id: string) => void; now: number }) {
   const bars = useMemo(() => attemptBars(view.transitions), [view.transitions])
   if (!jobId) return <p className="text-body-secondary small mb-0">Select a Job in the graph, the timeline or the messages to see what it was asked and what it answered.</p>
@@ -355,6 +474,10 @@ export function Inspector({ view, jobId, onSelect, now }: { view: RequestView; j
       )}
       {job && !res && <div className="small text-body-secondary">No result yet.</div>}
       {failure && <div className="small text-danger">{failure}</div>}
+      {job && <Reviews job={job} />}
+      {job && <Brief job={job} />}
+      {job && <Handoff job={job} />}
+      {job && <LlmCalls job={job} />}
     </div>
   )
 }

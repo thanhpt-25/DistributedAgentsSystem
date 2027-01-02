@@ -125,11 +125,37 @@ function transitionsOf(r) {
   ]
 }
 
+// Console v2 Phase C: what the reviewed, summarized Job j2 was told, handed and spent (das-trace-debug Req 9).
+const debugOf = (job) => ({
+  ...job,
+  attempt: 2,
+  reviews: [
+    { attempt: 1, verdict: 'rework', effect: 'rework', feedback: 'Cite a source for each claim.', model: 'fake-llm', at: new Date().toISOString() },
+    { attempt: 2, verdict: 'pass', effect: 'succeeded', feedback: '', model: 'fake-llm', at: new Date().toISOString() },
+  ],
+  brief: {
+    role: 'research', now: new Date().toISOString().slice(0, 10), goal: 'Write a short report', goal_chars: 20, goal_cut: false,
+    request_text_sent: false, done_when: ['cites its sources'], requirements: null,
+    review_feedback: 'Cite a source for each claim.', retry_after_truncation: false,
+  },
+  handoff: { deps: [{ job_id: 'j1', bytes: 18_432, shown: 'summary', shown_bytes: 412, reads: 3 }], request_reads: 0 },
+  llm_calls: [
+    { kind: 'tool_round', model: 'fake-llm', fallback: false, duration_ms: 2140, input_tokens: 5120, output_tokens: 380, retries: 1, outcome: 'success', tool_calls: 2, cost: null },
+    { kind: 'tool_round', model: 'fake-llm', fallback: false, duration_ms: 900, input_tokens: 800, output_tokens: 200, retries: 0, outcome: 'success', tool_calls: 0, cost: null },
+    { kind: 'review', model: 'fake-llm', fallback: null, duration_ms: null, input_tokens: 700, output_tokens: 20, retries: null, outcome: null, tool_calls: null, cost: null },
+  ],
+  llm_totals: { calls: 3, input_tokens: 6620, output_tokens: 600, duration_ms: 3040, cost: null },
+  llm_calls_dropped: 0,
+})
+
 function requestView(r) {
   const done = r.status === 'Completed'
   return {
     request_id: r.request_id, status: r.status, priority: 'normal', replans: 0,
-    jobs: [jobView('j1', 'Search the sources', [], done ? 'Succeeded' : 'Dispatched', done), jobView('j2', 'Write it up', ['j1'], done ? 'Succeeded' : 'Waiting', done)],
+    jobs: [
+      jobView('j1', 'Search the sources', [], done ? 'Succeeded' : 'Dispatched', done),
+      done ? debugOf(jobView('j2', 'Write it up', ['j1'], 'Succeeded', true)) : jobView('j2', 'Write it up', ['j1'], 'Waiting', false),
+    ],
     transitions: transitionsOf(r),
     token_usage: { input_tokens: 100, output_tokens: 50, total_tokens: 150 }, estimated_cost: null,
     replay_history: [], budget: null, webhook: null,
