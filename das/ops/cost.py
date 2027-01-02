@@ -172,8 +172,26 @@ def estimate_cost(records: Iterable[_UsageRecordLike], table: PriceTable) -> Cos
     )
 
 
+def call_cost(
+    table: PriceTable | None, provider: str | None, model: str | None, input_tokens: int, output_tokens: int
+) -> Decimal | None:
+    """Unrounded cost of one LLM call (Console v2 Phase C, das-trace-debug Req 6.4), priced like a Usage_Record;
+    ``None`` without a Price_Table or an entry for the pair."""
+    if table is None or provider is None or model is None:
+        return None
+    entry = table.lookup(provider, model)
+    if entry is None:
+        return None
+    with decimal.localcontext(prec=_PRECISION):
+        return (
+            Decimal(input_tokens) * entry.input_per_million / _MILLION
+            + Decimal(output_tokens) * entry.output_per_million / _MILLION
+        )
+
+
 __all__ = [
     "MAX_PRICE_ENTRIES",
+    "call_cost",
     "CostReport",
     "ModelCost",
     "PriceEntry",

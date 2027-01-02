@@ -18,6 +18,7 @@ from dataclasses import replace
 from typing import Literal, Protocol, runtime_checkable
 
 from das.clock import Clock, SystemClock
+from das.llm.calls import LLMCallKind, LLMCallNote, current_call_log
 from das.llm.base import ROLES, ChatMessage, Completion, ModelParams, ProviderAdapter
 from das.llm.errors import (
     AuthLLMError,
@@ -68,6 +69,18 @@ class LLMCallObserver(Protocol):
         ``usage`` is set only for ``success`` with usage reported by the provider.
         """
         ...
+
+
+class _Tally:
+    """What one logical call did across its retries and its fallback, for the current :class:`LLMCallLog`."""
+
+    __slots__ = ("retries", "outcome", "model", "fallback")
+
+    def __init__(self) -> None:
+        self.retries = 0
+        self.outcome: LLMOutcome = "non_transient_error"
+        self.model = ""
+        self.fallback = False
 
 
 def classify_outcome(exc: BaseException) -> LLMOutcome:
@@ -232,6 +245,7 @@ class LLMProvider:
         operation: LLMOperation,
         model: str | None = None,
         max_output_tokens: int | None = None,
+        kind: LLMCallKind = "completion",
     ) -> Completion:
         """Run one completion, retrying transient failures up to ``retry_count`` times.
 
@@ -244,13 +258,13 @@ class LLMProvider:
         observed) and :class:`LLMCallFailed` on a permanent error or exhausted
         retries. ``asyncio.CancelledError`` propagates without ``on_finished``;
         retries already reported stay reported (Req 4.7). ``max_output_tokens`` replaces the provider's own limit for
-        this call (Phase 8 Req 9.2).
+        this call (Phase 8 Req 9.2). ``kind`` is what the call is noted as (das-trace-debug Req 6.1).
         """
         _validate_messages(messages)
         msgs = tuple(messages)
         return await self._run(
             lambda used: self._adapter.complete_once(system, msgs, used, self._timeout), Completion, model, operation,
-            max_output_tokens,
+            max_output_tokens, kind,
         )
 
     @property
@@ -267,6 +281,7 @@ class LLMProvider:
         operation: LLMOperation,
         model: str | None = None,
         max_output_tokens: int | None = None,
+        kind: LLMCallKind = "tool_round",
     ) -> ToolTurn:
         """One completion in a conversation with tools: the model's text, its tool calls, or both (Req 5.2, 5.6).
 
@@ -283,7 +298,7 @@ class LLMProvider:
         conversation, offered = tuple(turns), tuple(tools)
         return await self._run(
             lambda used: adapter(system, conversation, offered, used, self._timeout), ToolTurn, model, operation,
-            max_output_tokens,
+            max_output_tokens, kind,
         )
 
     async def _run[R: (Completion, ToolTurn)](
@@ -293,18 +308,56 @@ class LLMProvider:
         model: str | None,
         operation: LLMOperation,
         max_output_tokens: int | None = None,
+        kind: LLMCallKind = "completion",
     ) -> R:
-        """One call on ``model`` (the provider's own when ``None``), then at most one more on the Fallback_Model."""
+        """One call on ``model`` (the provider's own when ``None``), then at most one more on the Fallback_Model.
+
+        The whole of it is one note for the :class:`LLMCallLog` of the context, if any (das-trace-debug Req 6.1)."""
         base = self._params if max_output_tokens is None else replace(self._params, max_output_tokens=max_output_tokens)
         used = base if model is None else replace(base, model=model)
+        tally = _Tally()
+        start = self._clock.monotonic()
+        result: R | None = None
         try:
-            return await self._attempt(call, expected, used, operation)
-        except LLMCallFailed as failure:
-            fallback = self._fallback_model
-            if fallback is None or not failure.permanent or failure.auth or fallback == used.model:
-                raise
-            self._notify_fallback(operation, used.model)
-            return await self._attempt(call, expected, replace(base, model=fallback), operation)
+            try:
+                result = await self._attempt(call, expected, used, operation, tally)
+            except LLMCallFailed as failure:
+                fallback = self._fallback_model
+                if fallback is None or not failure.permanent or failure.auth or fallback == used.model:
+                    raise
+                self._notify_fallback(operation, used.model)
+                tally.fallback = True
+                result = await self._attempt(call, expected, replace(base, model=fallback), operation, tally)
+            return result
+        except asyncio.CancelledError:
+            raise  # a cancelled call is not noted, like a cancelled call is not observed (Req 4.7)
+        except Exception:
+            self._note(kind, tally, start, None)
+            raise
+        finally:
+            if result is not None:
+                self._note(kind, tally, start, result)
+
+    def _note(self, kind: LLMCallKind, tally: _Tally, start: float, result: Completion | ToolTurn | None) -> None:
+        call_log = current_call_log()
+        if call_log is None:
+            return
+        try:
+            usage = result.usage if result is not None else None
+            note = LLMCallNote(
+                kind=kind,
+                model=tally.model,
+                fallback=tally.fallback,
+                duration_ms=max(0, int(round((self._clock.monotonic() - start) * 1000))),
+                input_tokens=usage.input_tokens if usage is not None else 0,
+                output_tokens=usage.output_tokens if usage is not None else 0,
+                retries=tally.retries,
+                outcome=tally.outcome,
+                tool_calls=len(result.calls) if isinstance(result, ToolTurn) else 0,
+            )
+            call_log.note_llm_call(self._adapter.provider, note)
+        except Exception:  # a note must never break the call
+            log.warning("llm_call_log_failed", exc_info=True)
 
     async def _attempt[R: (Completion, ToolTurn)](
         self,
@@ -312,8 +365,11 @@ class LLMProvider:
         expected: type[R],
         params: ModelParams,
         operation: LLMOperation,
+        tally: _Tally | None = None,
     ) -> R:
         """One model's turn: the call and its transient retries (the Phase 2 loop, bound to ``params``)."""
+        tally = tally if tally is not None else _Tally()
+        tally.model = params.model
         attrs = {
             "llm.provider": self._adapter.provider,
             "llm.model": params.model,
@@ -332,7 +388,8 @@ class LLMProvider:
                             f"adapter returned {type(completion).__name__}, expected {expected.__name__}"
                         )
                 except PermanentLLMError as exc:
-                    self._finish(operation, classify_outcome(exc), start, None, params)
+                    tally.outcome = classify_outcome(exc)
+                    self._finish(operation, tally.outcome, start, None, params)
                     raise self._failed(
                         str(exc) or type(exc).__name__, attempts, params,
                         permanent=True, auth=isinstance(exc, AuthLLMError),
@@ -347,13 +404,17 @@ class LLMProvider:
                     raise
                 except Exception:
                     # Unexpected adapter failure: still one finished, non-retried call.
+                    tally.outcome = "non_transient_error"
                     self._finish(operation, "non_transient_error", start, None, params)
                     raise
                 else:
+                    tally.outcome = "success"
                     return self._succeeded(operation, completion, start, span, params)
                 if attempts > self._retry_count:
-                    self._finish(operation, classify_outcome(cause), start, None, params)
+                    tally.outcome = classify_outcome(cause)
+                    self._finish(operation, tally.outcome, start, None, params)
                     raise self._failed(reason, attempts, params) from cause
+                tally.retries += 1
                 span.add_event(
                     "retry", {"das.attempt": attempts, "error.type": type(cause).__name__}
                 )

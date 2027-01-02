@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import heapq
+from decimal import Decimal
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -99,7 +100,7 @@ from das.observability import bind_request, get_logger
 from das.observability.metrics import GatewayMetrics, MetricsRecorder, NoopRecorder
 from das.observability.trace_context import TraceContext
 from das.observability.tracing import NoopTracer, Tracer
-from das.ops.cost import PriceTable, estimate_cost
+from das.ops.cost import PriceTable, call_cost, estimate_cost, format_amount
 from das.ops.usage import summarize_usage
 from das.registry import AgentRegistry
 from das.state.redisclient import client_from_url
@@ -266,6 +267,54 @@ def handoff_view(record: JobDebugRecord | None) -> dict[str, Any] | None:
     return view
 
 
+#: Operations of the Manager's own calls for one attempt of a Job (das-trace-debug Req 6.4).
+MANAGER_CALL_OPERATIONS: Final = ("review", "answer")
+
+
+def llm_call_views(
+    snap: StoredRequest,
+    job_id: str,
+    attempt: int,
+    record: JobDebugRecord | None,
+    price_table: PriceTable | None,
+    *,
+    operator: bool,
+) -> tuple[list[dict[str, Any]], dict[str, Any], int]:
+    """``llm_calls``, ``llm_totals`` and ``llm_calls_dropped`` of one attempt (das-trace-debug Req 6.4, 6.5): the
+    Worker's LLM_Call_Summaries, then the Manager's calls from the stored Usage_Records (tokens only). Each call is
+    priced with the Price_Table, ``cost`` ``null`` without a price; the model of a Manager call only for an Operator
+    (Req 8.1). ``snap`` must be loaded with its usage."""
+    calls: list[dict[str, Any]] = []
+    costs: list[Decimal | None] = []
+    provider = record.provider if record is not None else None
+    for summary in (record.llm_calls or []) if record is not None else []:
+        cost = call_cost(price_table, provider, summary.model, summary.input_tokens, summary.output_tokens)
+        costs.append(cost)
+        calls.append({**summary.model_dump(mode="json"), "cost": format_amount(cost) if cost is not None else None})
+    for usage in snap.usage or []:
+        if usage.operation not in MANAGER_CALL_OPERATIONS or (usage.job_id, usage.attempt) != (job_id, attempt):
+            continue
+        tokens = usage.usage
+        cost = call_cost(price_table, usage.provider, usage.model, tokens.input_tokens, tokens.output_tokens)
+        costs.append(cost)
+        calls.append({
+            "kind": usage.operation, "model": usage.model if operator else None, "fallback": None,
+            "duration_ms": None, "input_tokens": tokens.input_tokens, "output_tokens": tokens.output_tokens,
+            "retries": None, "outcome": None, "tool_calls": None,
+            "cost": format_amount(cost) if cost is not None else None,
+        })
+    priced = [c for c in costs if c is not None]
+    totals = {
+        "calls": len(calls),
+        "input_tokens": sum(c["input_tokens"] for c in calls),
+        "output_tokens": sum(c["output_tokens"] for c in calls),
+        "duration_ms": sum(c["duration_ms"] or 0 for c in calls),
+        # The total only when every call has a price, so a partial sum never reads as the whole.
+        "cost": format_amount(sum(priced, Decimal(0))) if calls and len(priced) == len(costs) else None,
+    }
+    return calls, totals, record.llm_calls_dropped if record is not None else 0
+
+
 def _job_detail(
     snap: StoredRequest,
     job_id: str,
@@ -274,6 +323,7 @@ def _job_detail(
     operator: bool = False,
     briefs: Mapping[tuple[str, int], BriefRecord] | None = None,
     debug: Mapping[tuple[str, int], JobDebugRecord] | None = None,
+    price_table: PriceTable | None = None,
 ) -> dict[str, Any]:
     """What one Job was asked and what its Worker answered, for ``?detail=true``.
 
@@ -283,6 +333,8 @@ def _job_detail(
     rec = snap.jobs[job_id]
     res = snap.results.get((job_id, rec.attempt)) if rec.attempt >= 1 else None
     current = (job_id, rec.attempt)
+    record = (debug or {}).get(current)
+    calls, totals, dropped = llm_call_views(snap, job_id, rec.attempt, record, price_table, operator=operator)
     return {
         "instruction": rec.job.instruction,
         "capabilities": list(rec.job.capabilities),
@@ -293,7 +345,10 @@ def _job_detail(
         "result": res.model_dump(mode="json", exclude={"request_id", "job_id", "worker_id"}) if res else None,
         "reviews": review_views(reviews or {}, job_id, operator=operator),
         "brief": brief_view(snap, job_id, (briefs or {}).get(current)),  # das-trace-debug Req 4.2
-        "handoff": handoff_view((debug or {}).get(current)),  # das-trace-debug Req 5.4
+        "handoff": handoff_view(record),  # das-trace-debug Req 5.4
+        "llm_calls": calls,  # das-trace-debug Req 6.4, 6.5
+        "llm_totals": totals,
+        "llm_calls_dropped": dropped,
     }
 
 
@@ -347,7 +402,12 @@ def request_view(
             {
                 "job_id": jid,
                 "state": rec.state.value,
-                **(_job_detail(snap, jid, reviews, operator=operator, briefs=briefs, debug=debug) if detail else {}),
+                **(
+                    _job_detail(snap, jid, reviews, operator=operator, briefs=briefs, debug=debug,
+                                price_table=price_table)
+                    if detail
+                    else {}
+                ),
             }
             for jid, rec in snap.jobs.items()
         ],

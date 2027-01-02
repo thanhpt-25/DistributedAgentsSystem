@@ -114,12 +114,18 @@ result stored in `:results` is the payload without them (Req 5.3).
           "retry_after_truncation": false},
 "handoff": {"deps": [...], "request_reads": 0},
 "llm_calls": [{"kind": "completion", "model": "gpt-x", "fallback": false, "duration_ms": 900, "input_tokens": 800,
-               "output_tokens": 200, "retries": 0, "outcome": "success", "tool_calls": 0, "cost": 0.0012}],
-"llm_totals": {"calls": 2, "input_tokens": 1600, "output_tokens": 240, "duration_ms": 1300, "cost": 0.0019},
+               "output_tokens": 200, "retries": 0, "outcome": "success", "tool_calls": 0, "cost": "0.001200"}],
+"llm_totals": {"calls": 2, "input_tokens": 1600, "output_tokens": 240, "duration_ms": 1300, "cost": "0.001900"},
 "llm_calls_dropped": 0
 ```
 
-`cost` uses `das/ops/cost.py` with the Price_Table of the Gateway, per model, and is `null` without one. The detail
+`cost` uses `das/ops/cost.py` with the Price_Table of the Gateway, per model, and is `null` without one; amounts are
+strings with six decimals, like `estimated_cost`. `llm_totals.cost` is `null` unless every call has a price, so a
+partial sum never reads as the whole. A Manager call (`review`, `answer`) has tokens only: its `fallback`,
+`duration_ms`, `retries`, `outcome` and `tool_calls` are `null`, and its `model` is for Operators (Req 8.1).
+Settled in C4: the provider notes each call itself, in an `LLMCallLog` it finds in a `ContextVar`
+(`das/llm/calls.py`), rather than through the observer hooks, so the note sees the whole call with its retries and
+its fallback; callers name the kind (`correction`), the default is `completion` or `tool_round`. The detail
 reads the three hashes with one `HMGET` each for the current attempts, plus `HGETALL :reviews`, in the pipeline that
 already loads `?detail=true`.
 

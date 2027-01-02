@@ -420,7 +420,7 @@ class JobExecutor:
         ]
         try:
             second = await self._provider.complete(
-                SYSTEM_PROMPT, retry, operation="job", model=first.model, max_output_tokens=limit
+                SYSTEM_PROMPT, retry, operation="job", model=first.model, max_output_tokens=limit, kind="correction"
             )
         except LLMCallFailed as exc:
             failed_model = exc.model if exc.model != self._provider.params.model else None
@@ -478,7 +478,8 @@ class JobExecutor:
         conversation: list[Turn] = [*turns, ChatMessage(role="user", content=build_correction_message(verdict))]
         try:
             reply = await self._provider.complete_with_tools(
-                SYSTEM_PROMPT, conversation, specs, operation="job", model=model, max_output_tokens=limit
+                SYSTEM_PROMPT, conversation, specs, operation="job", model=model, max_output_tokens=limit,
+                kind="correction",
             )
         except LLMCallFailed as exc:
             failed_model = exc.model if exc.model != self._provider.params.model else None
@@ -517,6 +518,10 @@ class JobExecutor:
             duration_ms=max(0, int(round(elapsed * 1000))),
             summary=summary,
             handoff=recorder.handoff() if recorder is not None else None,  # das-trace-debug Req 5.1
+            # das-trace-debug Req 6.1, 6.2: the attempt's LLM calls, as the provider noted them.
+            provider=recorder.provider if recorder is not None else None,
+            llm_calls=recorder.llm_calls() if recorder is not None else None,
+            llm_calls_dropped=recorder.llm_calls_dropped if recorder is not None else 0,
         )
 
 

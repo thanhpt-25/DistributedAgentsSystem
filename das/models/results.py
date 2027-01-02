@@ -7,7 +7,7 @@ from typing import Any, Literal
 from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
 
 from das.models.base import DasModel, WithOutputSchema
-from das.models.debug import HandoffReport
+from das.models.debug import HandoffReport, LLMCallSummary
 from das.models.job import JobState
 
 
@@ -55,23 +55,33 @@ class JobResultPayload(DasModel):
     #: Console v2 Phase C (das-trace-debug Req 5.1): sent only with ``worker.report_debug``; the Manager takes it out
     #: before storing the result (Req 5.3). Left out of the bytes when unset.
     handoff: HandoffReport | None = None
+    #: das-trace-debug Req 6.1: with ``worker.report_debug``, the Worker's provider and one LLM_Call_Summary per LLM
+    #: call of the attempt (at most 32; ``llm_calls_dropped`` counts the rest). Taken out like ``handoff``.
+    provider: str | None = None
+    llm_calls: list[LLMCallSummary] | None = None
+    llm_calls_dropped: int = Field(default=0, ge=0)
 
     @model_serializer(mode="wrap")
     def _omit_absent_summary(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         data: dict[str, Any] = handler(self)
-        for name in ("summary", "handoff"):
+        for name in ("summary", "handoff", "provider", "llm_calls"):
             if data.get(name) is None:
                 data.pop(name, None)
+        if not data.get("llm_calls_dropped"):
+            data.pop("llm_calls_dropped", None)
         return data
 
     @property
     def has_debug(self) -> bool:
-        """Whether the result carries what the Manager stores apart from it (Req 5.2)."""
-        return self.handoff is not None
+        """Whether the result carries what the Manager stores apart from it (Req 5.2, 6.3)."""
+        return (self.handoff is not None or self.provider is not None or self.llm_calls is not None
+                or self.llm_calls_dropped > 0)
 
     def without_debug(self) -> JobResultPayload:
         """The result as it is stored: without the Worker's debug fields (Req 5.3)."""
-        return self.model_copy(update={"handoff": None}) if self.has_debug else self
+        if not self.has_debug:
+            return self
+        return self.model_copy(update={"handoff": None, "provider": None, "llm_calls": None, "llm_calls_dropped": 0})
 
 
 class JobDispatchPayload(WithOutputSchema):

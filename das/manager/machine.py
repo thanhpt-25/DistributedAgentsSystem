@@ -874,8 +874,16 @@ def _on_result(
     if record.state not in (JobState.READY, JobState.DISPATCHED):
         return
     job_id = result.job_id
-    if result.has_debug:  # das-trace-debug Req 5.2, 5.3: stored apart, behind the result's own HSETNX
-        w.new_debug.append(JobDebugRecord(job_id=job_id, attempt=result.attempt, handoff=result.handoff))
+    if result.has_debug:  # das-trace-debug Req 5.2, 5.3, 6.3: stored apart, behind the result's own HSETNX
+        debug = JobDebugRecord(
+            job_id=job_id, attempt=result.attempt, handoff=result.handoff, provider=result.provider,
+            llm_calls=result.llm_calls, llm_calls_dropped=result.llm_calls_dropped,
+        )
+        refusal = debug.refusal()
+        if refusal is None:
+            w.new_debug.append(debug)
+        else:  # Req 8.5: not stored, named without its content; the Job goes on as if none was sent
+            w.warnings.append(f"a debug record was not stored: {refusal}")  # no Job_ID (Req 8.3)
         result = result.without_debug()
     w.results[key] = result
     w.new_results.append(result)
