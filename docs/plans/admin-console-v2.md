@@ -20,7 +20,7 @@ trả lại bao nhiêu lần và vì sao, lúc nào replan, LLM call nào chậm
 | C | Trace và debug: verdict của reviewer, brief, handoff, LLM call, liên kết Jaeger | Có (lưu verdict, brief, handoff, LLM call, trace_id; không Loki, xem Q4) |
 | D | Config_Store trong Redis: cấu hình, tenant, key sửa được trên UI (có version, diff, rollback, audit) | Có, thay đổi lớn nhất về state |
 | E | Điều khiển đội agent: scale worker pool, đổi concurrency, restart, tạm dừng capability | Có (Fleet_Controller mới) |
-| F | Chất lượng: kết quả eval, xu hướng; hoàn thiện UX, a11y, hiệu năng | Có (ít) |
+| F | Chất lượng: kết quả eval, xu hướng, so sánh hai Request; hoàn thiện a11y, hiệu năng, Helm cho console | Có (ít: lưu eval run trong Redis, truy vấn Prometheus theo ngày) |
 
 Phase A làm được ngay và cho giá trị lớn nhất với chi phí thấp nhất, vì `GET /v1/requests/{id}?detail=true` đã trả về
 đủ `depends_on`, `worker_id`, `attempt`, `result` và `transitions` có thời điểm.
@@ -154,7 +154,7 @@ lượng. Cột P là phase dự kiến.
 | CM-5 | Là operator, tôi xem live feed toàn hệ thống | Luồng event mọi Request (lọc theo tenant, capability, loại event, trạng thái); tạm dừng/tiếp tục; giữ tối đa N dòng | B |
 | CM-6 | Là developer, tôi thấy review trả lại Job và vì sao | Verdict pass/rework/fail, feedback, lần rework; badge trên node DAG | C |
 | CM-7 | Là developer, tôi thấy handoff | Mũi tên giữa Job ghi "đầy đủ" hay "tóm tắt (x KB bị cắt)" và số lần Worker gọi `read_result` | C |
-| CM-8 | Là developer, tôi so sánh hai lần chạy cùng prompt | Diff số Job, token, thời gian, verdict, final summary (side-by-side) | E |
+| CM-8 | Là developer, tôi so sánh hai lần chạy cùng prompt | Diff số Job, token, thời gian, verdict, final summary (side-by-side) | F |
 
 ### 4.3 Trace và debug (TR)
 
@@ -200,8 +200,8 @@ Logs thì làm bước tùy chọn C8 (Req 11 của `.kiro/specs/das-trace-debug
 
 | Mã | Story | Tiêu chí chấp nhận | P |
 |---|---|---|---|
-| QL-1 | Xem kết quả `das eval-answers` | Bảng các run: điểm DAS vs Single, token, thời gian; drill-down theo task | E |
-| QL-2 | Xem xu hướng chất lượng vận hành | Tỉ lệ rework/fail của reviewer, truncation, fallback theo ngày (từ Prometheus) | E |
+| QL-1 | Xem kết quả `das eval-answers` | Bảng các run: điểm DAS vs Single, token, thời gian; drill-down theo task | F |
+| QL-2 | Xem xu hướng chất lượng vận hành | Tỉ lệ rework/fail của reviewer, truncation, fallback theo ngày (từ Prometheus) | F |
 
 ## 5. Kiến trúc và tech stack đề xuất
 
@@ -311,34 +311,35 @@ oauth2-proxy* (tùy chọn, trước nginx)      * = mới trong v2
 
 ## 6. API backend còn thiếu
 
-Trạng thái: **có** = dùng được ngay; **một phần** = có dữ liệu nhưng thiếu trường/hình dạng; **thiếu** = phải làm.
+Trạng thái (cập nhật 2027-01-02, sau Phase C; chữ trong ngoặc là phase đã làm): **có** = dùng được ngay; **một phần** =
+có dữ liệu nhưng thiếu trường/hình dạng; **thiếu** = phải làm.
 
 | Endpoint / thay đổi | Mục đích | Trạng thái | Story | Quyền |
 |---|---|---|---|---|
 | `GET /v1/requests/{id}?detail=true` | DAG, swimlane, inspector cho Phase A (dựng ở client từ `depends_on`, `transitions`) | có | CM-1..4, TR-3 | read |
 | `GET /v1/requests/{id}/events` | Cập nhật trực tiếp | có | CM-4 | read |
-| Thêm `trace_id`, `replans`, timing từng attempt vào RequestView | Deep-link Jaeger, swimlane chính xác khi retry | một phần | TR-1, CM-2 | read |
-| Thêm `brief` (goal rút gọn, role, done_when) và `handoff` (dependency nào đầy đủ/tóm tắt, bytes, số `read_result`) vào job detail | Xem đúng điều Worker được nói | thiếu | CM-3, CM-7 | read |
-| Lưu verdict reviewer + event `job.reviewed` | Thấy rework/fail | thiếu | CM-6 | read |
-| `GET /v1/agents/{agent_id}` | Chi tiết một agent (card, cấu hình hash, version) | thiếu | AG-2 | read (theo Req 2.6) |
-| `GET /v1/admin/agents/{agent_id}/jobs` | Job gần nhất của agent | thiếu | AG-2 | operator |
-| `GET /v1/admin/capabilities` | Capability catalog: card, worker, queue depth | một phần (card trong registry, depth chỉ có ở metric) | AG-4 | operator |
-| `GET /v1/admin/events` (SSE) | Live feed toàn hệ thống | thiếu | CM-5 | admin (tenant) / operator (tất cả) |
-| `GET /v1/requests` thêm lọc `capability`, `worker`, `error`, tìm theo id | Tìm kiếm | một phần | TR-4 | read |
-| `GET /v1/admin/metrics?name=...` | Số liệu đặt tên trước từ Prometheus | thiếu | AG-2, AG-4, QL-2 | operator |
+| Thêm `trace_id`, `replans`, timing từng attempt vào RequestView | Deep-link Jaeger, swimlane chính xác khi retry | có (`replans`, `transitions[].at` từ trước; `trace_id`, `trace_sampled`, `trace_url` ở C1) | TR-1, CM-2 | read |
+| Thêm `brief` (goal rút gọn, role, done_when) và `handoff` (dependency nào đầy đủ/tóm tắt, bytes, số `read_result`) vào job detail | Xem đúng điều Worker được nói | có (C3; LLM call ở C4) | CM-3, CM-7 | read |
+| Lưu verdict reviewer + event `job.reviewed` | Thấy rework/fail | có (C2) | CM-6 | read |
+| `GET /v1/agents/{agent_id}` | Chi tiết một agent (card, cấu hình hash, version) | có (B) | AG-2 | read (theo Req 2.6) |
+| `GET /v1/admin/agents/{agent_id}/jobs` | Job gần nhất của agent | có (B) | AG-2 | operator |
+| `GET /v1/admin/capabilities` | Capability catalog: card, worker, queue depth | có (B; depth từ Prometheus khi có `gateway.prometheus_url`) | AG-4 | operator |
+| `GET /v1/admin/events` (SSE) | Live feed toàn hệ thống | có (B) | CM-5 | admin (tenant) / operator (tất cả) |
+| `GET /v1/requests` thêm lọc `capability`, `worker`, `error`, tìm theo id | Tìm kiếm | một phần (B: chỉ mở theo id; lọc là nợ của Phase B, ngoài Phase F theo Q-F4) | TR-4 | read |
+| `GET /v1/admin/metrics?name=...` | Số liệu đặt tên trước từ Prometheus | có (B, truy vấn tức thời); theo ngày `range=7d\|30d` ở F1 | AG-2, AG-4, QL-2 | operator |
 | `GET /v1/admin/logs?request_id=&agent_id=` | Log từ Loki | không làm trong Phase C (Q4); chỉ nếu làm C8 | LG-1, LG-2 | admin / operator |
-| `GET /v1/admin/audit` | Audit truy vấn được | thiếu | AC-2 | admin / operator |
-| `GET /v1/admin/config/{scope}` (`?version=`), `PUT` (với `If-Match`) | Đọc/ghi cấu hình theo scope, có version | thiếu | CF-1, CF-2, CF-5 | GET operator / admin (tenant mình); PUT operator |
-| `GET /v1/admin/config/{scope}/history`, `POST .../rollback` | Lịch sử, diff, rollback | thiếu | CF-4 | operator |
-| `GET /v1/admin/config/schema` | JSON Schema + nhãn `hot`/`restart` để sinh form | thiếu | CF-2 | operator |
-| `GET /v1/admin/agents/{id}/config` | Cấu hình hiệu lực + nguồn từng giá trị + `config_version` đang chạy | thiếu | AG-5, CF-1 | operator |
-| `GET/POST /v1/admin/tenants`, `GET/PUT /v1/admin/tenants/{t}/settings` | Tenant và settings | thiếu | CF-3, AC-3 | operator (admin đọc tenant mình) |
-| `GET/POST /v1/admin/keys`, `POST /v1/admin/keys/{fp}/revoke`, `POST .../rotate` | Quản lý key | thiếu | AC-3 | operator; admin trong tenant mình (xem Q9) |
-| `GET/POST /v1/admin/pools`, `GET/PUT/DELETE /v1/admin/pools/{name}` | Worker pool: desired + observed | thiếu | AG-7, AG-11 | operator |
-| `POST /v1/admin/pools/{name}/restart`, `POST /v1/admin/agents/{id}/restart` | Restart mềm / rolling | thiếu | AG-9 | operator |
-| `PUT /v1/admin/agents/{id}/concurrency` | Đổi concurrency nóng | thiếu | AG-8 | operator |
-| `POST /v1/admin/capabilities/{c}/pause`, `/resume` | Tạm dừng capability | thiếu | AG-10 | operator |
-| `GET /v1/admin/eval-runs` | Kết quả eval | thiếu (hiện là file trong `docs/benchmarks/`) | QL-1 | read |
+| `GET /v1/admin/audit` | Audit truy vấn được | có (D1) | AC-2 | admin / operator |
+| `GET /v1/admin/config/{scope}` (`?version=`), `PUT` (với `If-Match`) | Đọc/ghi cấu hình theo scope, có version | có (D2) | CF-1, CF-2, CF-5 | operator |
+| `GET /v1/admin/config/{scope}/history`, `POST .../rollback` | Lịch sử, diff, rollback | có (D2) | CF-4 | operator |
+| `GET /v1/admin/config/schema` | JSON Schema + nhãn `hot`/`restart` để sinh form | có (D2) | CF-2 | operator |
+| `GET /v1/admin/agents/{id}/config` | Cấu hình hiệu lực + nguồn từng giá trị + `config_version` đang chạy | có (D2) | AG-5, CF-1 | operator |
+| `GET/POST /v1/admin/tenants`, `GET/PUT /v1/admin/tenants/{t}/settings` | Tenant và settings | có (D3) | CF-3, AC-3 | operator (admin đọc tenant mình) |
+| `GET/POST /v1/admin/keys`, `POST /v1/admin/keys/{fp}/revoke`, `POST .../rotate` | Quản lý key | có (D3) | AC-3 | operator; admin trong tenant mình (xem Q9) |
+| `GET/POST /v1/admin/pools`, `GET/PUT/DELETE /v1/admin/pools/{name}` | Worker pool: desired + observed | có `GET`, `GET/PUT {name}` (E2a); tạo và xóa pool không làm (E2c, 2026-12-24) | AG-7, AG-11 | operator |
+| `POST /v1/admin/pools/{name}/restart`, `POST /v1/admin/agents/{id}/restart` | Restart mềm / rolling | có (E1, E2a) | AG-9 | operator |
+| `PUT /v1/admin/agents/{id}/concurrency` | Đổi concurrency nóng | có (E1) | AG-8 | operator |
+| `POST /v1/admin/capabilities/{c}/pause`, `/resume` | Tạm dừng capability | có (E1) | AG-10 | operator |
+| `POST /v1/admin/eval-runs`, `GET /v1/admin/eval-runs`, `GET /v1/admin/eval-runs/{id}` | Kết quả eval | thiếu (hiện là file trong `docs/benchmarks/`); làm ở F2 | QL-1 | operator (Q-F2) |
 
 Mỗi endpoint mới phải: có dòng trong `ROUTE_SCOPES`, tuân `can_see` (tenant khác trả như không tồn tại), bị rate limit
 như mọi `/v1`, có test contract, và nếu đụng state thì đi qua Lua script như mọi thay đổi khác.
@@ -353,7 +354,7 @@ Requests ─► Request detail ─┬─ Summary (hiện có)
                             ├─ Flow (DAG)            [A]
                             ├─ Timeline (swimlane)   [A]
                             ├─ Messages (inspector)  [A]
-                            ├─ Logs                  [C]
+                            ├─ Logs                  [C8, tùy chọn]
                             └─ Trace ↗ Jaeger        [C]
 Live feed                                            [B]
 Agents ─► Agent detail (Overview, Jobs, Config, Logs) [B, D]
@@ -361,7 +362,8 @@ Worker pools ─► Pool detail (scale, restart, config)  [E]
 Capabilities (kèm pause/resume)                      [B, E]
 Dead letters (hiện có)
 Usage & cost (hiện có)
-Quality (eval runs, reviewer stats)                  [E]
+Quality (eval runs, reviewer stats)                  [F]
+Compare (hai Request, mở từ Request detail)          [F]
 Admin ─┬─ Audit log                                  [D]
        ├─ Configuration (scope, form, diff, history) [D]
        └─ Tenants & keys                             [D]
@@ -604,14 +606,48 @@ Trạng thái (2027-01-02): **xong**, C0 đến C6 đã merge (#25 đến #31). 
   Job nào bị mất hay vào DLQ; controller mất leader thì replica khác tiếp quản; controller tắt thì hệ thống vẫn chạy
   bình thường (chỉ không điều khiển được).
 
-### Phase F: Chất lượng và hoàn thiện (≈ 2 tuần)
+### Phase F: Chất lượng và hoàn thiện (≈ 18,5 ngày-người, khoảng 4 tuần)
 
-- Trang Quality (eval runs, reviewer stats), so sánh hai Request, a11y (WCAG 2.2 AA cho các trang chính), tối ưu hiệu
-  năng, Helm chart cho console (hiện chưa có).
+Ước lượng cũ (≈ 2 tuần) là đoán trước khi có Phase B đến E; phân tích ngày 2027-01-02 (Claude Doc "DAS: kế hoạch Phase F
+của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
 
-Tổng ước lượng: khoảng 22–25 tuần-người (tăng từ 13–15 vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4 tuần, không gồm C8). Thứ tự đề xuất: A → B → D → E → C → F, vì điều
-khiển (E) cần audit và Config_Store (D) làm nền, còn C phụ thuộc Phase 8 P2 ổn định. Có thể dừng sau A hoặc B mà vẫn
-có giá trị riêng.
+- Quyết định 2027-01-02: Neo chọn **bản đầy đủ**, theo cả 5 đề xuất:
+  - Q-F1: kết quả eval lưu trong Redis qua Gateway (`das eval-answers --record`, `POST /v1/admin/eval-runs`), có lịch
+    sử và xu hướng; không chỉ mở file JSON trong trình duyệt.
+  - Q-F2: trang Quality chỉ cho Operator (metric của reviewer không tách theo tenant; eval run là việc vận hành).
+  - Q-F3: thêm `@axe-core/playwright` (dev) và `@tanstack/react-virtual` cho console, pin đúng version.
+  - Q-F4: nợ của Phase B (lọc `GET /v1/requests` theo capability, worker, lỗi, tức TR-4, và e2e Compose 2 Gateway) để
+    riêng, không thuộc Phase F.
+  - Q-F5: console nằm trong chart `das`, sau `console.enabled` (mặc định tắt).
+- Spec: `.kiro/specs/das-quality/` (requirements, design, tasks). Mỗi bước một PR:
+  - F0: spec và cập nhật tài liệu này (mục 1, 4.2, 4.7, 6, 7.1, 8) và `console/README.md`. ≈ 1 ngày.
+  - F1: nhãn `capability` cho `das_review_verdicts_total`; `range=7d|30d` cho `GET /v1/admin/metrics` (gọi
+    `query_range`, bước 1 ngày) và 6 truy vấn đặt tên trước mới (QL-2). ≈ 2 ngày.
+  - F2: eval run trong Redis (`das:evalruns`, `das:evalrun:{id}`, script `eval_run_put.lua`, giữ tối đa 200 run, mỗi
+    run tối đa 128 KB), `POST`/`GET /v1/admin/eval-runs` và `/{id}` cho Operator, `das eval-answers --record`,
+    `das eval-runs import` cho 19 báo cáo trong `docs/benchmarks/` (QL-1). ≈ 3 ngày.
+  - F3: trang Quality, tab Eval runs (danh sách, xu hướng, so hai run đến từng task) và Reviewer stats (biểu đồ theo
+    ngày kèm bảng số). ≈ 3 ngày.
+  - F4: trang so sánh hai Request (`#/compare?a=&b=`), dựng ở trình duyệt từ hai lần gọi `?detail=true`, ghép Job theo
+    capability rồi thứ tự trong plan (CM-8). ≈ 2,5 ngày.
+  - F5: a11y WCAG 2.2 AA: axe trong Playwright cho các trang chính ở cả hai chế độ màu, sửa độ tương phản, trạng thái
+    không chỉ bằng màu, bảng thay cho biểu đồ, vùng bấm 24 px, focus, phím mũi tên trên Timeline. ≈ 3 ngày.
+  - F6: hiệu năng: fixture Request 50 Job và test vẽ dưới 1 s, cuộn ảo Live feed, chặn kích thước bundle Overview trong
+    CI. ≈ 2 ngày.
+  - F7: console trong Helm chart (Deployment non-root, Service, Ingress tùy chọn, `console.resolver` bắt buộc khi bật),
+    kịch bản kind. ≈ 2 ngày.
+- F1 và F2 phải trước F3; F4 đến F7 chỉ cần F0. Hai câu hỏi nhỏ trong design của spec: F-D1 (cho Operator xóa một eval
+  run, trước F2) và F-D2 (Prometheus của Compose giữ 35 ngày để khoảng 30 ngày đủ số liệu, trước F1).
+- Thoát phase: 19 báo cáo cũ nạp được và so được hai run bất kỳ trên trang Quality; axe không còn lỗi serious hoặc
+  critical trên các trang chính; Request detail 50 Job vẽ dưới 1 s trong test; `helm install` với
+  `console.enabled=true` chạy được trên kind.
+- Ngoài Phase F: TR-4 và e2e 2 Gateway của Phase B (Q-F4); tab Logs với Loki (C8); SSO (Q3); tiếng Việt cho UI (Q6).
+- Trạng thái F0 (branch `feat/phase-f0-quality-spec`): spec và cập nhật tài liệu này.
+
+Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
+tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →
+C → F, vì điều khiển (E) cần audit và Config_Store (D) làm nền, còn C phụ thuộc Phase 8 P2 ổn định. Có thể dừng sau A
+hoặc B mà vẫn có giá trị riêng.
 
 ## 9. Yêu cầu phi chức năng
 
