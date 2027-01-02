@@ -42,9 +42,9 @@
   - [x] 6.2 `e2e/perf.spec.ts`: Flow drawn under 1 s, median of three (Req 9.2)
   - [x] 6.3 `@tanstack/react-virtual` in the Live feed; row-count test with 2,000 rows (Req 9.3)
   - [x] 6.4 `build.manifest`, `scripts/check-bundle.mjs`, `bundle-budget.json`, CI step (Req 9.4)
-- [ ] 7. F7: the console in the chart (Req 10)
-  - [ ] 7.1 `console.*` values and schema; `templates/console.yaml`; the resolver check in `validate.yaml`
+- [x] 7. F7: the console in the chart (Req 10)
+  - [x] 7.1 `console.*` values and schema; `templates/console.yaml`; the resolver check in `validate.yaml`
         (Req 10.1 to 10.4)
-  - [ ] 7.2 Static chart tests; kind suite with `das-console:local` (Req 10.5)
-  - [ ] 7.3 `deploy/helm/das/README.md`, `console/README.md` (Req 10.6)
+  - [x] 7.2 Static chart tests; kind suite with `das-console:local` (Req 10.5)
+  - [x] 7.3 `deploy/helm/das/README.md`, `console/README.md` (Req 10.6)
 - [ ] 8. Exit: the proof of Req 12 gathered in the last PR, and the plan's Phase F status updated

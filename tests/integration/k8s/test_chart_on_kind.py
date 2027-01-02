@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
-from tests.integration.k8s.cluster import MANAGERS, WORKERS, Cluster
+from tests.integration.k8s.cluster import CONSOLES, MANAGERS, WORKERS, Cluster
 
 pytestmark = pytest.mark.integration
 
@@ -72,10 +72,18 @@ def test_every_pod_is_ready_and_nothing_restarted(cluster: Cluster) -> None:
     pods = cluster.kubectl(
         "get", "pods", "-l", "app.kubernetes.io/name=das", "-o", "jsonpath={range .items[*]}" + row + r"{'\n'}{end}"
     ).splitlines()
-    assert len(pods) == 1 + MANAGERS + WORKERS, pods  # a Gateway, the Managers and the Workers
+    assert len(pods) == 1 + MANAGERS + WORKERS + CONSOLES, pods  # a Gateway, the Managers, the Workers, the console
     for line in pods:
         name, phase, ready, restarts = line.split()
         assert (phase, ready, restarts) == ("Running", "true", "0"), line
+
+
+def test_the_console_serves_its_page_and_proxies_health_to_the_gateway(cluster: Cluster) -> None:
+    page = cluster.console_get("/")
+    assert page.status_code == 200 and "<div id=\"root\">" in page.text, page.text[:200]
+    assert "Content-Security-Policy" in page.headers
+    health = cluster.console_get("/healthz")  # through nginx to the Gateway Service (das-quality Req 10.5)
+    assert health.status_code == 200 and "overall" in health.json(), health.text
 
 
 def test_the_agents_register_their_pod_ip_as_the_grpc_endpoint(cluster: Cluster) -> None:

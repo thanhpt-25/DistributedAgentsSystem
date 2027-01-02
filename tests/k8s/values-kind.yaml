@@ -53,3 +53,8 @@ workers:
     replicas: 1
 
 terminationGracePeriodSeconds: 45
+
+# The admin console (das-quality Req 10.5): image das-console:local; kind's cluster DNS is 10.96.0.10.
+console:
+  enabled: true
+  resolver: 10.96.0.10

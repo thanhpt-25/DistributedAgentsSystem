@@ -106,6 +106,7 @@ config:
 | `lifecycle` | `preStopDrain`, see below |
 | `keda` | Autoscaling of the Worker Deployments, see below |
 | `controller` | Changing the size of the Worker Deployments from the console, see below |
+| `console` | The admin console, off by default, see below |
 | `serviceAccount` | `create`, `name`, `annotations` |
 
 `config` is rendered into one ConfigMap per role. Each file is built from defaults, then `config.common`, then
@@ -210,6 +211,29 @@ bounds). The controller drains the Workers that leave before it lowers a size.
   `helm upgrade` with `controller.enabled=false`. Helm 4 may refuse with a conflict on `.spec.replicas`, because the
   controller wrote it last; add `--force-conflicts` that once.
 - `helm uninstall` leaves the chosen sizes in Redis; a new install with the same Redis takes them up again.
+
+## The admin console
+
+With `console.enabled` the chart runs the admin console (image `<repository>-console`, built from
+`deploy/docker/console.Dockerfile`): nginx serves the app and proxies `/v1` and `/healthz` to the chart's Gateway
+Service, so the browser talks to one origin. The console holds no secret: each person signs in with their own API key.
+
+| Value | Meaning |
+|---|---|
+| `console.enabled` | Run the console. Default `false` |
+| `console.replicas` | Default 1 |
+| `console.resolver` | **Required when enabled.** The cluster DNS server's address, which nginx asks for the Gateway at request time (`kubectl -n kube-system get svc kube-dns`; often `10.96.0.10`). The chart refuses to render without it |
+| `console.clusterDomain` | Default `cluster.local`. The console names the Gateway `<release>-gateway.<namespace>.svc.<clusterDomain>`, because nginx's resolver takes no search domain |
+| `console.service.type`, `console.service.port` | The console's Service, default `ClusterIP` on 8080 |
+| `console.ingress.enabled` | Add an Ingress for the console. Default `false` |
+| `console.ingress.className`, `console.ingress.host`, `console.ingress.tlsSecretName`, `console.ingress.annotations` | The Ingress class, its host (required when the Ingress is on), an existing TLS Secret for that host, and annotations such as a longer read timeout for the live event streams |
+| `console.resources` | Resources of the console's container |
+
+- The pod runs as the non-root `nginx` user with a read-only root file system; nginx writes only to `emptyDir` volumes
+  (`/etc/nginx/conf.d`, `/tmp`, `/var/cache/nginx`). It has no ServiceAccount token.
+- The probes ask nginx for `/`, so a Gateway outage never restarts the console; the pages say the Gateway is away.
+- The live pages use Server-Sent Events: an Ingress controller in front must not buffer them and should allow long
+  reads (with ingress-nginx, `nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"`).
 
 ## Draining a pod before it stops
 

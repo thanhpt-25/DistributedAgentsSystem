@@ -32,13 +32,14 @@ NAMESPACE = "das"
 RELEASE = "das"  # the chart is named das, so objects are das-gateway, das-manager, das-worker-research, ...
 CLUSTER = os.environ.get("DAS_K8S_CLUSTER_NAME", "das-e2e-k8s")
 IMAGE_TAG = os.environ.get("DAS_K8S_IMAGE_TAG", "local")
-DAS_IMAGES = [f"das-{role}:{IMAGE_TAG}" for role in ("gateway", "manager", "worker")]
+DAS_IMAGES = [f"das-{role}:{IMAGE_TAG}" for role in ("gateway", "manager", "worker", "console")]
 INFRA_IMAGES = ["redis:7.4", "rabbitmq:4.1-management", "python:3.12-slim"]
 INFRA_MANIFESTS = ("namespace.yaml",)  # applied first
 WORKLOAD_MANIFESTS = ("redis.yaml", "rabbitmq.yaml", "llm-stub.yaml")
 TOOLS = ("docker", "kind", "kubectl", "helm")
 
 MANAGERS, WORKERS = 2, 3  # what values-kind.yaml deploys: two Managers, research x2 and review x1
+CONSOLES = 1  # and the admin console (das-quality Req 10.5)
 
 
 class ClusterError(RuntimeError):
@@ -234,6 +235,26 @@ class Cluster:
             except httpx.HTTPError:
                 time.sleep(0.5)
         raise ClusterError("the Gateway did not answer through the port-forward")
+
+    def console_get(self, path: str) -> httpx.Response:
+        """One GET through a port-forward to the console Service, which proxies /v1 and /healthz to the Gateway."""
+        port = free_port()
+        forward = subprocess.Popen(
+            ["kubectl", "-n", NAMESPACE, "port-forward", f"svc/{RELEASE}-console", f"{port}:8080"],
+            env=self._env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        try:
+            deadline = time.monotonic() + 30
+            while True:
+                try:
+                    return httpx.get(f"http://127.0.0.1:{port}{path}", timeout=5)
+                except httpx.HTTPError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.5)
+        finally:
+            forward.terminate()
+            forward.wait(timeout=10)
 
     def stop_forward(self) -> None:
         if self._forward is not None:

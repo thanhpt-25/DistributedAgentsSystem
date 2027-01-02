@@ -315,8 +315,24 @@ Refuse to render a grace period shorter than the graceful shutdown (das-multi-te
 A pod gets SIGTERM, then SIGKILL after terminationGracePeriodSeconds; the agents need limits.shutdown_timeout to
 finish what they run, and 10 seconds of margin for the rest of the shutdown.
 */}}
+{{/*
+The console resolves the Gateway at request time, so it needs the cluster DNS address (das-quality Req 10.3); an
+Ingress needs its host.
+*/}}
+{{- define "das.refuseConsole" -}}
+{{- if .Values.console.enabled -}}
+{{- if not .Values.console.resolver -}}
+{{- fail "console.enabled needs console.resolver: the address of the cluster DNS server (kubectl -n kube-system get svc kube-dns), for example 10.96.0.10" -}}
+{{- end -}}
+{{- if and .Values.console.ingress.enabled (not .Values.console.ingress.host) -}}
+{{- fail "console.ingress.enabled needs console.ingress.host" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "das.validate" -}}
 {{- include "das.refuseSecrets" . -}}
+{{- include "das.refuseConsole" . -}}
 {{- include "das.refuseRedis" . -}}
 {{- include "das.refuseController" . -}}
 {{- $shutdown := int (dig "common" "limits" "shutdown_timeout" 30 (.Values.config | default dict)) -}}

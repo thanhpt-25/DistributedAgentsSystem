@@ -1,0 +1,13 @@
+# The minimal values with the admin console on, behind an Ingress with TLS (lint, template and kubeconform render this
+# file too; das-quality Req 10).
+existingSecret: das-secrets
+console:
+  enabled: true
+  resolver: 10.96.0.10
+  ingress:
+    enabled: true
+    className: nginx
+    host: das-console.example.test
+    tlsSecretName: das-console-tls
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
