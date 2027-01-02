@@ -899,6 +899,43 @@ class StateStore:
     async def fleet_release_lease(self, owner: str) -> None:
         await self._r.eval(_RELEASE_LOCK_LUA, 1, keys.FLEET_CONTROLLER, owner)
 
+    # ------------------------------------------------------------------ eval runs (Console v2 Phase F2)
+
+    async def put_eval_run(
+        self, run_id: str, digest: str, meta: Mapping[str, Any], report: str, keep: int
+    ) -> tuple[bool, str, int]:
+        """Store an Eval_Run unless one with the same digest exists (das-quality Req 3.5, 3.6). Returns
+        ``(True, id, recorded_at ms)`` for a new run, ``(False, stored id, its recorded_at ms)`` for a known one."""
+        reply = await self._run(
+            "eval_run_put", [keys.EVAL_RUNS, keys.EVAL_RUN_DIGESTS, keys.eval_run(run_id)],
+            [run_id, digest, json.dumps(dict(meta)), report, int(keep)],
+        )
+        return _s(reply[0]) == "OK", _s(reply[1]), int(reply[2])
+
+    async def eval_runs(self, limit: int) -> list[tuple[str, int]]:
+        """``(meta JSON, recorded_at ms)`` of the newest ``limit`` Eval_Runs, newest first (Req 4.1)."""
+        ids = [_s(i) for i in await self._r.zrevrange(keys.EVAL_RUNS, 0, max(0, int(limit) - 1))]
+        if not ids:
+            return []
+        pipe = self._r.pipeline(transaction=False)
+        for run_id in ids:
+            pipe.hmget(keys.eval_run(run_id), "meta", "at")
+        rows = await pipe.execute()
+        return [(_s(meta), int(_s(at))) for meta, at in rows if meta is not None and at is not None]
+
+    async def eval_run(self, run_id: str) -> tuple[str, str, int] | None:
+        """``(meta JSON, report, recorded_at ms)`` of one Eval_Run, or ``None`` (Req 4.3)."""
+        meta, report, at = await self._r.hmget(keys.eval_run(run_id), "meta", "report", "at")
+        if meta is None or report is None or at is None:
+            return None
+        return _s(meta), _s(report), int(_s(at))
+
+    async def delete_eval_run(self, run_id: str) -> bool:
+        """Remove one Eval_Run and its digest (das-quality F-D1); ``False`` when there was none."""
+        reply = await self._scripts["eval_run_delete"](
+            keys=[keys.EVAL_RUNS, keys.EVAL_RUN_DIGESTS, keys.eval_run(run_id)], args=[run_id])
+        return int(reply) == 1
+
     async def fleet_retire(self, agent_id: str) -> None:
         """Send or renew a Retire_Request."""
         await self._r.set(keys.fleet_retire(agent_id), "1", ex=FLEET_RETIRE_TTL)

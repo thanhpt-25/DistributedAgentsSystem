@@ -268,6 +268,12 @@ DAS_EVAL_KEY=... das eval-answers --config deploy/config/manager.yaml --dataset 
 das eval-answers --config deploy/config/manager.yaml --dataset tests/eval/answers.jsonl --mode single --only analysis-amdahl --min-score 0.7
 ```
 
+`--record` stores the report on the Gateway for the console's Quality page once it is printed, with an Operator key from `--record-key` or `DAS_EVAL_RECORD_KEY` (else the run's own key) and the labels `--task-set` (default: the dataset's file name), `--commit` and `--note`. A report that cannot be recorded exits 2 (refused) or 4 (Gateway unreachable), whatever the score. Reports already on disk are recorded with `das eval-runs import FILE... --gateway URL`; see [Eval_Runs](operations.md#admin-api).
+
+```bash
+DAS_EVAL_RECORD_KEY=... das eval-answers --config deploy/config/manager.yaml --dataset tests/eval/answers.jsonl --mode single --gateway http://127.0.0.1:8080 --record --commit "$(git rev-parse --short HEAD)"
+```
+
 The checked-in set, `tests/eval/answers.jsonl`, has 41 tasks: simple controls, multi-part tasks (research, code review, memo), analysis with checkable facts, and time-aware tasks. A line has `id`, `kind` (`simple`, `multi`, `analysis`, `time`), `prompt`, `capabilities`, a `rubric` of weighted checks and optional `must_include` / `must_not_include` strings; `{today}` and `{year}` in a check or string are replaced with the run's date:
 
 ```jsonl

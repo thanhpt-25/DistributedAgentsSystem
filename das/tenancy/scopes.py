@@ -124,6 +124,11 @@ _TABLE: dict[tuple[str, str], Requirement] = {
     ("GET", "/v1/admin/pools/{name}"): OPERATOR,
     ("PUT", "/v1/admin/pools/{name}"): OPERATOR,
     ("POST", "/v1/admin/pools/{name}/restart"): OPERATOR,
+    # operator: Console v2 Phase F2, eval runs (das-quality Req 3, 4, F-D1); platform data of no tenant
+    ("POST", "/v1/admin/eval-runs"): OPERATOR,
+    ("GET", "/v1/admin/eval-runs"): OPERATOR,
+    ("GET", "/v1/admin/eval-runs/{run_id}"): OPERATOR,
+    ("DELETE", "/v1/admin/eval-runs/{run_id}"): OPERATOR,
     # public
     ("GET", "/healthz"): PUBLIC,
 }

@@ -38,6 +38,8 @@ SCRIPT_NAMES: Final = (
     "key_revoke",
     "tenant_create",
     "fleet_pool_put",
+    "eval_run_put",
+    "eval_run_delete",
 )
 
 

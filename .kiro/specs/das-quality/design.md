@@ -55,7 +55,7 @@ The four existing names keep their windows; with `range` they are evaluated at e
 | Key | Type | Content | Written by |
 |---|---|---|---|
 | `das:evalruns` | sorted set | member run id, score `recorded_at` in ms | `eval_run_put.lua` |
-| `das:evalrun:{id}` | hash | `meta` (JSON from the Gateway), `report` (the bytes received), `at` (ms) | `eval_run_put.lua` |
+| `das:evalrun:{id}` | hash | `meta` (JSON from the Gateway), `report` (as serialized once), `at` (ms), `digest` | `eval_run_put.lua` |
 | `das:evalruns:digests` | hash | field digest, value run id | `eval_run_put.lua` |
 
 None of them has a TTL or a tenant twin, and `purge_request`, retention and `delete_request` never touch them.
@@ -168,8 +168,9 @@ console:
 
 ## Open questions for Neo
 
-- **F-D1. Deleting an Eval_Run.** Recommended: add `DELETE /v1/admin/eval-runs/{id}` (Operator, audited) in F2, about
-  half a day. Without it, a run recorded by mistake stays until 200 newer runs push it out. Before F2.
+- **F-D1. Deleting an Eval_Run.** Decided 2027-01-02 as recommended (Neo left the rest of Phase F to the thread):
+  `DELETE /v1/admin/eval-runs/{id}` (Operator, audited) answers 204 or 404, through `eval_run_delete.lua`, which also
+  removes the run's digest. Without it, a run recorded by mistake would stay until 200 newer runs push it out.
 - **F-D2. Prometheus retention in Compose.** Decided 2027-01-02: 35 days. F1 sets `--storage.tsdb.retention.time=35d`
   on the Compose Prometheus, so the `30d` range is whole; the disk it uses roughly doubles. Helm users run their own
   Prometheus and are only told (Req 6.6).

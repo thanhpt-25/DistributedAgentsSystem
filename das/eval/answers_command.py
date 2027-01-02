@@ -34,6 +34,7 @@ from das.eval.answers_run import (
 )
 from das.eval.command import EXIT_BELOW_THRESHOLD, min_pass_argument
 from das.eval.plans import DatasetError
+from das.eval.runs_command import RECORD_KEY_ENV, record_after_answers
 from das.llm.factory import build_llm_provider
 from das.llm.retry import LLMProvider
 from das.observability import configure_logging
@@ -85,6 +86,14 @@ def add_eval_answers_parser(sub: Any, log_levels: Sequence[str]) -> None:
     parser.add_argument("--min-score", type=min_pass_argument, default=0.0,
                         help="mean score from 0 to 1 the run must reach (default 0)")
     parser.add_argument("--log-level", default="info", choices=log_levels, help="log level (logs go to stderr)")
+    # Console v2 Phase F2 (das-quality Req 5.1 to 5.3): store the report as an Eval_Run for the Quality page.
+    parser.add_argument("--record", action="store_true",
+                        help="after printing the report, record it on --gateway (needs an Operator key)")
+    parser.add_argument("--record-key",
+                        help=f"Operator key for --record (default ${RECORD_KEY_ENV}, else the run's key)")
+    parser.add_argument("--task-set", help="task set label for --record (default: the dataset's file name)")
+    parser.add_argument("--commit", help="commit label for --record (7 to 40 hexadecimal characters)")
+    parser.add_argument("--note", help="note for --record (at most 200 characters)")
 
 
 def _today(clock: Clock) -> date:
@@ -142,6 +151,13 @@ def eval_answers_main(
     if args.mode == "das" and not key:
         print(f"das: error: no API key: pass --key or set {KEY_ENV}", file=err)
         return EXIT_CONFIG_ERROR
+    record_key = args.record_key or environ.get(RECORD_KEY_ENV) or key
+    if args.record and not args.gateway:
+        print("das: error: --record needs --gateway", file=err)
+        return EXIT_CONFIG_ERROR
+    if args.record and not record_key:
+        print(f"das: error: no key to record with: pass --record-key or set {RECORD_KEY_ENV}", file=err)
+        return EXIT_CONFIG_ERROR
     try:
         provider = llm if llm is not None else build_llm_provider(load_config(args.config, environ))
     except Exception as exc:  # noqa: BLE001 - mapped to an exit code
@@ -157,7 +173,12 @@ def eval_answers_main(
     outcome = asyncio.run(go())
     if isinstance(outcome, int):
         return outcome
-    print(json.dumps(outcome.to_dict(), indent=2), file=out)
+    report = outcome.to_dict()
+    print(json.dumps(report, indent=2), file=out)
+    if args.record and record_key:  # Req 5.3: the report is printed first; a failed record decides the exit code
+        recorded = record_after_answers(report, args, record_key, transport, err)
+        if recorded != EXIT_OK:
+            return recorded
     return EXIT_OK if outcome.passes(args.min_score) else EXIT_BELOW_THRESHOLD
 
 

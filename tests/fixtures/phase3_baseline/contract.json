@@ -3424,6 +3424,22 @@
       ],
       [
         "GET",
+        "/v1/admin/eval-runs"
+      ],
+      [
+        "POST",
+        "/v1/admin/eval-runs"
+      ],
+      [
+        "DELETE",
+        "/v1/admin/eval-runs/{run_id}"
+      ],
+      [
+        "GET",
+        "/v1/admin/eval-runs/{run_id}"
+      ],
+      [
+        "GET",
         "/v1/admin/events"
       ],
       [
