@@ -49,8 +49,14 @@ Request's event stream refreshes it, so a running Request updates live. The tab 
 | Messages | the Manager's instruction to each Worker and the answer that came back, in time order |
 
 The inspector beside each tab shows the selected Job: instruction, result, tokens, duration, error, every attempt,
-and the Jobs it reads from and that read it. What the Gateway does not return yet is not shown: the brief, handoff
-details and reviewer verdicts (plan Phase C), and the answers of earlier attempts (only the current one is kept).
+and the Jobs it reads from and that read it. Since Console v2 Phase C (spec `das-trace-debug`) it also shows the
+reviewer's verdicts with their feedback, the brief the Worker got, the handoff (how each dependency result was shown
+and how often it was read) and a table of the attempt's LLM calls with their totals. On the Flow tab a reviewed Job
+carries its last verdict and the number of reworks, and an edge says whether the dependency went `full`, as a
+`summary ✂` or as a `head ✂`. A `job.reviewed` event refreshes the open Request like any other event. The Summary tab
+links the Request's trace when the Gateway returns `trace_url` (Operators only), and shows an Operator the commands
+that filter the logs by `request_id` on Compose and Kubernetes. The brief, the handoff and the LLM calls are those of
+the current attempt, and earlier answers are not kept: only the current one is.
 
 ## How it is built
 
