@@ -12,9 +12,21 @@ const ROLES = { 'e2e-operator-key': 'operator', 'e2e-reader-key': 'reader' }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
 const DLQ_ID = 'd'.repeat(32)
+// Two real eval reports (das-quality Req 6): the Quality page reads them as stored eval runs.
+const BENCH = fileURLToPath(new URL('../../docs/benchmarks/eval-hard/', import.meta.url))
+const SUMMARY_TOTALS = ['tasks', 'graded', 'answer_failures', 'judge_failures', 'mean_score', 'mean_score_by_kind', 'total_tokens', 'mean_llm_calls', 'p50_latency_ms', 'p95_latency_ms']
+const REPORTS = await Promise.all(
+  [['er_00000000000000a1', 'single-hard.json', 3], ['er_00000000000000b2', 'das-hard.json', 2]].map(async ([id, file, days]) => {
+    const text = await readFile(join(BENCH, file), 'utf8')
+    const report = JSON.parse(text)
+    const totals = Object.fromEntries(SUMMARY_TOTALS.map((k) => [k, report.totals[k] ?? null]))
+    return { id, labels: { task_set: 'eval-hard', mode: report.totals.mode, note: file }, bytes: text.length, days, report, ...totals }
+  }),
+)
 
 function freshState() {
   return {
+    evalRuns: REPORTS.map(({ days, ...run }) => ({ ...run, recorded_at: ago(days * 1440) })),
     agents: [
       { agent_id: 'manager-1', role: 'manager', host: 'm1', capabilities: [], status: 'Available', in_flight: 1 },
       { agent_id: 'worker-research', role: 'worker', host: 'w1', capabilities: ['research'], status: 'Available', in_flight: 2, concurrency_limit: 4 },
@@ -322,6 +334,13 @@ async function api(req, res, url) {
   }
 
   if (path.startsWith('/v1/admin/pools')) return workerPools(req, res, path)
+  if (req.method === 'DELETE' && (m = match(/^\/v1\/admin\/eval-runs\/([^/]+)$/))) {
+    const before = state.evalRuns.length
+    state.evalRuns = state.evalRuns.filter((r) => r.id !== m[1])
+    if (state.evalRuns.length === before) return send(res, 404, { error: 'not_found' })
+    res.writeHead(204)
+    return res.end()
+  }
   const controlled = await fleetControl(req, res, path)
   if (controlled !== null) return controlled
 
@@ -334,6 +353,11 @@ async function api(req, res, url) {
     if ((m = match(/^\/v1\/admin\/agents\/([^/]+)\/jobs$/))) return send(res, 200, agentJobs(m[1]))
     if (path === '/v1/admin/capabilities') return send(res, 200, { capabilities: capabilityCatalog() })
     if (path === '/v1/admin/metrics') return send(res, 503, { error: 'metrics_unavailable' })
+    if (path === '/v1/admin/eval-runs') return send(res, 200, { runs: state.evalRuns.map((run) => Object.fromEntries(Object.entries(run).filter(([k]) => k !== 'report'))) })
+    if ((m = match(/^\/v1\/admin\/eval-runs\/([^/]+)$/))) {
+      const run = state.evalRuns.find((r) => r.id === m[1])
+      return run ? send(res, 200, run) : send(res, 404, { error: 'not_found' })
+    }
     if (path === '/v1/admin/events') return streamLive(req, res)
     if (path === '/v1/admin/audit') {
       const action = q.get('action')

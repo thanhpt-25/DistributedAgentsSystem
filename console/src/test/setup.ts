@@ -3,7 +3,7 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 
 // jsdom has no <canvas>. The chart's data is covered by the usage unit tests, so the chart itself is stubbed here.
-vi.mock('@coreui/react-chartjs', () => ({ CChartBar: () => null }))
+vi.mock('@coreui/react-chartjs', () => ({ CChartBar: () => null, CChartLine: () => null }))
 
 // Browser APIs that CoreUI reads and jsdom does not implement.
 Object.defineProperty(window, 'matchMedia', {

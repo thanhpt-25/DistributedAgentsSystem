@@ -652,6 +652,11 @@ của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
   report) và `eval_run_delete.lua`; `POST`, `GET`, `GET /{id}`, `DELETE /{id}` trên `/v1/admin/eval-runs` cho Operator;
   `das eval-answers --record` (`--record-key`, `--task-set`, `--commit`, `--note`) và `das eval-runs import`; test nạp
   đủ 19 báo cáo trong `docs/benchmarks/`.
+- Trạng thái F3 (branch `feat/phase-f3-quality-page`): trang Quality (`#/quality`, chỉ Operator). Tab Eval runs: lọc
+  theo task set và mode, biểu đồ điểm trung bình theo run, chọn hai run để so điểm chung, theo kind, token, thời gian và
+  từng task (mở ra xem từng check và lý do của Judge, hiện dạng chữ thường), xóa một run sau khi xác nhận. Tab Reviewer
+  stats: 7 hoặc 30 ngày trong URL, sáu biểu đồ theo ngày, mỗi biểu đồ có bảng số; thiếu Prometheus thì hiện một lời
+  giải thích. Mock gateway đọc hai báo cáo thật `eval-hard`.
 
 Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
 tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →
