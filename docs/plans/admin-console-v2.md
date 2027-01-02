@@ -637,12 +637,16 @@ của Console v2") tính lại thành 8 PR, khoảng 17–19 ngày-người.
   - F7: console trong Helm chart (Deployment non-root, Service, Ingress tùy chọn, `console.resolver` bắt buộc khi bật),
     kịch bản kind. ≈ 2 ngày.
 - F1 và F2 phải trước F3; F4 đến F7 chỉ cần F0. Hai câu hỏi nhỏ trong design của spec: F-D1 (cho Operator xóa một eval
-  run, trước F2) và F-D2 (Prometheus của Compose giữ 35 ngày để khoảng 30 ngày đủ số liệu, trước F1).
+  run, trước F2) và F-D2 (Prometheus của Compose giữ bao lâu; quyết định 2027-01-02: 35 ngày).
 - Thoát phase: 19 báo cáo cũ nạp được và so được hai run bất kỳ trên trang Quality; axe không còn lỗi serious hoặc
   critical trên các trang chính; Request detail 50 Job vẽ dưới 1 s trong test; `helm install` với
   `console.enabled=true` chạy được trên kind.
 - Ngoài Phase F: TR-4 và e2e 2 Gateway của Phase B (Q-F4); tab Logs với Loki (C8); SSO (Q3); tiếng Việt cho UI (Q6).
-- Trạng thái F0 (branch `feat/phase-f0-quality-spec`): spec và cập nhật tài liệu này.
+- Trạng thái F0 (branch `feat/phase-f0-quality-spec`): spec và cập nhật tài liệu này. Đã merge (#32).
+- Trạng thái F1 (branch `feat/phase-f1-metrics-range`): `das_review_verdicts_total` có nhãn `capability` (capability
+  định tuyến của Job, `none` khi không có); `GET /v1/admin/metrics` nhận `range=7d|30d` (gọi `query_range`, mỗi ngày
+  một điểm); 6 truy vấn đặt tên trước mới (`review_verdicts`, `review_rework_ratio`, `review_fail_ratio`,
+  `job_truncations`, `llm_fallbacks`, `llm_retries`); Prometheus của Compose giữ 35 ngày.
 
 Tổng ước lượng: khoảng 24–27 tuần-người (ban đầu 13–15, tăng vì Q1 và Q2; Phase C sau quyết định Q4 là khoảng 4
 tuần, không gồm C8; Phase F sau phân tích ngày 2027-01-02 là khoảng 4 tuần thay vì 2). Thứ tự đề xuất: A → B → D → E →

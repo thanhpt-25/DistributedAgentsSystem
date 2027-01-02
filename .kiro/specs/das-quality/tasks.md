@@ -4,13 +4,13 @@
 
 - [x] 0. F0: this spec; the Phase F decisions and plan, and the stale parts of `docs/plans/admin-console-v2.md` and
       `console/README.md` corrected
-- [ ] 1. F1: verdicts by Capability and range queries (Req 1, 2); open question F-D2 first
-  - [ ] 1.1 `capability` label on `das_review_verdicts_total` from `_routing_cap`; catalog and metric tests (Req 1.1,
+- [x] 1. F1: verdicts by Capability and range queries (Req 1, 2); F-D2 decided 2027-01-02: 35 days in Compose
+  - [x] 1.1 `capability` label on `das_review_verdicts_total` from `_routing_cap`; catalog and metric tests (Req 1.1,
         1.2)
-  - [ ] 1.2 `range` on `GET /v1/admin/metrics`, `query_range` with a step of one day, `matrix_view` (Req 2.1 to 2.3,
+  - [x] 1.2 `range` on `GET /v1/admin/metrics`, `query_range` with a step of one day, `matrix_view` (Req 2.1 to 2.3,
         2.6, 2.7)
-  - [ ] 1.3 The six new Named_Queries; contract tests with and without `range` (Req 2.4, 2.5, 2.8)
-  - [ ] 1.4 `docs/upgrading.md`, `docs/api.md`; note in `das-trace-debug` Req 2.6 (Req 1.3, 1.4)
+  - [x] 1.3 The six new Named_Queries; contract tests with and without `range` (Req 2.4, 2.5, 2.8)
+  - [x] 1.4 `docs/upgrading.md`, `docs/operations.md` (the admin routes are documented there); note in `das-trace-debug` Req 2.6 (Req 1.3, 1.4)
 - [ ] 2. F2: eval runs (Req 3, 4, 5); open question F-D1 first
   - [ ] 2.1 `eval_run_put.lua`: digest check, `TIME`, trim to 200; tests with fakeredis and real Redis (Req 3.5 to 3.7)
   - [ ] 2.2 `das/ops/evalruns.py`: validation of the report and labels, digest, summary (Req 3.2 to 3.4, 4.2)

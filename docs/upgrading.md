@@ -41,3 +41,12 @@ data goes to new keys, so Job records, Job_Results and dispatches keep their ear
    Phase C Worker must only send one once every Manager runs Phase C. Where every Deployment rolls at once, as with
    `helm upgrade`, set `worker.report_debug` to `false` for the rollout and turn it on with the Config_Store
    afterwards (it is a `hot` field).
+
+## Upgrading to Console v2 Phase F
+
+`das_review_verdicts_total` gains the label `capability` (the routing Capability of the reviewed Job, `none` for a Job
+without one). The series without it stop at the upgrade and new ones start, so a dashboard that selects the old series
+by their exact labels shows a break there; a query that sums by `verdict`, such as
+`sum by (verdict) (rate(das_review_verdicts_total[5m]))`, keeps working across it. The Compose Prometheus now keeps 35
+days of data (`--storage.tsdb.retention.time=35d`, about twice the disk of the 15-day default), so the console's
+30-day range is whole; a Prometheus of your own keeps whatever it is configured to.

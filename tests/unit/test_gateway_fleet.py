@@ -21,8 +21,10 @@ from das.gateway.events import KEEPALIVE_FRAME
 from das.gateway.fleet import (
     NAMED_QUERIES,
     Prometheus,
+    RANGES,
     capability_catalog,
     job_stats,
+    matrix_view,
     parse_jobs,
     queue_depths,
     series_view,
@@ -285,6 +287,75 @@ async def test_metrics_runs_only_named_queries(state_store, fake_redis, fake_red
             assert r.status_code == 400 and r.json()["parameter"] == "name"
         # Prometheus failing is a 503, not a 500.
         assert (await c.get("/v1/admin/metrics?name=queue_depth", headers=h(OP))).status_code == 503
+
+
+# --------------------------------------------------------------------------- range queries (das-quality Req 2)
+
+
+def test_matrix_view_reads_daily_points_and_nulls_bad_values():
+    payload = {"status": "success", "data": {"resultType": "matrix", "result": [
+        {"metric": {"__name__": "x", "capability": "research"},
+         "values": [[1_767_225_600, "0.25"], [1_767_312_000, "NaN"], [1_767_398_400, "+Inf"], ["bad"]]},
+        {"metric": {"capability": "writing"}, "values": "bad"},
+    ]}}
+    assert matrix_view(payload) == [{"labels": {"capability": "research"}, "values": [
+        ["2026-01-01T00:00:00.000Z", 0.25], ["2026-01-02T00:00:00.000Z", None], ["2026-01-03T00:00:00.000Z", None],
+    ]}]
+    vector = {"status": "success", "data": {"resultType": "vector", "result": []}}
+    assert matrix_view(vector) == [] and matrix_view({"status": "error"}) == [] and matrix_view(None) == []
+
+
+def test_the_new_named_queries_exist_and_count_per_day():
+    new = {"review_verdicts", "review_rework_ratio", "review_fail_ratio", "job_truncations", "llm_fallbacks",
+           "llm_retries"}
+    assert new <= set(NAMED_QUERIES)
+    assert all("[1d]" in NAMED_QUERIES[n] for n in new)
+    assert "capability" in NAMED_QUERIES["review_verdicts"] and "verdict" in NAMED_QUERIES["review_verdicts"]
+    assert set(RANGES) == {"7d", "30d"}
+
+
+def prometheus_recording(seen: list[httpx.Request], clock: FakeClock) -> Prometheus:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path.endswith("/query_range"):
+            data = {"resultType": "matrix", "result": [{"metric": {"model": "m"}, "values": [[1_767_225_600, "2"]]}]}
+        else:
+            data = {"resultType": "vector", "result": [{"metric": {"model": "m"}, "value": [0, "2"]}]}
+        return httpx.Response(200, json={"status": "success", "data": data})
+
+    return Prometheus("http://prom:9090", transport=httpx.MockTransport(handler), clock=clock)
+
+
+async def test_query_range_asks_for_one_point_per_day_up_to_now():
+    seen: list[httpx.Request] = []
+    clock = FakeClock(start=1_767_398_400.5)
+    series = await prometheus_recording(seen, clock).query_range("llm_retries", RANGES["7d"])
+    assert series == [{"labels": {"model": "m"}, "values": [["2026-01-01T00:00:00.000Z", 2.0]]}]
+    (req,) = seen
+    assert req.url.path == "/api/v1/query_range"
+    assert dict(req.url.params) == {"query": NAMED_QUERIES["llm_retries"], "start": str(1_767_398_400 - 7 * 86_400),
+                                    "end": "1767398400", "step": "86400"}
+
+
+async def test_metrics_with_a_range(state_store, fake_redis, fake_redis_time):
+    seen: list[httpx.Request] = []
+    prom = prometheus_recording(seen, FakeClock(start=1_767_398_400))
+    async with await build(state_store, fake_redis, prom) as c:
+        for name in sorted(NAMED_QUERIES):  # Req 2.4: every named query works with and without a range
+            for span in ("7d", "30d"):
+                r = await c.get("/v1/admin/metrics", params={"name": name, "range": span}, headers=h(OP))
+                assert r.status_code == 200 and r.json()["range"] == span and r.json()["name"] == name
+            r = await c.get("/v1/admin/metrics", params={"name": name}, headers=h(OP))
+            assert r.status_code == 200 and "range" not in r.json()  # Req 2.2: unchanged without a range
+        for bad in ("1d", "7D", "", "30d "):
+            r = await c.get("/v1/admin/metrics", params={"name": "llm_retries", "range": bad}, headers=h(OP))
+            assert r.status_code == 400 and r.json() == {"error": "invalid_query", "parameter": "range"}
+        # Operator-only, as before (Req 2.8).
+        r = await c.get("/v1/admin/metrics", params={"name": "llm_retries", "range": "7d"}, headers=h(A_ADMIN))
+        assert r.status_code == 403
+    async with await build(state_store, fake_redis) as c:  # Req 2.7: no Prometheus configured
+        r = await c.get("/v1/admin/metrics", params={"name": "review_verdicts", "range": "30d"}, headers=h(OP))
+        assert r.status_code == 503 and r.json() == {"error": "metrics_unavailable"}
 
 
 # --------------------------------------------------------------------------- Live feed: pure parts

@@ -40,7 +40,7 @@ from das.manager.reviewer import (
 from das.models import JobPlan, JobState, TokenUsage
 from das.models.results import JobDispatchPayload
 from das.models.usage import UsageRecord
-from das.observability.metrics import CATALOG_BY_NAME
+from das.observability.metrics import CATALOG_BY_NAME, ManagerMetrics, NoopRecorder
 from das.state import ClientRequestSpec, StateStore, Timer, TimerKey, TransitionBatch
 from das.worker.executor import build_user_message
 from tests.fakes.llm_adapter import FakeAdapter, completion
@@ -117,9 +117,25 @@ async def test_a_failed_call_or_a_bad_reply_is_an_error_verdict() -> None:
     assert bad.verdict == "error" and bad.usage is not None  # the tokens were spent
 
 
-def test_the_metric_counts_verdicts() -> None:
+def test_the_metric_counts_verdicts_by_capability() -> None:
+    # das-quality Req 1.1, 1.2: the Capability is a label with free values; the verdict keeps its four.
     spec = CATALOG_BY_NAME["das_review_verdicts_total"]
-    assert spec.labels == ("verdict",) and spec.allowed["verdict"] == {"pass", "rework", "fail", "error"}
+    assert spec.labels == ("capability", "verdict") and spec.allowed == {"verdict": {"pass", "rework", "fail", "error"}}
+
+
+class CountingRecorder(NoopRecorder):
+    def __init__(self) -> None:
+        super().__init__()
+        self.counted: list[tuple[str, dict[str, str]]] = []
+
+    def inc(self, name, labels=None, amount=1.0):  # type: ignore[no-untyped-def]
+        self.counted.append((name, dict(labels or {})))
+
+
+def test_a_verdict_is_counted_with_its_capability() -> None:
+    recorder = CountingRecorder()
+    ManagerMetrics(recorder).review_verdict("rework", "research")
+    assert recorder.counted == [("das_review_verdicts_total", {"capability": "research", "verdict": "rework"})]
 
 
 # --------------------------------------------------------------------------- the reducer
@@ -263,13 +279,21 @@ async def test_the_driver_reviews_every_job_and_reworks_once(state_store: StateS
                '{"verdict": "pass", "feedback": ""}']
     review_llm = FakeAdapter(replies)
 
+    recorder = CountingRecorder()
+
     def with_reviewer(deps: DriverDeps) -> DriverDeps:
-        return dataclasses.replace(deps, reviewer=Reviewer(LLMProvider(review_llm, PARAMS, retry_count=0)))
+        return dataclasses.replace(deps, reviewer=Reviewer(LLMProvider(review_llm, PARAMS, retry_count=0)),
+                                   metrics=ManagerMetrics(recorder))
 
     env = await make_env(state_store, fake_redis, machine_config=MachineConfig(review="all"), tweak=with_reviewer)
     rid, task = await env.submit_and_claim()
     assert await asyncio.wait_for(task, TIMEOUT) is DriverOutcome.COMPLETED
     assert len(review_llm.calls) == 3
+    # das-quality Req 1.1: each verdict is counted under the Job's routing Capability.
+    verdicts = [labels for name, labels in recorder.counted if name == "das_review_verdicts_total"]
+    caps = {p.job_id: p.required_capabilities for p in (m.payload for m in env.worker.dispatches)}
+    assert len(verdicts) == 3 and all(v["capability"] in {c for cs in caps.values() for c in cs} for v in verdicts)
+    assert sorted(v["verdict"] for v in verdicts) == ["pass", "pass", "rework"]
     a_dispatches = [m.payload for m in env.worker.dispatches if m.payload.job_id == "a"]
     assert [(p.attempt, p.review_feedback) for p in a_dispatches] == [(1, None), (2, "be precise")]
     stored = await state_store.load_snapshot(rid, include_usage=True)

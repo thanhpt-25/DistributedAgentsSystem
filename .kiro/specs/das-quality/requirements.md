@@ -140,8 +140,8 @@ F3; F4 to F7 depend only on F0.
    ratios by Capability, truncations by Capability, fallbacks and retries by model.
 5. Every chart SHALL have a table of the same numbers that a screen reader can reach (Req 8.5).
 6. WHEN the metrics proxy answers `503`, THE tab SHALL say that `gateway.prometheus_url` is not set or Prometheus did
-   not answer, and the Eval runs tab SHALL still work. THE tab SHALL say that Prometheus keeps 15 days by default, so
-   `30d` may show only part of the range (see F-D2).
+   not answer, and the Eval runs tab SHALL still work. THE tab SHALL say that a Prometheus keeping less than 30 days
+   shows only part of the `30d` range (the Compose one keeps 35 days since F1, F-D2).
 7. THE console rules SHALL hold: no HTML rendered from a reason, a note or an error; `test_console_static.py` green;
    the coverage thresholds kept; the mock gateway extended with two real Answer_Reports; one new Playwright flow.
 

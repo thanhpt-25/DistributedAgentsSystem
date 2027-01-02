@@ -187,8 +187,9 @@ CATALOG: tuple[MetricSpec, ...] = (
     ),
     _spec(
         "das_review_verdicts_total", "counter",
-        "Review verdicts applied to Job results (Phase 8 Req 9.16).",
-        ("verdict",), verdict=REVIEW_VERDICTS,
+        "Review verdicts applied to Job results (Phase 8 Req 9.16), by the Job's routing Capability "
+        "(das-quality Req 1).",
+        ("capability", "verdict"), verdict=REVIEW_VERDICTS,
     ),
     _spec(
         "das_job_truncated_total", "counter",
@@ -723,9 +724,10 @@ class ManagerMetrics(_RequestFinishMixin):
     def job_transition(self, capability: str, state: JobState) -> None:
         self._r.inc("das_job_transitions_total", {"capability": capability, "state": state})
 
-    def review_verdict(self, verdict: ReviewVerdict) -> None:
-        """A review verdict was applied (Phase 8 Req 9.16)."""
-        self._r.inc("das_review_verdicts_total", {"verdict": verdict})
+    def review_verdict(self, verdict: ReviewVerdict, capability: str) -> None:
+        """A review verdict was applied (Phase 8 Req 9.16), labelled with the Job's routing Capability, ``none``
+        for a Job without one (das-quality Req 1.1)."""
+        self._r.inc("das_review_verdicts_total", {"capability": capability, "verdict": verdict})
 
     def job_attempts(self, capability: str, attempts: int) -> None:
         self._r.observe("das_job_attempts", {"capability": capability}, max(0, int(attempts)))

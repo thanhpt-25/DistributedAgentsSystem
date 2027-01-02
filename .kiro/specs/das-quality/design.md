@@ -170,9 +170,9 @@ console:
 
 - **F-D1. Deleting an Eval_Run.** Recommended: add `DELETE /v1/admin/eval-runs/{id}` (Operator, audited) in F2, about
   half a day. Without it, a run recorded by mistake stays until 200 newer runs push it out. Before F2.
-- **F-D2. Prometheus retention in Compose.** Recommended: set `--storage.tsdb.retention.time=35d` on the Compose
-  Prometheus, so the `30d` range is whole; the disk it uses roughly doubles. Otherwise the page says that only 15 days
-  are kept (Req 6.6). Helm users run their own Prometheus and are only told. Before F1.
+- **F-D2. Prometheus retention in Compose.** Decided 2027-01-02: 35 days. F1 sets `--storage.tsdb.retention.time=35d`
+  on the Compose Prometheus, so the `30d` range is whole; the disk it uses roughly doubles. Helm users run their own
+  Prometheus and are only told (Req 6.6).
 
 ## Risks
 

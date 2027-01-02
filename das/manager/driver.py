@@ -961,7 +961,8 @@ class RequestDriver:
                                                 self._review_context(effect.job_id))
                 verdict = ReviewVerdict(effect.job_id, effect.attempt, outcome.verdict, outcome.feedback,
                                         outcome.usage)  # the reducer keys the usage to (job, attempt)
-            self.deps.metrics.review_verdict(verdict.verdict)
+            cap = self._routing_cap(effect.job_id) if self._snap is not None else self._routing.get(effect.job_id)
+            self.deps.metrics.review_verdict(verdict.verdict, cap or "none")  # das-quality Req 1.1
             log.info("job_reviewed", attempt=effect.attempt, verdict=verdict.verdict)
             return verdict
 
