@@ -3,7 +3,7 @@
 // so the other pages do not carry it. Everything comes from `GET /v1/requests/{id}?detail=true`; live updates come
 // from the Request's event stream, which refreshes that query.
 import { CButton, CButtonGroup, CCol, CRow } from '@coreui/react'
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { JobState, JobView, RequestView } from '../../api/types'
 import { callTime, handoffLabel, reviewBadge } from '../../lib/debug'
 import {
@@ -210,14 +210,38 @@ export function TimelineView({ view, selected, onSelect, now }: { view: RequestV
               <text x={x(m.at) + 6} y={laneY(MANAGER_LANE) + 22}>{m.label}</text>
             </g>
           ))}
-          {tl.bars.map((b) => <TimelineBar key={`${b.jobId}#${b.attempt}`} b={b} x={x} y={laneY(b.lane)} now={now} selected={selected === b.jobId} onSelect={onSelect} />)}
+          <TimelineBars bars={tl.bars} x={x} laneY={laneY} now={now} selected={selected} onSelect={onSelect} />
         </svg>
       </div>
     </div>
   )
 }
 
-function TimelineBar({ b, x, y, now, selected, onSelect }: { b: Bar; x: (t: number) => number; y: number; now: number; selected: boolean; onSelect: (id: string) => void }) {
+const NEXT_KEYS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+
+/** The bars with one tab stop (das-quality Req 8.8): Tab reaches the Timeline once, the arrow keys move from bar to
+ * bar, Home and End jump to the first and the last, Enter or Space opens the inspector. */
+function TimelineBars({ bars, x, laneY, now, selected, onSelect }: { bars: Bar[]; x: (t: number) => number; laneY: (lane: string) => number; now: number; selected: string | null; onSelect: (id: string) => void }) {
+  const [active, setActive] = useState(0)
+  const group = useRef<SVGGElement>(null)
+  const current = Math.min(active, bars.length - 1)
+  const move = (e: KeyboardEvent) => {
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? bars.length - 1 : NEXT_KEYS[e.key] === undefined ? null : current + NEXT_KEYS[e.key]
+    if (next === null || next < 0 || next >= bars.length) return
+    e.preventDefault()
+    setActive(next)
+    group.current?.querySelectorAll<SVGGElement>('.tl-bar')[next]?.focus()
+  }
+  return (
+    <g ref={group} onKeyDown={move}>
+      {bars.map((b, i) => (
+        <TimelineBar key={`${b.jobId}#${b.attempt}`} b={b} x={x} y={laneY(b.lane)} now={now} selected={selected === b.jobId} onSelect={onSelect} tabStop={i === current} onFocus={() => setActive(i)} />
+      ))}
+    </g>
+  )
+}
+
+function TimelineBar({ b, x, y, now, selected, onSelect, tabStop, onFocus }: { b: Bar; x: (t: number) => number; y: number; now: number; selected: boolean; onSelect: (id: string) => void; tabStop: boolean; onFocus: () => void }) {
   const end = b.end ?? now
   const x1 = x(b.start)
   const x2 = Math.max(x(end), x1 + 4)
@@ -227,9 +251,10 @@ function TimelineBar({ b, x, y, now, selected, onSelect }: { b: Bar; x: (t: numb
     <g
       className={`tl-bar ${stateClass(b.end === null ? 'Dispatched' : b.outcome)}${selected ? ' selected' : ''}`}
       role="button"
-      tabIndex={0}
+      tabIndex={tabStop ? 0 : -1}
       aria-label={label}
       aria-pressed={selected}
+      onFocus={onFocus}
       onClick={() => onSelect(b.jobId)}
       onKeyDown={activate(() => onSelect(b.jobId))}
     >

@@ -6,7 +6,7 @@ import type { Chart } from '../lib/quality'
 import { Section } from './parts'
 
 const CHART_HEIGHT = 240
-const PALETTE = ['--cui-primary', '--cui-info', '--cui-warning', '--cui-success', '--cui-danger', '--cui-secondary']
+const PALETTE = ['--cui-link-color', '--cui-info', '--cui-warning', '--cui-success', '--cui-danger', '--cui-secondary']
 const DASHES = [[], [6, 4], [2, 3], [10, 3, 2, 3], [1, 1], [12, 6]]
 
 function readColors(): { series: string[]; text: string; grid: string } {

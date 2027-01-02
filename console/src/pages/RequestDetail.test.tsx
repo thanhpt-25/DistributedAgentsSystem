@@ -121,6 +121,30 @@ describe('Request detail', () => {
     expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('2×')
   })
 
+  it('moves between timeline bars with the arrow keys and opens one with Enter', async () => {
+    const transitions = [
+      ...(view().transitions as unknown[]),
+      { job_id: 'j2', from_state: 'Waiting', to_state: 'Ready', attempt: 0, at: '2026-11-15T10:00:05Z' },
+      { job_id: 'j2', from_state: 'Ready', to_state: 'Dispatched', attempt: 1, worker_id: 'w2', at: '2026-11-15T10:00:06Z' },
+    ]
+    renderDetail({ 'GET /v1/requests/r-1': view({ transitions }) })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('tab', { name: 'Timeline' }))
+    const tl = await screen.findByRole('group', { name: 'Timeline by agent' })
+    const first = within(tl).getByRole('button', { name: /Job j1 attempt 1/ })
+    const second = within(tl).getByRole('button', { name: /Job j2 attempt 1/ })
+    expect([first.getAttribute('tabindex'), second.getAttribute('tabindex')]).toEqual(['0', '-1']) // one tab stop
+    first.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(second).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    await user.keyboard('{Home}')
+    expect(first).toHaveFocus()
+    await user.keyboard('{ArrowLeft}') // already the first: stays
+    expect(first).toHaveFocus()
+  })
+
   it('lists the messages between the manager and its workers', async () => {
     renderDetail({ 'GET /v1/requests/r-1': view() })
     const user = userEvent.setup()

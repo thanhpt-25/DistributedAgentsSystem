@@ -31,12 +31,12 @@
         (Req 7.3, 7.6)
   - [x] 4.2 `#/compare`, "Compare with…" in Request detail, side-by-side view (Req 7.1, 7.2, 7.4, 7.5)
   - [x] 4.3 Component tests and one Playwright flow (Req 7.6)
-- [ ] 5. F5: accessibility (Req 8)
-  - [ ] 5.1 `@axe-core/playwright` pinned; `e2e/a11y.spec.ts` on the Main_Pages and Compare, both colour modes
+- [x] 5. F5: accessibility (Req 8)
+  - [x] 5.1 `@axe-core/playwright` pinned; `e2e/a11y.spec.ts` on the Main_Pages and Compare, both colour modes
         (Req 8.1, 8.2)
-  - [ ] 5.2 Contrast in `theme.scss`, `StatusBadge` with label and icon, screenshots in the PR (Req 8.3, 8.4)
-  - [ ] 5.3 `ChartTable` for every chart; target sizes; focus visible under the sticky header (Req 8.5 to 8.7)
-  - [ ] 5.4 Arrow keys on the Timeline; `console/README.md` section Accessibility (Req 8.8, 8.9)
+  - [x] 5.2 Contrast in `theme.scss`, `StatusBadge` with label and icon, screenshots in the PR (Req 8.3, 8.4)
+  - [x] 5.3 `ChartTable` for every chart; target sizes; focus visible under the sticky header (Req 8.5 to 8.7)
+  - [x] 5.4 Arrow keys on the Timeline; `console/README.md` section Accessibility (Req 8.8, 8.9)
 - [ ] 6. F6: performance (Req 9)
   - [ ] 6.1 Fixture of 50 Jobs shared by the component tests and the mock gateway (Req 9.1)
   - [ ] 6.2 `e2e/perf.spec.ts`: Flow drawn under 1 s, median of three (Req 9.2)
