@@ -24,6 +24,7 @@ const Audit = lazy(() => import('./pages/Audit'))
 const Config = lazy(() => import('./pages/Config'))
 const Pools = lazy(() => import('./pages/Pools'))
 const Tenants = lazy(() => import('./pages/Tenants'))
+const Quality = lazy(() => import('./pages/Quality'))
 
 const Page = ({ children }: { children: ReactNode }) => <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>
 
@@ -80,6 +81,7 @@ export default function App({ client = queryClient }: { client?: QueryClient }) 
                     <Route path="tenants" element={<RequireAdmin><Page><Tenants /></Page></RequireAdmin>} />
                     <Route path="dlq/:id" element={<RequireAdmin><DlqDetail /></RequireAdmin>} />
                     <Route path="usage" element={<Usage />} />
+                    <Route path="quality" element={<RequireOperator><Page><Quality /></Page></RequireOperator>} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>

@@ -8,7 +8,7 @@ import { followEvents, followStream, type StreamState } from './events'
 import { appendCapped, LIVE_MAX, toLiveEvent } from '../lib/live'
 import type { AuditFilters } from '../lib/audit'
 import type {
-  Agent, AgentConfigReport, AgentControls, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, LiveEvent, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, PoolSettings, RestartRequest, SubmitBody, UsageReport, WorkerPool, WorkerPools,
+  Agent, AgentConfigReport, AgentControls, AgentDetail, AgentJobs, AuditPage, Capability, ConfigDocument, ConfigHistory, ConfigSchema, ConfigScope, ConfigVersionView, IssuedKey, KeyItem, KeyScope, TenantItem, TenantSettingsView, DeadLetter, EvalRun, EvalRunSummary, LiveEvent, MetricRange, MetricSeries, DeadLetterDetail, DlqStatus, Page, RequestListItem, RequestStatus, RequestView, PoolSettings, RestartRequest, SubmitBody, UsageReport, WorkerPool, WorkerPools,
 } from './types'
 
 const POLL_MS = 5_000
@@ -359,6 +359,52 @@ export function useMetric(name: string) {
     enabled: caps.operator,
     retry: false,
     refetchInterval: POLL_MS * 3,
+  })
+}
+
+/** A named query over 7 or 30 days, one point per day (das-quality Req 2). */
+export function useMetricRange(name: string, range: string) {
+  const { caps } = useAuth()
+  return useQuery({
+    queryKey: ['metrics', name, range],
+    queryFn: ({ signal }) => api<MetricRange>('/v1/admin/metrics', { signal, query: { name, range } }),
+    enabled: caps.operator,
+    retry: false,
+    refetchInterval: POLL_MS * 12,
+  })
+}
+
+// ---- eval runs (Console v2 Phase F2/F3, das-quality Req 4): at most 200 are kept, so one call reads them all
+
+export function useEvalRuns() {
+  const { caps } = useAuth()
+  return useQuery({
+    queryKey: ['eval-runs'],
+    queryFn: ({ signal }) => api<{ runs: EvalRunSummary[] }>('/v1/admin/eval-runs', { signal, query: { limit: 200 } }),
+    enabled: caps.operator,
+    refetchInterval: POLL_MS * 12,
+  })
+}
+
+export function useEvalRun(id: string | null) {
+  return useQuery({
+    queryKey: ['eval-run', id],
+    queryFn: ({ signal }) => api<EvalRun>(`/v1/admin/eval-runs/${encodeURIComponent(id ?? '')}`, { signal }),
+    enabled: !!id,
+    staleTime: Infinity, // a stored run never changes
+  })
+}
+
+export function useDeleteEvalRun() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: (id: string) => api(`/v1/admin/eval-runs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast.success('Eval run deleted')
+      void queryClient.invalidateQueries({ queryKey: ['eval-runs'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   })
 }
 

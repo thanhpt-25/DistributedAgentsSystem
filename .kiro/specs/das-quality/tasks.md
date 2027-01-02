@@ -20,11 +20,11 @@
   - [x] 2.5 `das eval-runs import`; test that the 19 reports of `docs/benchmarks/` parse and the 2 others are skipped
         (Req 5.4 to 5.6)
   - [x] 2.6 Tenant admin key refused on every route (Req 12.5); `docs/api.md`, `docs/operations.md` (Req 11.6)
-- [ ] 3. F3: the Quality page (Req 6)
-  - [ ] 3.1 `src/lib/quality.ts`: join of two reports by task id, deltas, series to datasets and tables, with tests
-  - [ ] 3.2 Eval runs tab: list, filters, trend chart, comparison of two runs, task checks (Req 6.2, 6.3)
-  - [ ] 3.3 Reviewer stats tab: range in the URL, six charts with tables, the `503` card (Req 6.4 to 6.6)
-  - [ ] 3.4 Navigation for Operators; mock gateway with two real reports; component tests; one Playwright flow
+- [x] 3. F3: the Quality page (Req 6)
+  - [x] 3.1 `src/lib/quality.ts`: join of two reports by task id, deltas, series to datasets and tables, with tests
+  - [x] 3.2 Eval runs tab: list, filters, trend chart, comparison of two runs, task checks (Req 6.2, 6.3)
+  - [x] 3.3 Reviewer stats tab: range in the URL, six charts with tables, the `503` card (Req 6.4 to 6.6)
+  - [x] 3.4 Navigation for Operators; mock gateway with two real reports; component tests; one Playwright flow
         (Req 6.1, 6.7)
 - [ ] 4. F4: the Compare view (Req 7)
   - [ ] 4.1 `src/lib/compare.ts` `pairJobs` with tests: same plan, a replan, a missing Job, different final Jobs

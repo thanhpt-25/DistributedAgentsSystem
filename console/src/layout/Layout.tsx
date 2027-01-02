@@ -1,4 +1,4 @@
-import { cilAccountLogout, cilChartPie, cilHistory, cilContrast, cilExternalLink, cilLayers, cilList, cilLockLocked, cilMediaPlay, cilSettings, cilMemory, cilMenu, cilMoon, cilObjectGroup, cilSpeedometer, cilSun, cilWarning } from '@coreui/icons'
+import { cilAccountLogout, cilChartLine, cilChartPie, cilHistory, cilContrast, cilExternalLink, cilLayers, cilList, cilLockLocked, cilMediaPlay, cilSettings, cilMemory, cilMenu, cilMoon, cilObjectGroup, cilSpeedometer, cilSun, cilWarning } from '@coreui/icons'
 import CIcon from '@coreui/icons-react'
 import {
   CCloseButton, CContainer, CDropdown, CDropdownItem, CDropdownMenu, CDropdownToggle, CFormSelect, CHeader, CHeaderNav,
@@ -28,6 +28,7 @@ const NAV: NavEntry[] = [
   { to: '/pools', label: 'Worker pools', icon: cilObjectGroup, operatorOnly: true },
   { to: '/dlq', label: 'Dead letters', icon: cilWarning, adminOnly: true },
   { to: '/usage', label: 'Usage & cost', icon: cilChartPie },
+  { to: '/quality', label: 'Quality', icon: cilChartLine, operatorOnly: true },
   { to: '/audit', label: 'Audit log', icon: cilHistory, adminOnly: true },
   { to: '/config', label: 'Configuration', icon: cilSettings, operatorOnly: true },
   { to: '/tenants', label: 'Tenants & keys', icon: cilLockLocked, adminOnly: true },

@@ -228,6 +228,25 @@ test('issues a key that is shown once, then revokes it', async ({ page }) => {
   await expect(row).toContainText('revoked')
 })
 
+test('compares two stored eval runs task by task, then deletes one', async ({ page }) => {
+  await signIn(page, OPERATOR)
+  await page.getByRole('link', { name: 'Quality' }).click()
+  await expect(page.getByRole('heading', { name: 'Quality' })).toBeVisible()
+  await page.getByLabel('Select single-hard.json to compare').check()
+  await page.getByLabel('Select das-hard.json to compare').check()
+  await page.getByRole('button', { name: 'Compare the two selected' }).click()
+  await expect(page.getByText('Comparing single-hard.json (single) with das-hard.json (das)')).toBeVisible()
+  await expect(page).toHaveURL(/a=er_00000000000000a1&b=er_00000000000000b2/)
+  const rows = page.getByRole('table', { name: 'Scores of each task in both runs' }).getByRole('row')
+  await expect(rows).toHaveCount(25) // the header and the 24 tasks
+  await page.getByRole('tab', { name: 'Reviewer stats' }).click()
+  await expect(page.getByText(/Reviewer stats need Prometheus/)).toBeVisible()
+  await page.getByRole('tab', { name: 'Eval runs' }).click()
+  await page.getByRole('button', { name: 'Delete single-hard.json' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('single-hard.json')).toHaveCount(0)
+})
+
 test('keeps a read-only key out of the admin pages', async ({ page }) => {
   await signIn(page, READER)
   await expect(page.getByRole('link', { name: 'Dead letters' })).toHaveCount(0)
@@ -235,6 +254,7 @@ test('keeps a read-only key out of the admin pages', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible() // redirected, not shown an error
   await expect(page.getByRole('link', { name: 'Live feed', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Audit log' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Quality' })).toHaveCount(0)
   await page.goto('/#/capabilities')
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 })

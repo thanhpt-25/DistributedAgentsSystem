@@ -519,3 +519,62 @@ export interface KeyItem {
 export interface IssuedKey extends KeyItem {
   key: string
 }
+
+// ---- Console v2 Phase F (das-quality Req 2, 4): the Quality page
+
+/** A range query of `GET /v1/admin/metrics?name=&range=`: one value per day, `null` where Prometheus has none. */
+export interface MetricRange {
+  name: string
+  range: string
+  series: { labels: Record<string, string>; values: [string, number | null][] }[]
+}
+
+export interface EvalRunLabels {
+  task_set: string
+  mode: 'das' | 'single'
+  commit?: string
+  note?: string
+}
+
+/** An Eval_Run without its report (GET /v1/admin/eval-runs); a total an older report lacks is null. */
+export interface EvalRunSummary {
+  id: string
+  labels: EvalRunLabels
+  recorded_at: string
+  bytes: number
+  tasks: number | null
+  graded: number | null
+  answer_failures: number | null
+  judge_failures: number | null
+  mean_score: number | null
+  mean_score_by_kind: Record<string, number | null> | null
+  total_tokens: number | null
+  mean_llm_calls: number | null
+  p50_latency_ms: number | null
+  p95_latency_ms: number | null
+}
+
+export interface EvalCheck {
+  id: string
+  weight: number
+  score: number | null
+  reason: string | null
+}
+
+/** One task of an Answer_Report (das-agent-collaboration Req 2.7). Text from the Judge is shown as plain text. */
+export interface EvalTask {
+  id: string
+  kind: string
+  status: string
+  score: number | null
+  checks?: EvalCheck[]
+  string_failures?: string[]
+  tokens?: { input?: number; output?: number; total?: number }
+  llm_calls?: number
+  latency_ms?: number | null
+  error?: string | null
+}
+
+export interface EvalRun extends EvalRunSummary {
+  report: { tasks: EvalTask[]; totals: Record<string, unknown> }
+}
